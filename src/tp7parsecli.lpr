@@ -3,7 +3,7 @@ program tp7parsecli;
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7parse, tp7fpc, tp7os;
+  SysUtils, tp7enc, tp7lex, tp7parse, tp7fpc, tp7os, tp7chain;
 
 function Escape(const Bytes: RawByteString): string;
 var
@@ -86,12 +86,13 @@ end;
 
 var
   Defines: array of string;
-  Mode, Path, FpcRoot: string;
+  Mode, Path, Chain: string;
+  T: TToolchain;
   I: Integer;
   R: TParseResult;
   Fpc: TFpcInstall;
 begin
-  FpcRoot := '';
+  Chain := '';
   Fpc := nil;
   Defines := nil;
   for Path in DefaultDefines do
@@ -108,10 +109,10 @@ begin
       Inc(I);
       Defines := Concat(Defines, [ParamStr(I)]);
     end
-    else if (ParamStr(I) = '--fpc') and (I < ParamCount) then
+    else if (ParamStr(I) = '--toolchain') and (I < ParamCount) then
     begin
       Inc(I);
-      FpcRoot := ParamStr(I);
+      Chain := ParamStr(I);
     end
     else
       Path := ParamStr(I);
@@ -119,13 +120,14 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7parse [--dump|--check] [-D SYMBOL ...] [--fpc FPCDIR] FILE.PAS|UNIT');
+    WriteLn('usage: tp7parse [--dump|--check] [-D SYMBOL ...] [--toolchain DIR] FILE.PAS|UNIT');
     Halt(1);
   end;
+  T := CommandLineToolchain(Chain);
   try
-    if FpcRoot <> '' then
+    if (T.Kind = tcFpc) and (T.Dir <> '') then
     begin
-      Fpc := TFpcInstall.Create(FpcRoot);
+      Fpc := TFpcInstall.Create(T.Dir);
       if not FileExists(Path) and (Fpc.UnitSource(Path) <> '') then
       begin
         Path := Fpc.UnitSource(Path);
@@ -134,6 +136,8 @@ begin
       end;
       R := Parse(ReadFpcSource(Path), Defines, @Fpc.Include, Path, Fpc.DefaultDialect(Path));
     end
+    else if T.Kind = tcFpc then
+      R := Parse(ReadFpcSource(Path), Defines, nil, '', dlFpc)
     else
       R := Parse(ReadSource(Path), Defines);
   except

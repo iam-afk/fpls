@@ -2633,7 +2633,7 @@ var
   R: TParseResult;
   T: TToken;
 begin
-  if (Provider <> nil) and (Provider.Fpc <> nil) then
+  if Provider <> nil then
     R := Parse(Src, Defines, nil, '', Provider.DefaultDialect)
   else
     R := Parse(Src, Defines);

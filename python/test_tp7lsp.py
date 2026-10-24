@@ -58,7 +58,6 @@ def apply_edits(text, edits):
 class Client:
     def __init__(self, env=None):
         e = dict(os.environ)
-        e.pop('TP7_DIR', None)
         e.update(env or {})
         self.p = subprocess.Popen([sys.executable, SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, env=e)
@@ -137,7 +136,7 @@ class Client:
 
     # -- conveniences ----------------------------------------------------------------------------------
     def initialize(self, root=None, tp7=None, hier=True, options=None):
-        opts = dict({'tp7Dir': tp7} if tp7 else {}, **(options or {}))
+        opts = dict({'toolchain': tp7} if tp7 else {}, **(options or {}))
         caps = {'textDocument': {'documentSymbol': {'hierarchicalDocumentSymbolSupport': True}}} if hier else {}
         params = {'processId': None, 'rootUri': uri(root) if root else None, 'capabilities': caps,
                   'workspaceFolders': [{'uri': uri(root), 'name': 'ws'}] if root else None,
@@ -385,24 +384,45 @@ class Discovery(Base):
         for want in ('  Crt, Graph;', '  gd, gm: Integer;', '  ClrScr;', "  InitGraph(gd, gm, '');"):
             self.assertIn(want, out.split('\n'), want)
 
-    def test_tp7dir_init_option_finds_bin_tpl_and_units_dir(self):
+    def test_toolchain_finds_bin_tpl_and_units_dir(self):
         self.check(self.start())
 
-    def test_tp7_dir_environment_variable(self):
-        self.check(self.start(tp7=None, env={'TP7_DIR': self.tp7}))
+    def test_toolchain_may_be_the_tpl_itself(self):
+        self.check(self.start(tp7=os.path.join(self.tp7, 'BIN', 'TURBO.TPL')))
 
-    def test_tpl_in_the_workspace_itself_with_odd_case(self):
+    def test_tpl_is_not_looked_for_in_the_workspace(self):
         root = os.path.join(self.tmp, 'ws_with_tpl')
+        os.makedirs(os.path.join(root, 'BIN'), exist_ok=True)
+        shutil.copy(os.path.join(D, 'TURBO.TPL'), os.path.join(root, 'BIN', 'TURBO.TPL'))
+        c = self.start(root=root, tp7=None)
+        u = c.open(os.path.join(root, 'p.pas'), 'program p;\n// Free Pascal\nbegin\nend.\n')
+        m = c.wait_for('textDocument/publishDiagnostics', lambda m: m['params']['uri'] == u)
+        self.assertEqual(m['params']['diagnostics'], [])
+
+    def test_unknown_toolchain_is_reported_and_free_pascal_is_assumed(self):
+        c = self.start(tp7=os.path.join(self.tmp, 'nothing'))
+        m = c.wait_for('window/showMessage')
+        self.assertIn('nothing', m['params']['message'])
+        u = c.open(os.path.join(self.ws, 'p.pas'), 'program p;\n// Free Pascal\nbegin\nend.\n')
+        m = c.wait_for('textDocument/publishDiagnostics', lambda m: m['params']['uri'] == u)
+        self.assertEqual(m['params']['diagnostics'], [])
+
+    def test_tpl_in_a_toolchain_with_odd_case(self):
+        root = os.path.join(self.tmp, 'tp_odd')
         os.makedirs(os.path.join(root, 'bin'))
         shutil.copy(os.path.join(D, 'TURBO.TPL'), os.path.join(root, 'bin', 'turbo.tpl'))
-        c = self.start(root=root, tp7=None)
+        c = self.start(root=self.ws, tp7=root)
+        root = self.ws
         u = c.open(os.path.join(root, 'p.pas'), 'program p; var x: INTEGER; begin writeln(x) end.')
         out = c.formatted(u, 'program p; var x: INTEGER; begin writeln(x) end.')
         self.assertIn('  x: Integer;', out)
         self.assertIn('WriteLn(x);', out)
 
     def test_missing_tpl_warns_once_and_still_formats(self):
-        c = self.start(root=os.path.join(self.tmp, 'empty'), tp7=None)
+        tp = os.path.join(self.tmp, 'tp_without_tpl')
+        os.makedirs(os.path.join(tp, 'BIN'))
+        open(os.path.join(tp, 'BIN', 'TPC.EXE'), 'wb').close()
+        c = self.start(root=os.path.join(self.tmp, 'empty'), tp7=tp)
         m = c.wait_for('window/showMessage')
         self.assertIn('TURBO.TPL', m['params']['message'])
         src = 'PROGRAM T; VAR X: INTEGER; BEGIN X := 1 END.'

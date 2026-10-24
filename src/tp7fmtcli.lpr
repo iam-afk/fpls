@@ -3,11 +3,12 @@ program tp7fmtcli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7fmt, tp7sema, tp7os;
+  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7fmt, tp7sema, tp7os, tp7chain;
 
 var
   Defines: array of string;
-  Path, OutPath, D, Text, Tpl, FpcRoot: string;
+  Path, OutPath, D, Text, Chain: string;
+  T: TToolchain;
   Dirs: TStringArray;
   Normalize: Boolean;
   Prov: TProvider;
@@ -21,8 +22,7 @@ begin
     Defines := Concat(Defines, [D]);
   Path := '';
   OutPath := '';
-  Tpl := '';
-  FpcRoot := '';
+  Chain := '';
   Dirs := nil;
   Normalize := False;
   Prov := nil;
@@ -42,15 +42,10 @@ begin
       Inc(I);
       Dirs := Concat(Dirs, [ParamStr(I)]);
     end
-    else if (ParamStr(I) = '--tpl') and (I < ParamCount) then
+    else if (ParamStr(I) = '--toolchain') and (I < ParamCount) then
     begin
       Inc(I);
-      Tpl := ParamStr(I);
-    end
-    else if (ParamStr(I) = '--fpc') and (I < ParamCount) then
-    begin
-      Inc(I);
-      FpcRoot := ParamStr(I);
+      Chain := ParamStr(I);
     end
     else if (ParamStr(I) = '-w') and (I < ParamCount) then
     begin
@@ -68,21 +63,19 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7fmt FILE.PAS [-o OUT] [-w WIDTH] [-D SYMBOL ...] [--normalize [--path DIR]... [--tpl TURBO.TPL] [--fpc FPCDIR]]');
+    WriteLn('usage: tp7fmt FILE.PAS [-o OUT] [-w WIDTH] [-D SYMBOL ...] [--toolchain DIR] [--normalize [--path DIR]...]');
     Halt(1);
   end;
-  if Normalize then
-  begin
-    if Dirs = nil then
-      Dirs := [DirName(AbsPath(Path))];
-    Prov := TProvider.Create(Dirs, Tpl);
-    if FpcRoot <> '' then
-      Prov.UseFpc(FpcRoot);
-  end;
+  T := CommandLineToolchain(Chain);
+  if Dirs = nil then
+    Dirs := [DirName(AbsPath(Path))];
+  Prov := TProvider.Create(Concat(Dirs, Tp7UnitDirs(T)), T.Tpl);
+  if T.Kind = tcFpc then
+    Prov.UseFpc(T.Dir);
   Warnings := TStringList.Create;
   try
     try
-      Text := FormatSource(ReadSource(Path), Defines, Width, Warnings, Normalize, Prov);
+      Text := FormatSource(ReadToolchainSource(T, Path), Defines, Width, Warnings, Normalize, Prov);
     except
       on E: EFormatError do
       begin
@@ -106,7 +99,7 @@ begin
     Warnings.Free;
     Prov.Free;
   end;
-  if DetectDialect(Text) <> dlTP7 then
+  if DetectDialect(Text, ToolchainDialect(T)) <> dlTP7 then
     Bytes := Text
   else
     Bytes := Utf8ToCp866(Text);

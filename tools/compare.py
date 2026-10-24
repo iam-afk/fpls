@@ -26,8 +26,10 @@
                                               highlight, references, prepareRename, prepareTypeHierarchy, selectionRange,
                                               completion and signatureHelp; rename of the first N names (default 3).
                                               Internal errors (-32603) are equal whatever their text: the exception
-                                              classes of the two languages differ
+                                              classes of the two languages differ; so are the texts of window/showMessage
 
+The port gets --toolchain (initializationOptions.toolchain for `lsp`): TPL / DIR, else a folder with an empty
+TPC.EXE (Turbo Pascal without TURBO.TPL); with TPL in a BIN folder the prototype also gets its ../UNITS, as the port.
 A directory argument stands for every *.pas / *.inc in it (recursively; *.tpu / *.tpl for `tpu`).  --bin DIR overrides the directory of
 the port's binaries (default: build/).  Exit status 1 if any file differs.
 
@@ -229,6 +231,33 @@ def with_stderr(p):
     return p.stdout + b'\n--- stderr, exit %d\n' % p.returncode + p.stderr
 
 
+NO_TPL = None
+
+
+def toolchain(tpl):
+    return tpl or NO_TPL
+
+
+def tpl_units(tpl):
+    """the units folder the port adds for a TURBO.TPL in BIN (tp7chain.Tp7UnitDirs)"""
+    if not tpl or os.path.basename(os.path.dirname(tpl)).lower() != 'bin':
+        return []
+    top = os.path.dirname(os.path.dirname(tpl))
+    return [os.path.join(top, n) for n in os.listdir(top) if n.lower() == 'units'][:1]
+
+
+def lsp_toolchain(path, tp7):
+    if tp7:
+        return tp7
+    root = os.path.dirname(os.path.abspath(path))
+    for d in (root, *[os.path.join(root, n) for n in os.listdir(root) if n.lower() == 'bin']):
+        if os.path.isdir(d):
+            for n in os.listdir(d):
+                if n.lower() == 'turbo.tpl' and os.path.isfile(os.path.join(d, n)):
+                    return os.path.join(d, n)
+    return NO_TPL
+
+
 def port(binary, *args):
     return subprocess.run([binary, *args], capture_output=True).stdout
 
@@ -327,7 +356,7 @@ def stub_dump(path, lib):
     return ''.join(out).encode('utf-8')
 
 
-def lsp_messages(path, tp7, step, renames):
+def lsp_messages(path, tp7, step, renames, port=False):
     from tp7lex import lex
     with open(path, 'rb') as f:
         text = f.read().decode('cp866')
@@ -349,7 +378,7 @@ def lsp_messages(path, tp7, step, renames):
         'processId': None, 'rootUri': pathlib.Path(root).as_uri(),
         'workspaceFolders': [{'uri': pathlib.Path(root).as_uri(), 'name': 'ws'}],
         'capabilities': {'textDocument': {'documentSymbol': {'hierarchicalDocumentSymbolSupport': True}}},
-        'initializationOptions': {'tp7Dir': tp7} if tp7 else {}}},
+        'initializationOptions': {'toolchain': lsp_toolchain(path, tp7)} if port else {'tp7Dir': tp7} if tp7 else {}}},
             {'jsonrpc': '2.0', 'method': 'initialized', 'params': {}},
             {'jsonrpc': '2.0', 'method': 'textDocument/didOpen', 'params': {'textDocument': {
                 'uri': uri, 'languageId': 'pascal', 'version': 1, 'text': text}}}]
@@ -405,7 +434,7 @@ def lsp_run(cmd, msgs, stubs):
     import json
     body = b''.join(b'Content-Length: %d\r\n\r\n%s' % (len(b), b) for b in (json.dumps(m).encode() for m in msgs))
     env = dict(os.environ)
-    env.pop('TP7_DIR', None)
+    env.pop('TP7_DIR', None)                                       # the prototype reads it
     env['TP7LS_STUB_DIR'] = stubs
     p = subprocess.run(cmd, input=body, capture_output=True, env=env, timeout=3600)
     out, data, i = [], p.stdout, 0
@@ -420,7 +449,7 @@ def lsp_run(cmd, msgs, stubs):
 def compare_lsp(binary, path, tp7, step, renames, stubs):
     msgs = lsp_messages(path, tp7, step, renames)
     a = lsp_run([sys.executable, os.path.join(ROOT, 'python', 'tp7lsp.py')], msgs, stubs)
-    b = lsp_run([binary], msgs, stubs)
+    b = lsp_run([binary], lsp_messages(path, tp7, step, renames, port=True), stubs)
     by_id = {m['id']: m for m in msgs if 'id' in m}
     out = []
     ra = {m['id']: m for m in a if 'id' in m and 'method' not in m}
@@ -431,11 +460,18 @@ def compare_lsp(binary, path, tp7, step, renames, stubs):
             req = by_id.get(i, {})
             out.append('%s %s\n    python: %s\n    port:   %s' % (req.get('method'), json_short((req.get('params') or {}).get(
                 'position')), json_short(x), json_short(y)))
-    na = [m for m in a if 'method' in m]
-    nb = [m for m in b if 'method' in m]
+    na = [shown(m) for m in a if 'method' in m]
+    nb = [shown(m) for m in b if 'method' in m]
     if na != nb:
         out.append('notifications\n    python: %s\n    port:   %s' % (json_short(na), json_short(nb)))
     return out, len(ra)
+
+
+def shown(note):
+    """window/showMessage: the text names the option of each server (tp7Dir / toolchain)"""
+    if note.get('method') == 'window/showMessage':
+        return dict(note, params=dict(note['params'], message='...'))
+    return note
 
 
 def internal_error(reply):
@@ -511,10 +547,22 @@ def main(argv):
     if not os.path.exists(binary):
         print('no %s: build the port first (make)' % binary)
         return 2
+    import tempfile
+    import shutil
+    global NO_TPL
+    NO_TPL = tempfile.mkdtemp(prefix='tp7_no_tpl_')
+    open(os.path.join(NO_TPL, 'TPC.EXE'), 'wb').close()
+    try:
+        return run(mode, binary, argv, defines, width, dirs, tpl, lib, tp7, step, renames, normalize)
+    finally:
+        shutil.rmtree(NO_TPL, ignore_errors=True)
+
+
+def run(mode, binary, argv, defines, width, dirs, tpl, lib, tp7, step, renames, normalize):
+    import tempfile
+    import shutil
     bad = total = 0
     if mode == 'lsp':
-        import tempfile
-        import shutil
         stubs = tempfile.mkdtemp(prefix='tp7stubs_')
         try:
             for path in files(argv[2:]):
@@ -549,31 +597,35 @@ def main(argv):
                 print('DIFF %s\n  %s' % (path, '\n  '.join(diffs)))
             continue
         if mode == 'lex':
-            ref, got = lex_dump(path), port(binary, '--dump', path)
+            ref, got = lex_dump(path), port(binary, '--dump', '--toolchain', toolchain(None), path)
         elif mode == 'sema':
             try:
-                ref = sema_dump(path, dirs, tpl)
+                ref = sema_dump(path, (dirs or [os.path.dirname(os.path.abspath(path))]) + tpl_units(tpl), tpl)
             except Exception as e:
                 ref = b'EXCEPTION\n'
             q = subprocess.run([binary, '--dump', *[a for d in dirs for a in ('--path', d)],
-                                *(['--tpl', tpl] if tpl else []), path], capture_output=True)
+                                '--toolchain', toolchain(tpl), path], capture_output=True)
             got = q.stdout if q.returncode == 0 else b'EXCEPTION\n'
         elif mode == 'types':
             try:
-                ref = types_dump(path, dirs, tpl)
+                ref = types_dump(path, dirs + tpl_units(tpl), tpl)
             except Exception as e:
                 ref = b'CRASH\n'
             q = subprocess.run([binary, '--dump', *[a for d in dirs for a in ('--path', d)],
-                                *(['--tpl', tpl] if tpl else []), path], capture_output=True)
+                                '--toolchain', toolchain(tpl), path], capture_output=True)
             got = q.stdout if q.returncode == 0 else b'CRASH\n'
         elif mode == 'parse':
             ref = parse_dump(path, defines)
-            got = port(binary, '--dump', *[a for d in defines for a in ('-D', d)], path)
+            got = port(binary, '--dump', '--toolchain', toolchain(None), *[a for d in defines for a in ('-D', d)], path)
         else:
-            norm = []
+            norm, pnorm = [], ['--toolchain', toolchain(tpl)]
             if normalize:
-                norm = ['--normalize', *[a for d in dirs for a in ('--path', d)], *(['--tpl', tpl] if tpl else [])]
-            ref, got = fmt_out(path, defines, width, norm), port_fmt(binary, path, defines, width, norm)
+                pdirs = dirs
+                if tpl_units(tpl):
+                    pdirs = (dirs or [os.path.dirname(os.path.abspath(path))]) + tpl_units(tpl)
+                norm = ['--normalize', *[a for d in pdirs for a in ('--path', d)], *(['--tpl', tpl] if tpl else [])]
+                pnorm += ['--normalize', *[a for d in dirs for a in ('--path', d)]]
+            ref, got = fmt_out(path, defines, width, norm), port_fmt(binary, path, defines, width, pnorm)
         if ref != got:
             bad += 1
             line, x, y = first_diff(ref, got)

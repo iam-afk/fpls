@@ -690,7 +690,7 @@ begin
   S.Initialized := False;
   Dispatch_('{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {"general": ' +
     '{"positionEncodings": ' + Encodings + '}}, "initializationOptions": {"stubDir": ' + Quote(JoinPath(Tmp, 'stubs')) +
-    '}}}');
+    ', "toolchain": ' + Quote(S.Tpl) + '}}}');
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   Result := Last.Objects['result'].Objects['capabilities'].Strings['positionEncoding'];
 end;

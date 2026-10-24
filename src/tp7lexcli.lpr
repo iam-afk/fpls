@@ -3,7 +3,7 @@ program tp7lexcli;
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, tp7enc, tp7lex;
+  SysUtils, tp7enc, tp7lex, tp7chain;
 
 function Escape(const Bytes: RawByteString): string;
 var
@@ -49,20 +49,36 @@ begin
 end;
 
 var
-  Src: string;
-  Mode: string;
+  Src, Mode, Path, Chain: string;
+  T: TToolchain;
   Tokens: TTokens;
+  I: Integer;
 begin
-  if (ParamCount < 1) or (ParamCount > 2) then
+  Mode := '--check';
+  Path := '';
+  Chain := '';
+  I := 1;
+  while I <= ParamCount do
   begin
-    WriteLn('usage: tp7lex [--dump|--check] FILE.PAS');
+    if (ParamStr(I) = '--toolchain') and (I < ParamCount) then
+    begin
+      Inc(I);
+      Chain := ParamStr(I);
+    end
+    else if Copy(ParamStr(I), 1, 2) = '--' then
+      Mode := ParamStr(I)
+    else
+      Path := ParamStr(I);
+    Inc(I);
+  end;
+  if Path = '' then
+  begin
+    WriteLn('usage: tp7lex [--dump|--check] [--toolchain DIR] FILE.PAS');
     Halt(1);
   end;
-  Mode := '--check';
-  if ParamCount = 2 then
-    Mode := ParamStr(1);
+  T := CommandLineToolchain(Chain);
   try
-    Src := ReadSource(ParamStr(ParamCount));
+    Src := ReadToolchainSource(T, Path);
   except
     on E: Exception do
     begin
@@ -70,7 +86,7 @@ begin
       Halt(1);
     end;
   end;
-  Tokens := Lex(Src, DetectDialect(Src));
+  Tokens := Lex(Src, DetectDialect(Src, ToolchainDialect(T)));
   if Mode = '--dump' then
     Dump(Src, Tokens)
   else if Mode = '--check' then

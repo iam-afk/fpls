@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, Contnrs, SysUtils, SyncObjs, fpjson, tp7lex, tp7parse, tp7sema, tp7fmt, tp7stub, tp7index, tp7types,
-  tp7maps, tp7os, tp7fpc;
+  tp7maps, tp7os, tp7fpc, tp7chain;
 
 const
   ServerName = 'tp7ls';
@@ -130,8 +130,9 @@ type
     Channel: TTransport;
     Docs: TStrMap;
     Roots: TStringArray;
-    Tp7Dir, Tpl: string;
-    FpcDir: string;
+    Toolchain: TToolchain;
+    ToolchainNote: string;
+    Tpl, FpcDir: string;
     FpcProject: Boolean;
     Stubs: TStubStore;
     BoundCache: TStrMap;
@@ -164,6 +165,7 @@ type
     procedure FlushDiagnostics(Force: Boolean = False);
     procedure DispatchMsg(Msg: TJSONObject);
     function IsObjFpcDoc(P: TJSONObject): Boolean;
+    function IsIncludeDoc(P: TJSONObject): Boolean;
     function IsFpc(Doc: TDoc): Boolean;
     function DialectOf(Doc: TDoc): TDialect;
     function Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
@@ -2733,41 +2735,6 @@ begin
       Result := Result + '%' + Hex[Ord(C) shr 4 + 1] + Hex[Ord(C) and 15 + 1];
 end;
 
-function ListCi(const Dir, Name: string): string;
-var
-  Names: TStringArray;
-  N: string;
-begin
-  Result := '';
-  if not ListDir(Dir, Names) then
-    Exit;
-  for N in Names do
-    if LowerText(N) = LowerText(Name) then
-      Exit(JoinPath(Dir, N));
-end;
-
-function FindTpl(const Bases: TStringArray): string;
-var
-  Base, D, P: string;
-  K: Integer;
-begin
-  for Base in Bases do
-    for K := 0 to 1 do
-    begin
-      if K = 0 then
-        D := Base
-      else
-        D := ListCi(Base, 'bin');
-      if (D <> '') and IsDir(D) then
-      begin
-        P := ListCi(D, 'turbo.tpl');
-        if (P <> '') and IsFile(P) then
-          Exit(P);
-      end;
-    end;
-  Result := '';
-end;
-
 { documents, transport, inbox }
 
 constructor TDoc.Create(const AUri: string; AVersion: TJSONData; const AText: string);
@@ -3773,6 +3740,11 @@ begin
   Result := (Stubs <> nil) and Stubs.IsStub(Path);
 end;
 
+function IsIncludeFile(const Path: string): Boolean;
+begin
+  Result := LowerText(ExtOf(Path)) = '.inc';
+end;
+
 function TServer.DocKey(Doc: TDoc): string;
 begin
   if Doc.Path <> '' then
@@ -3791,7 +3763,7 @@ type
 function TServer.ProviderFor(Doc: TDoc; IncludeSelf: Boolean; Texts: TStrMap): TProvider;
 var
   Dirs, Uniq, Seen: TStringArray;
-  D, U, TplDir, K, Key: string;
+  D, U, K, Key: string;
   I, J: Integer;
   Overlay: TStrMap;
   O: TDoc;
@@ -3800,28 +3772,13 @@ var
   Found, Fpc: Boolean;
 begin
   Dirs := nil;
-  Fpc := (FpcDir <> '') and IsFpc(Doc);
+  Fpc := FpcProject;
   if (Doc.Path <> '') and not IsStub(Doc.Path) then
     PushStr(Dirs, DirName(Doc.Path));
   for D in Roots do
     PushStr(Dirs, D);
-  if (Tp7Dir <> '') and not Fpc then
-  begin
-    U := ListCi(Tp7Dir, 'units');
-    if U <> '' then
-      PushStr(Dirs, U);
-    PushStr(Dirs, Tp7Dir);
-  end;
-  if (Tpl <> '') and not Fpc then
-  begin
-    TplDir := DirName(Tpl);
-    if LowerText(BaseName(TplDir)) = 'bin' then
-    begin
-      U := ListCi(DirName(TplDir), 'units');
-      if U <> '' then
-        PushStr(Dirs, U);
-    end;
-  end;
+  for U in Tp7UnitDirs(Toolchain) do
+    PushStr(Dirs, U);
   Uniq := nil;
   Seen := nil;
   for D in Dirs do
@@ -4022,18 +3979,6 @@ begin
   Flush_;
 end;
 
-function DefaultFpcDir: string;
-const
-  Places: array[0..2] of string = ('/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2');
-var
-  D: string;
-begin
-  for D in Places do
-    if IsDir(JoinPath(JoinPath(D, 'source'), 'rtl')) and IsDir(JoinPath(D, 'units')) then
-      Exit(D);
-  Result := '';
-end;
-
 function TServer.FpcDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
 var
   Bound: TBound;
@@ -4073,7 +4018,7 @@ function TServer.SyntaxDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
 var
   Res: TParseResult;
 begin
-  Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path);
+  Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path, Prov.DefaultDialect);
   try
     Result := DiagnosticsFor(Doc.Text, Res);
     AddAll(Result, InactiveHints(Res, SplitNL(Doc.Text)));
@@ -4088,7 +4033,7 @@ var
   Bound: TBound;
   More: TJSONArray;
 begin
-  if IsStub(Doc.Path) then
+  if IsStub(Doc.Path) or IsIncludeFile(Doc.Path) then
     Exit(TJSONArray.Create);
   Prov := ProviderFor(Doc);
   if IsFpc(Doc) and (FpcDir = '') then
@@ -4680,9 +4625,24 @@ begin
   Result := (Doc <> nil) and IsFpc(Doc);
 end;
 
+function TServer.IsIncludeDoc(P: TJSONObject): Boolean;
+var
+  TD: TJSONObject;
+  Doc: TDoc;
+begin
+  TD := JObj(P, 'textDocument');
+  if (TD = nil) or not JHas(TD, 'uri') then
+    Exit(False);
+  Doc := TDoc(Docs.Get(JStr(TD, 'uri')));
+  Result := (Doc <> nil) and IsIncludeFile(Doc.Path);
+end;
+
 function TServer.Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
 begin
   Result := nil;
+  if IsRequest and InList(Method, ['textDocument_formatting', 'textDocument_rangeFormatting',
+    'textDocument_codeAction']) and IsIncludeDoc(P) then
+    Exit;
   if IsRequest and (Copy(Method, 1, 13) = 'textDocument_') and IsObjFpcDoc(P) and not ((FpcDir <> '') and
     InList(Method, FpcRequests)) then
     Exit;
@@ -4742,7 +4702,6 @@ var
   Folders, Opts, Caps, Enc, Wf, Hints: TJSONData;
   I: Integer;
   Path, StubDir, PosEnc: string;
-  Bases: TStringArray;
   Ds: TJSONObject;
 begin
   Folders := P.Find('workspaceFolders');
@@ -4775,18 +4734,16 @@ begin
   Utf8Positions := PosEnc = 'utf-8';
   PositionsInBytes := Utf8Positions;
   Opts := P.Find('initializationOptions');
-  Tp7Dir := JStr(Opts, 'tp7Dir');
-  if Tp7Dir = '' then
-    Tp7Dir := GetEnvironmentVariable('TP7_DIR');
-  FpcDir := JStr(Opts, 'fpcDir');
-  FpcProject := FpcDir <> '';
-  if not JHas(Opts, 'fpcDir') then
-    FpcDir := DefaultFpcDir;
-  Bases := nil;
-  if Tp7Dir <> '' then
-    PushStr(Bases, Tp7Dir);
-  Bases := Concat(Bases, Roots);
-  Tpl := FindTpl(Bases);
+  Toolchain := ToolchainOrDefault(JStr(Opts, 'toolchain'));
+  FpcProject := Toolchain.Kind = tcFpc;
+  Tpl := Toolchain.Tpl;
+  FpcDir := '';
+  if FpcProject then
+    FpcDir := Toolchain.Dir;
+  ToolchainNote := '';
+  if (JStr(Opts, 'toolchain') <> '') and (DetectToolchain(JStr(Opts, 'toolchain')).Kind = tcNone) then
+    ToolchainNote := Format('tp7ls: toolchain ''%s'' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free Pascal ' +
+      '(source/rtl, units) - Free Pascal assumed. ', [JStr(Opts, 'toolchain')]);
   StubDir := JStr(Opts, 'stubDir');
   if StubDir = '' then
     StubDir := GetEnvironmentVariable('TP7LS_STUB_DIR');
@@ -4872,12 +4829,18 @@ begin
       Note := '';
     Log(Format('project index: %d units, %d sources%s', [Length(Index.UnitNames), Length(Index.Sources), Note]));
   end;
+  if (Toolchain.Kind = tcTP7) and (Tpl = '') then
+    ToolchainNote := ToolchainNote + 'tp7ls: TURBO.TPL not found - identifiers of System/Crt/Dos... keep their ' +
+      'spelling. Set initializationOptions.toolchain to the folder of Turbo Pascal.'
+  else if FpcProject and (FpcDir = '') then
+    ToolchainNote := ToolchainNote + 'tp7ls: Free Pascal 3.2.2 with sources not found - only syntax is checked. ' +
+      'Set initializationOptions.toolchain to the folder of Free Pascal or Turbo Pascal.';
   if Tpl <> '' then
-    Log('TURBO.TPL: ' + Tpl)
-  else
-    Notify('window/showMessage', TJSONObject.Create(['type', 2, 'message',
-      'tp7ls: TURBO.TPL not found - identifiers of System/Crt/Dos... keep their spelling. Set TP7_DIR or ' +
-      'initializationOptions.tp7Dir.']));
+    Log('TURBO.TPL: ' + Tpl);
+  if FpcDir <> '' then
+    Log('Free Pascal: ' + FpcDir);
+  if ToolchainNote <> '' then
+    Notify('window/showMessage', TJSONObject.Create(['type', 2, 'message', TrimRight(ToolchainNote)]));
 end;
 
 function THandlerServer.OnDidOpen(P: TJSONObject): TJSONData;
@@ -6418,7 +6381,7 @@ begin
     if not UriToPath(Uri, Path) or (JStr(Item, 'uri', #0) = #0) then
       raise ERequestError.Create(InvalidParams, 'cannot read ' + Uri);
     try
-      Text := ReadSource(Path);
+      Text := ReadToolchainSource(Toolchain, Path);
     except
       on EStreamError do
         raise ERequestError.Create(InvalidParams, 'cannot read ' + Uri);
@@ -7205,14 +7168,14 @@ var
         if IsOpen then
           Text := ADoc.Text
         else
-          Text := ReadSource(APath);
+          Text := ReadToolchainSource(Toolchain, APath);
       except
         on EStreamError do
           Ok := False;
         on EInOutError do
           Ok := False;
       end;
-      if Ok and ((FpcDir <> '') or (DetectDialect(Text) = dlTP7)) then
+      if Ok and ((FpcDir <> '') or not FpcProject and (DetectDialect(Text) = dlTP7)) then
       begin
         if FpcProject then
           Tmp := DocumentSymbols(Text, dlFpc)

@@ -170,6 +170,7 @@ type
     Fpc: TFpcInstall;
     FpcLib: TProvider;
     IsFpcLib: Boolean;
+    FpcMode: Boolean;
     Dirs: TStringArray;
     Near: string;
     Index: TProjectIndex;
@@ -1139,13 +1140,16 @@ end;
 
 procedure TProvider.UseFpc(const Root: string);
 begin
+  FpcMode := True;
+  if Root = '' then
+    Exit;
   FpcLib := FpcLibrary(Root);
   Fpc := FpcLib.Fpc;
 end;
 
 function TProvider.DefaultDialect: TDialect;
 begin
-  if Fpc <> nil then
+  if FpcMode or (Fpc <> nil) then
     Result := dlFpc
   else
     Result := dlTP7;
@@ -1242,7 +1246,7 @@ begin
   if H <> nil then
     Exit(TTextHolder(H).Text);
   SetStamp(Path);
-  if Fpc <> nil then
+  if FpcMode or (Fpc <> nil) then
     Result := ReadFpcSource(Path)
   else
     Result := ReadSource(Path);

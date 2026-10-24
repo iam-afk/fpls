@@ -3,10 +3,11 @@ program tp7semacli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os, tp7fpc;
+  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os, tp7fpc, tp7chain;
 
 var
-  Path, Tpl, Mode, Src, FpcRoot: string;
+  Path, Mode, Src, Chain: string;
+  T: TToolchain;
   IsLibUnit: Boolean;
   Dirs: TStringArray;
   I: Integer;
@@ -141,8 +142,7 @@ end;
 
 begin
   Path := '';
-  FpcRoot := '';
-  Tpl := '';
+  Chain := '';
   Mode := '';
   Dirs := nil;
   I := 1;
@@ -153,15 +153,10 @@ begin
       Inc(I);
       Dirs := Concat(Dirs, [ParamStr(I)]);
     end
-    else if (ParamStr(I) = '--tpl') and (I < ParamCount) then
+    else if (ParamStr(I) = '--toolchain') and (I < ParamCount) then
     begin
       Inc(I);
-      Tpl := ParamStr(I);
-    end
-    else if (ParamStr(I) = '--fpc') and (I < ParamCount) then
-    begin
-      Inc(I);
-      FpcRoot := ParamStr(I);
+      Chain := ParamStr(I);
     end
     else if ParamStr(I) = '--dump' then
       Mode := '--dump'
@@ -171,13 +166,14 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7sema FILE.PAS [--path DIR]... [--tpl TURBO.TPL] [--fpc FPCDIR] [--dump]');
+    WriteLn('usage: tp7sema FILE.PAS|UNIT [--path DIR]... [--toolchain DIR] [--dump]');
     Halt(1);
   end;
+  T := CommandLineToolchain(Chain);
   IsLibUnit := False;
-  if (FpcRoot <> '') and not FileExists(Path) then
+  if (T.Kind = tcFpc) and (T.Dir <> '') and not FileExists(Path) then
   begin
-    Path := FpcLibrary(FpcRoot).Fpc.UnitSource(Path);
+    Path := FpcLibrary(T.Dir).Fpc.UnitSource(Path);
     IsLibUnit := Path <> '';
     if not IsLibUnit then
     begin
@@ -188,20 +184,17 @@ begin
   if (Dirs = nil) and not IsLibUnit then
     Dirs := [DirName(AbsPath(Path))];
   Lines := TStringList.Create;
-  Prov := TProvider.Create(Dirs, Tpl);
+  Prov := TProvider.Create(Concat(Dirs, Tp7UnitDirs(T)), T.Tpl);
   try
+    Src := ReadToolchainSource(T, Path);
     if IsLibUnit then
-      Src := ReadFpcSource(Path)
-    else
-      Src := ReadSource(Path);
-    if (FpcRoot <> '') and IsLibUnit then
     begin
-      Prov.UseFpc(FpcRoot);
+      Prov.UseFpc(T.Dir);
       Res := Parse(Src, DefaultDefines, @Prov.Fpc.Include, Path, Prov.Fpc.DefaultDialect(Path));
     end
-    else if FpcRoot <> '' then
+    else if T.Kind = tcFpc then
     begin
-      Prov.UseFpc(FpcRoot);
+      Prov.UseFpc(T.Dir);
       Res := Parse(Src, DefaultDefines, Prov.IncludeResolver(Path), Path, Prov.DefaultDialect);
     end
     else if Mode = '--dump' then

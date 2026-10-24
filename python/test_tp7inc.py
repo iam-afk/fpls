@@ -159,6 +159,19 @@ class Includes(Base):
         self.assertIn('{$I defs.inc}', out)
         self.assertNotIn('MaxN', out)
 
+    def test_an_open_include_file_gets_no_diagnostics_and_no_formatting(self):
+        c = self.start()
+        text = 'const MaxN = 10;\nvar Total: Integer;\nbegin\n  Undeclared;\n'          # a piece of a program
+        u = c.open(os.path.join(self.ws, 'piece.INC'), text)
+        m = c.wait_for('textDocument/publishDiagnostics', lambda m: m['params']['uri'] == u)
+        self.assertEqual(m['params']['diagnostics'], [])
+        self.assertIsNone(c.fmt(u)['result'])
+        r = c.request('textDocument/codeAction', {'textDocument': {'uri': u}, 'range': {
+            'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 5}}, 'context': {'diagnostics': []}})
+        self.assertIsNone(r['result'])
+        tokens = c.request('textDocument/semanticTokens/full', {'textDocument': {'uri': u}})['result']
+        self.assertTrue(tokens['data'])
+
 
 if __name__ == '__main__':
     unittest.main()

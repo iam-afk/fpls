@@ -21,7 +21,8 @@ uses
   ttyperules,
   tstubs,
   ttpuobj,
-  tlsp;
+  tlsp,
+  tchain;
 
 var
   App: TTestRunner;

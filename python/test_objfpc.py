@@ -33,7 +33,7 @@ class FpcBase(Base):
 class ObjFpcWithoutFpc(FpcBase):
     def start_plain(self):
         c = self.start(init=False)
-        c.initialize(self.ws, self.tp7, options={'fpcDir': ''})
+        c.initialize(self.ws, self.tp7)
         return c
 
     def test_a_clean_unit_has_no_diagnostics(self):
@@ -81,7 +81,7 @@ class ObjFpcWithoutFpc(FpcBase):
 class ObjFpcWithFpc(FpcBase):
     def start_fpc(self):
         c = self.start(init=False)
-        c.initialize(self.ws, self.tp7, options={'fpcDir': FPC})
+        c.initialize(self.ws, FPC)
         return c
 
     def at(self, u, line, ch):

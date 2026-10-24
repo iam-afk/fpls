@@ -3,7 +3,7 @@ program tp7typescli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7types, tp7os;
+  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7types, tp7os, tp7chain;
 
 type
   TCollect = class
@@ -44,7 +44,8 @@ begin
 end;
 
 var
-  Path, Tpl, Text: string;
+  Path, Chain, Text: string;
+  Tool: TToolchain;
   Dirs: TStringArray;
   I: Integer;
   Prov: TProvider;
@@ -59,7 +60,7 @@ var
   At: TExprAt;
 begin
   Path := '';
-  Tpl := '';
+  Chain := '';
   Dirs := nil;
   I := 1;
   while I <= ParamCount do
@@ -69,10 +70,10 @@ begin
       Inc(I);
       Dirs := Concat(Dirs, [ParamStr(I)]);
     end
-    else if (ParamStr(I) = '--tpl') and (I < ParamCount) then
+    else if (ParamStr(I) = '--toolchain') and (I < ParamCount) then
     begin
       Inc(I);
-      Tpl := ParamStr(I);
+      Chain := ParamStr(I);
     end
     else if ParamStr(I) <> '--dump' then
       Path := ParamStr(I);
@@ -80,12 +81,18 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7types --dump FILE.PAS [--path DIR]... [--tpl TURBO.TPL]');
+    WriteLn('usage: tp7types --dump FILE.PAS [--path DIR]... --toolchain TP7DIR');
+    Halt(1);
+  end;
+  Tool := CommandLineToolchain(Chain);
+  if Tool.Kind <> tcTP7 then
+  begin
+    WriteLn(StdErr, 'error: types are checked only for Turbo Pascal: --toolchain TP7DIR');
     Halt(1);
   end;
   C := TCollect.Create;
   C.Lines := TStringList.Create;
-  Prov := TProvider.Create(Concat([DirName(Path)], Dirs), Tpl);
+  Prov := TProvider.Create(Concat(Concat([DirName(Path)], Dirs), Tp7UnitDirs(Tool)), Tool.Tpl);
   C.Src := ReadSource(Path);
   Res := Parse(C.Src, DefaultDefines, Prov.IncludeResolver(Path), Path);
   B := TBinder.Create(Res, Prov);
