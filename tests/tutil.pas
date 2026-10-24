@@ -9,6 +9,7 @@ uses
 
 function DataDir: string;
 function SampleDirs: TStringArray;
+function PortDirs: TStringArray;
 function PasFiles(const Dir: string): TStringArray;
 function Strs(const A: array of string): TStringArray;
 function DataFile(const Name: string): string;
@@ -32,6 +33,12 @@ begin
   Result := [ExpandFileName(ExtractFilePath(ParamStr(0)) + '../python/samples')];
   if DataDir <> '' then
     Result := Concat(Result, [DataDir]);
+end;
+
+function PortDirs: TStringArray;
+begin
+  Result := [ExpandFileName(ExtractFilePath(ParamStr(0)) + '../src'),
+    ExpandFileName(ExtractFilePath(ParamStr(0)) + '../tests')];
 end;
 
 function PasFiles(const Dir: string): TStringArray;

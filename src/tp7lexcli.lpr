@@ -70,7 +70,7 @@ begin
       Halt(1);
     end;
   end;
-  Tokens := Lex(Src);
+  Tokens := Lex(Src, DetectDialect(Src));
   if Mode = '--dump' then
     Dump(Src, Tokens)
   else if Mode = '--check' then

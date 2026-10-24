@@ -5,8 +5,10 @@ unit tp7lex;
 interface
 
 type
-  TTokenKind = (tkWS, tkNL, tkComment, tkDirective, tkCtrlZ, tkIdent, tkKW, tkInt, tkHex, tkReal, tkString,
-    tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
+  TDialect = (dlTP7, dlObjFpc);
+
+  TTokenKind = (tkWS, tkNL, tkComment, tkDirective, tkCtrlZ, tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal,
+    tkString, tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
 
   TToken = class;
   TTokens = array of TToken;
@@ -29,15 +31,17 @@ type
 
 const
   TokenKindNames: array[TTokenKind] of string = ('WS', 'NL', 'COMMENT', 'DIRECTIVE', 'CTRLZ', 'IDENT', 'KW', 'INT',
-    'HEX', 'REAL', 'STRING', 'CHARCODE', 'SYM', 'ASMLABEL', 'ERROR', 'EOF');
+    'HEX', 'BIN', 'OCT', 'REAL', 'STRING', 'CHARCODE', 'SYM', 'ASMLABEL', 'ERROR', 'EOF');
   Trivia = [tkWS, tkNL, tkComment, tkDirective, tkCtrlZ];
 
-function IsReserved(const Name: string): Boolean;
+function IsReserved(const Name: string; Dialect: TDialect = dlTP7): Boolean;
 procedure FreeTokens(var Tokens: TTokens);
-function Lex(const Src: string): TTokens;
+function Lex(const Src: string; Dialect: TDialect = dlTP7): TTokens;
+function DetectDialect(const Tokens: TTokens): TDialect;
+function DetectDialect(const Src: string): TDialect;
 function Significant(const Tokens: TTokens): TTokens;
 function JoinText(const Tokens: TTokens): string;
-function RoundtripOk(const Src: string): Boolean;
+function RoundtripOk(const Src: string; Dialect: TDialect = dlTP7): Boolean;
 
 implementation
 
@@ -50,6 +54,15 @@ const
     'end', 'file', 'for', 'function', 'goto', 'if', 'implementation', 'in', 'inherited', 'inline', 'interface',
     'label', 'mod', 'nil', 'not', 'object', 'of', 'or', 'packed', 'procedure', 'program', 'record', 'repeat', 'set',
     'shl', 'shr', 'string', 'then', 'to', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with', 'xor');
+
+  { compiler/tokens.pas of FPC 3.2.2: keywords whose mode set meets objfpcmodeswitches (globals.pas) }
+  ObjFpcReserved: array[0..66] of string = (
+    'and', 'array', 'as', 'asm', 'begin', 'bitpacked', 'case', 'class', 'const', 'constructor', 'cppclass',
+    'destructor', 'dispinterface', 'div', 'do', 'downto', 'else', 'end', 'except', 'exports', 'file', 'finalization',
+    'finally', 'for', 'function', 'goto', 'if', 'implementation', 'in', 'inherited', 'initialization', 'interface',
+    'is', 'label', 'library', 'mod', 'nil', 'not', 'object', 'of', 'operator', 'or', 'otherwise', 'packed',
+    'procedure', 'program', 'property', 'raise', 'record', 'repeat', 'resourcestring', 'set', 'shl', 'shr', 'string',
+    'then', 'threadvar', 'to', 'try', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with', 'xor');
 
   Blanks = [' ', #9, #11, #12];
   Digits = ['0'..'9'];
@@ -83,18 +96,16 @@ begin
   Tokens := nil;
 end;
 
-function IsReserved(const Name: string): Boolean;
+function Find(const Words: array of string; const Key: string): Boolean;
 var
   Lo, Hi, Mid, Cmp: Integer;
-  Key: string;
 begin
-  Key := LowerCase(Name);
-  Lo := Low(Reserved);
-  Hi := High(Reserved);
+  Lo := Low(Words);
+  Hi := High(Words);
   while Lo <= Hi do
   begin
     Mid := (Lo + Hi) div 2;
-    Cmp := CompareStr(Reserved[Mid], Key);
+    Cmp := CompareStr(Words[Mid], Key);
     if Cmp = 0 then
       Exit(True);
     if Cmp < 0 then
@@ -105,7 +116,15 @@ begin
   Result := False;
 end;
 
-function Lex(const Src: string): TTokens;
+function IsReserved(const Name: string; Dialect: TDialect): Boolean;
+begin
+  if Dialect = dlObjFpc then
+    Result := Find(ObjFpcReserved, LowerCase(Name))
+  else
+    Result := Find(Reserved, LowerCase(Name));
+end;
+
+function Lex(const Src: string; Dialect: TDialect): TTokens;
 var
   N, I, LineStart, Count: SizeInt;
   Line: Integer;
@@ -155,11 +174,39 @@ var
     LineStart := I;
   end;
 
-  procedure AddComment(const Close: string; OpenLen: SizeInt);
+  function NestedClose(const Open, Close: string; From: SizeInt): SizeInt;
   var
-    E: SizeInt;
+    Level: Integer;
   begin
-    E := PosEx(Close, Src, I + OpenLen);
+    Level := 1;
+    Result := From;
+    while Result <= N - Length(Close) + 1 do
+      if CompareByte(Src[Result], Close[1], Length(Close)) = 0 then
+      begin
+        Dec(Level);
+        if Level = 0 then
+          Exit;
+        Inc(Result, Length(Close));
+      end
+      else if (Result <= N - Length(Open) + 1) and (CompareByte(Src[Result], Open[1], Length(Open)) = 0) then
+      begin
+        Inc(Level);
+        Inc(Result, Length(Open));
+      end
+      else
+        Inc(Result);
+    Result := 0;
+  end;
+
+  procedure AddComment(const Open, Close: string);
+  var
+    E, OpenLen: SizeInt;
+  begin
+    OpenLen := Length(Open);
+    if Dialect = dlObjFpc then
+      E := NestedClose(Open, Close, I + OpenLen)
+    else
+      E := PosEx(Close, Src, I + OpenLen);
     if E = 0 then
       AddMultiline(tkError, N + 1, True)
     else if IsAt(I + OpenLen, ['$']) then
@@ -246,7 +293,7 @@ var
     J: SizeInt;
   begin
     J := Skip(I, IdentChars);
-    if IsReserved(Copy(Src, I, J - I)) then
+    if IsReserved(Copy(Src, I, J - I), Dialect) then
       Add(tkKW, J)
     else
       Add(tkIdent, J);
@@ -268,6 +315,50 @@ var
       Add(tkError, I + 1);
   end;
 
+  procedure AddLineComment;
+  var
+    J: SizeInt;
+  begin
+    J := I;
+    while (J <= N) and not (Src[J] in [#13, #10]) do
+      Inc(J);
+    Add(tkComment, J);
+  end;
+
+  procedure AddAmpersand;
+  begin
+    if IsAt(I + 1, ['0'..'7']) then
+      Add(tkOct, Skip(I + 1, ['0'..'7']))
+    else if IsAt(I + 1, IdentStart) then
+      Add(tkIdent, Skip(I + 1, IdentChars))
+    else
+      Add(tkError, I + 1);
+  end;
+
+  procedure AddObjFpc;
+  begin
+    case Src[I] of
+      '/':
+        if IsAt(I + 1, ['/']) then
+          AddLineComment
+        else
+          AddSym('=');
+      '%':
+        if IsAt(I + 1, ['0', '1']) then
+          Add(tkBin, Skip(I + 1, ['0', '1']))
+        else
+          Add(tkError, I + 1);
+      '&':
+        AddAmpersand;
+      '*':
+        AddSym('*=');
+      '+', '-':
+        AddSym('=');
+      '>':
+        AddSym('=<');
+    end;
+  end;
+
   procedure AddOther;
   var
     J: SizeInt;
@@ -287,51 +378,123 @@ begin
   LineStart := 1;
   Count := 0;
   while I <= N do
-    case Src[I] of
-      ' ', #9, #11, #12:
-        Add(tkWS, Skip(I, Blanks));
-      #13, #10:
-        AddNewline;
-      '{':
-        AddComment('}', 1);
-      '(':
-        if IsAt(I + 1, ['*']) then
-          AddComment('*)', 2)
-        else
-          AddSym('.');
-      '''':
-        AddString;
-      '#':
-        AddCharCode;
-      '0'..'9':
-        AddNumber;
-      '$':
-        if IsAt(I + 1, HexDigits) then
-          Add(tkHex, Skip(I + 1, HexDigits))
-        else
-          Add(tkError, I + 1);
-      '@':
-        if IsAt(I + 1, ['@']) and IsAt(I + 2, IdentChars) then
-          Add(tkAsmLabel, Skip(I + 2, IdentChars))
-        else
-          Add(tkSym, I + 1);
-      'A'..'Z', 'a'..'z', '_':
-        AddIdent;
-      ':', '>':
-        AddSym('=');
-      '<':
-        AddSym('=>');
-      '.':
-        AddSym('.)');
-      '+', '-', '*', '/', '=', '[', ']', ',', ')', ';', '^':
-        Add(tkSym, I + 1);
-      #26:
-        AddCtrlZ;
+    if (Dialect = dlObjFpc) and (Src[I] in ['/', '%', '&', '*', '+', '-', '>']) then
+      AddObjFpc
     else
-      AddOther;
-    end;
+      case Src[I] of
+        ' ', #9, #11, #12:
+          Add(tkWS, Skip(I, Blanks));
+        #13, #10:
+          AddNewline;
+        '{':
+          AddComment('{', '}');
+        '(':
+          if IsAt(I + 1, ['*']) then
+            AddComment('(*', '*)')
+          else
+            AddSym('.');
+        '''':
+          AddString;
+        '#':
+          AddCharCode;
+        '0'..'9':
+          AddNumber;
+        '$':
+          if IsAt(I + 1, HexDigits) then
+            Add(tkHex, Skip(I + 1, HexDigits))
+          else
+            Add(tkError, I + 1);
+        '@':
+          if IsAt(I + 1, ['@']) and IsAt(I + 2, IdentChars) then
+            Add(tkAsmLabel, Skip(I + 2, IdentChars))
+          else
+            Add(tkSym, I + 1);
+        'A'..'Z', 'a'..'z', '_':
+          AddIdent;
+        ':', '>':
+          AddSym('=');
+        '<':
+          AddSym('=>');
+        '.':
+          AddSym('.)');
+        '+', '-', '*', '/', '=', '[', ']', ',', ')', ';', '^':
+          Add(tkSym, I + 1);
+        #26:
+          AddCtrlZ;
+      else
+        AddOther;
+      end;
   Add(tkEOF, I);
   SetLength(Result, Count);
+end;
+
+function InHeader(const Kw: string): Boolean;
+begin
+  Result := (LowerCase(Kw) = 'program') or (LowerCase(Kw) = 'unit') or (LowerCase(Kw) = 'library') or
+    (LowerCase(Kw) = 'interface');
+end;
+
+function IsModeObjFpc(const Directive: string): Boolean;
+var
+  Words: TStringArray;
+  Body: string;
+begin
+  if Copy(Directive, 1, 1) = '{' then
+    Body := Copy(Directive, 3, Length(Directive) - 3)
+  else
+    Body := Copy(Directive, 4, Length(Directive) - 5);
+  Words := LowerCase(Body).Split([' ', #9, #13, #10], TStringSplitOptions.ExcludeEmpty);
+  Result := (Length(Words) = 2) and (Words[0] = 'mode') and (Words[1] = 'objfpc');
+end;
+
+function DetectDialect(const Tokens: TTokens): TDialect;
+var
+  T: TToken;
+begin
+  for T in Tokens do
+    case T.Kind of
+      tkDirective:
+        if IsModeObjFpc(T.Text) then
+          Exit(dlObjFpc);
+      tkKW:
+        if not InHeader(T.Text) then
+          Break;
+      tkIdent:
+        ;
+      tkSym:
+        if not ((T.Text = '.') or (T.Text = ';') or (T.Text = ',') or (T.Text = '(') or (T.Text = ')')) then
+          Break;
+      tkWS, tkNL, tkComment:
+        ;
+    else
+      Break;
+    end;
+  Result := dlTP7;
+end;
+
+function MentionsMode(const Src: string): Boolean;
+var
+  I: SizeInt;
+begin
+  for I := 1 to Length(Src) - 4 do
+    if (Src[I] = '$') and (Src[I + 1] in ['M', 'm']) and (Src[I + 2] in ['O', 'o']) and (Src[I + 3] in ['D', 'd'])
+      and (Src[I + 4] in ['E', 'e']) then
+      Exit(True);
+  Result := False;
+end;
+
+function DetectDialect(const Src: string): TDialect;
+var
+  Tokens: TTokens;
+begin
+  if not MentionsMode(Src) then
+    Exit(dlTP7);
+  if Copy(Src, 1, 3) = #$EF#$BB#$BF then
+    Tokens := Lex(Copy(Src, 4, Length(Src)), dlObjFpc)
+  else
+    Tokens := Lex(Src, dlObjFpc);
+  Result := DetectDialect(Tokens);
+  FreeTokens(Tokens);
 end;
 
 function Significant(const Tokens: TTokens): TTokens;
@@ -370,11 +533,11 @@ begin
     end;
 end;
 
-function RoundtripOk(const Src: string): Boolean;
+function RoundtripOk(const Src: string; Dialect: TDialect): Boolean;
 var
   Tokens: TTokens;
 begin
-  Tokens := Lex(Src);
+  Tokens := Lex(Src, Dialect);
   Result := JoinText(Tokens) = Src;
   FreeTokens(Tokens);
 end;

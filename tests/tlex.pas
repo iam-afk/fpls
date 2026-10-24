@@ -23,6 +23,13 @@ type
     procedure TestErrorsAreTokens;
     procedure TestNewlinesAndPositions;
     procedure TestCtrlZ;
+    procedure TestObjFpcRoundtripPortSources;
+    procedure TestObjFpcRoundtripRandomGarbage;
+    procedure TestObjFpcKeywords;
+    procedure TestObjFpcComments;
+    procedure TestObjFpcNumbersAndEscapedNames;
+    procedure TestObjFpcSymbols;
+    procedure TestDetectDialect;
   end;
 
 implementation
@@ -30,13 +37,13 @@ implementation
 uses
   SysUtils, tp7enc, tp7lex, tutil;
 
-function Describe(const Src: string; SignificantOnly, WithText: Boolean): string;
+function Describe(const Src: string; SignificantOnly, WithText: Boolean; Dialect: TDialect = dlTP7): string;
 var
   All: TTokens;
   T: TToken;
 begin
   Result := '';
-  All := Lex(Src);
+  All := Lex(Src, Dialect);
   for T in All do
   begin
     if SignificantOnly and (T.Kind in Trivia + [tkEOF]) then
@@ -53,6 +60,16 @@ end;
 function Kinds(const Src: string): string;
 begin
   Result := Describe(Src, True, True);
+end;
+
+function FpcKinds(const Src: string): string;
+begin
+  Result := Describe(Src, True, True, dlObjFpc);
+end;
+
+function FpcKindsOnly(const Src: string): string;
+begin
+  Result := Describe(Src, False, False, dlObjFpc);
 end;
 
 function KindsOnly(const Src: string): string;
@@ -199,6 +216,102 @@ begin
   AssertEquals('IDENT ERROR IDENT EOF', KindsOnly('a'#26'b'));
 end;
 
+procedure TLexerTest.TestObjFpcRoundtripPortSources;
+var
+  Dir, Path, Src: string;
+  Tokens: TTokens;
+  T: TToken;
+  Count: Integer;
+begin
+  Count := 0;
+  for Dir in PortDirs do
+    for Path in PasFiles(Dir) do
+    begin
+      Inc(Count);
+      Src := ReadSource(Path);
+      AssertTrue(Path, DetectDialect(Src) = dlObjFpc);
+      Tokens := Lex(Src, dlObjFpc);
+      AssertEquals(Path, Src, JoinText(Tokens));
+      for T in Tokens do
+        AssertFalse(Path + ' ' + T.Text, T.Kind = tkError);
+      FreeTokens(Tokens);
+    end;
+  AssertTrue(Count > 20);
+end;
+
+procedure TLexerTest.TestObjFpcRoundtripRandomGarbage;
+const
+  Alphabet: array[0..44] of string = ('{', '}', '(', ')', '*', '''', '#', '$', '@', '.', ':', ';', ',', '^', '<',
+    '>', '=', '+', '-', '/', ' ', #9, #13, #10, #26, 'a', 'Z', '0', '9', '_', '"', '!', '?', '\', '%', '&', '~',
+    '`', '|', 'ё', 'Ж', '1', '7', '//', '(*');
+var
+  K, J: Integer;
+  S: string;
+begin
+  RandSeed := 7;
+  for K := 1 to 3000 do
+  begin
+    S := '';
+    for J := 1 to Random(41) do
+      S := S + Alphabet[Random(Length(Alphabet))];
+    AssertTrue(S, RoundtripOk(S, dlObjFpc));
+  end;
+end;
+
+procedure TLexerTest.TestObjFpcKeywords;
+begin
+  AssertEquals('KW(class) KW(try) KW(Except) KW(otherwise) KW(operator) KW(property) KW(is) KW(as)',
+    FpcKinds('class try Except otherwise operator property is as'));
+  AssertEquals('IDENT IDENT IDENT IDENT IDENT IDENT IDENT IDENT',
+    SignificantKinds('class try except otherwise operator property is as'));
+  AssertEquals('IDENT(inline) IDENT(absolute) IDENT(Self) IDENT(Result) IDENT(out) IDENT(on) IDENT(exit)',
+    FpcKinds('inline absolute Self Result out on exit'));
+  AssertEquals('KW(inline)', Kinds('inline'));
+end;
+
+procedure TLexerTest.TestObjFpcComments;
+begin
+  AssertEquals('IDENT WS COMMENT NL IDENT EOF', FpcKindsOnly('a // b { c'#10'd'));
+  AssertEquals('COMMENT WS IDENT EOF', FpcKindsOnly('{ { } } x'));
+  AssertEquals('COMMENT WS IDENT EOF', FpcKindsOnly('(* (* *) *) x'));
+  AssertEquals('IDENT(x)', FpcKinds('{ (* } x'));
+  AssertEquals('IDENT(x)', FpcKinds('(* { *) x'));
+  AssertEquals('ERROR({ { })', FpcKinds('{ { }'));
+  AssertEquals('DIRECTIVE EOF', FpcKindsOnly('{$IFDEF X {c} }'));
+  AssertEquals('COMMENT EOF', FpcKindsOnly('//$mode'));
+end;
+
+procedure TLexerTest.TestObjFpcNumbersAndEscapedNames;
+begin
+  AssertEquals('BIN(%1010) OCT(&17) HEX($FF) INT(10)', FpcKinds('%1010 &17 $FF 10'));
+  AssertEquals('IDENT(&begin) SYM(:=) IDENT(&Type)', FpcKinds('&begin := &Type'));
+  AssertEquals('ERROR(%) IDENT(x) ERROR(&) SYM(+)', FpcKinds('%x &+'));
+  AssertEquals('ERROR(%) INT(1)', Kinds('%1'));
+end;
+
+procedure TLexerTest.TestObjFpcSymbols;
+begin
+  AssertEquals('SYM(**) SYM(><) SYM(+=) SYM(-=) SYM(*=) SYM(/=) SYM(>=) SYM(:=) SYM(..)',
+    FpcKinds('** >< += -= *= /= >= := ..'));
+  AssertEquals('SYM(*) SYM(*) SYM(>) SYM(<) SYM(+) SYM(=)', Kinds('** >< +='));
+  AssertEquals('IDENT(a) SYM(/) IDENT(b) SYM(*) SYM(-) INT(1)', FpcKinds('a/b*-1'));
+end;
+
+procedure TLexerTest.TestDetectDialect;
+var
+  Src: string;
+begin
+  for Src in Strs(['{$mode objfpc}', 'unit u;'#10'{$MODE ObjFPC}{$H+}', 'unit u; interface {$mode  objfpc}',
+    '// c'#10'{ c { nested } }'#10'{$Mode objfpc}'#10'unit a.b;', #$EF#$BB#$BF'{$mode objfpc}',
+    'program p(input, output); (*$mode objfpc*)']) do
+    AssertTrue(Src, DetectDialect(Src) = dlObjFpc);
+  for Src in Strs(['', 'program p;', '{$mode delphi}', '{$mode objfpc fpc}', '{ $mode objfpc}',
+    'program p; uses crt; {$mode objfpc}', 'program p; var x: integer; {$mode objfpc}',
+    '''{$mode objfpc}''', '{$modeswitch objfpc}']) do
+    AssertTrue(Src, DetectDialect(Src) = dlTP7);
+end;
+
 initialization
   RegisterTest(TLexerTest);
+
 end.

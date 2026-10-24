@@ -27,7 +27,7 @@ function CharCopy(const S: string; N: SizeInt): string;
 implementation
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, tp7lex;
 
 const
   Cp866High: array[$80..$FF] of Word = (
@@ -265,8 +265,20 @@ begin
 end;
 
 function ReadSource(const Path: string): string;
+var
+  Raw: RawByteString;
+  Skip: SizeInt;
 begin
-  Result := Cp866ToUtf8(ReadFileBytes(Path));
+  Raw := ReadFileBytes(Path);
+  if DetectDialect(Raw) = dlTP7 then
+    Exit(Cp866ToUtf8(Raw));
+  Skip := 0;
+  if Copy(Raw, 1, 3) = #$EF#$BB#$BF then
+    Skip := 3;
+  Result := '';
+  SetLength(Result, Length(Raw) - Skip);
+  if Result <> '' then
+    Move(Raw[Skip + 1], Result[1], Length(Result));
 end;
 
 function Utf8Length(const S: string; First, Last: SizeInt): SizeInt;
