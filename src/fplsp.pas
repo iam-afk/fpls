@@ -99,7 +99,27 @@ type
     procedure Cancel(Id: TJSONData);
     function TakeCancelled(Id: TJSONData): Boolean;
   end;
+  TKeyText = record
+    Key, Uri, Text: string;
+  end;
+  TKeyTexts = array of TKeyText;
   TServer = class;
+  TSymAt = record
+    Doc: TDoc;
+    Prov: TProvider;
+    Bound: TBound;
+    Tok: TToken;
+    Sym: TSym;
+    Key: string;
+  end;
+  THandler = function(P: TJSONObject): TJSONData of object;
+  THandlerFlag = (hfStaleOk, hfFpc, hfNotOnInclude);
+  THandlerFlags = set of THandlerFlag;
+  THandlerEntry = class
+  public
+    Fn: THandler;
+    Flags: THandlerFlags;
+  end;
   TReader = class(TThread)
   public
     Server: TServer;
@@ -111,6 +131,7 @@ type
     FReports: TJSONArray;
     FReportLines: TStringArray;
     FReader: TReader;
+    Handlers: TStrMap;
     procedure Bury;
     procedure DropProvider(P: TProvider);
     procedure AddReport(Tok: TToken; const Msg: string);
@@ -153,7 +174,7 @@ type
     function IsIncludeDoc(P: TJSONObject): Boolean;
     function IsFpc(Doc: TDoc): Boolean;
     function DialectOf(Doc: TDoc): TDialect;
-    function Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
+    function Handle(const Method: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
     function DocOf(P: TJSONObject; Required: Boolean = True): TDoc;
     function IsStub(const Path: string): Boolean;
     function ProviderFor(Doc: TDoc; IncludeSelf: Boolean = False; Texts: TStrMap = nil): TProvider;
@@ -171,6 +192,55 @@ type
     function FpcDir: string;
     function FpcProject: Boolean;
     function FormatText(Doc: TDoc): string;
+    procedure AddHandler(const Method: string; Fn: THandler; Flags: THandlerFlags = []);
+    function OnShutdown(P: TJSONObject): TJSONData;
+    function OnDefinition(P: TJSONObject): TJSONData;
+    function OnDeclaration(P: TJSONObject): TJSONData;
+    function OnSemanticFull(P: TJSONObject): TJSONData;
+    function OnSemanticRange(P: TJSONObject): TJSONData;
+    function OnInitialize(P: TJSONObject): TJSONData;
+    function OnInitialized(P: TJSONObject): TJSONData;
+    function OnDidOpen(P: TJSONObject): TJSONData;
+    function OnDidChange(P: TJSONObject): TJSONData;
+    function OnDidSave(P: TJSONObject): TJSONData;
+    function OnDidChangeWatchedFiles(P: TJSONObject): TJSONData;
+    function OnDidClose(P: TJSONObject): TJSONData;
+    function OnFormatting(P: TJSONObject): TJSONData;
+    function StubTarget(Prov: TProvider; Sym: TSym; out Path: string; out Stub: TStub; out E: TStubEntry): Boolean;
+    function StubHover(Prov: TProvider; Sym: TSym): string;
+    function StubLocation(Prov: TProvider; Sym: TSym): TJSONData;
+    function Locate(P: TJSONObject; Definition: Boolean): TJSONData;
+    function Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string;
+        DTok: TToken): TJSONData;
+    function OnHover(P: TJSONObject): TJSONData;
+    function ExprHover(P: TJSONObject): TJSONData;
+    function OnCompletion(P: TJSONObject): TJSONData;
+    function OnInlayHint(P: TJSONObject): TJSONData;
+    function OnSignatureHelp(P: TJSONObject): TJSONData;
+    function SignatureOf(Prov: TProvider; Sym: TSym; out NParams: Integer): TJSONObject;
+    function Overloads(Prov: TProvider; Sym: TSym; ParamIndex: Integer): TJSONData;
+    function OnTypeDefinition(P: TJSONObject): TJSONData;
+    function SymbolAt(P: TJSONObject): TSymAt;
+    function OnImplementation(P: TJSONObject): TJSONData;
+    function ObjectTypes(Doc: TDoc; Bound: TBound): TObjectList;
+    function HierarchyType(Bound: TBound; Sym: TSym): TSym;
+    function HierItem(const Uri: string; const Lines: TStringArray; Sym: TSym): TJSONObject;
+    function OnPrepareTypeHierarchy(P: TJSONObject): TJSONData;
+    function ItemType(Item: TJSONObject; out Doc: TDoc; out Prov: TProvider; out Bound: TBound): TSym;
+    function OnSupertypes(P: TJSONObject): TJSONData;
+    function OnSubtypes(P: TJSONObject): TJSONData;
+    function Candidates(Doc: TDoc): TKeyTexts;
+    function Occurrences(Doc: TDoc; Bound: TBound; Sym: TSym; const Key: string; Family: Boolean): TObjectList;
+    function OnDocumentHighlight(P: TJSONObject): TJSONData;
+    function OnReferences(P: TJSONObject): TJSONData;
+    function OnPrepareRename(P: TJSONObject): TJSONData;
+    function OnRename(P: TJSONObject): TJSONData;
+    function OnDocumentSymbol(P: TJSONObject): TJSONData;
+    function OnSelectionRange(P: TJSONObject): TJSONData;
+    function OnRangeFormatting(P: TJSONObject): TJSONData;
+    function OnWorkspaceSymbol(P: TJSONObject): TJSONData;
+    function OnCodeAction(P: TJSONObject): TJSONData;
+    function Semantic(P: TJSONObject; Ranged: Boolean): TJSONData;
   end;
 
 function Units(const S: string): Integer;
@@ -3352,6 +3422,38 @@ begin
   FGraveBounds := TObjectList.Create(True);
   FGraveProvs := TObjectList.Create(True);
   FGraveMisc := TObjectList.Create(True);
+  Handlers := TStrMap.Create;
+  AddHandler('initialize', @OnInitialize);
+  AddHandler('initialized', @OnInitialized);
+  AddHandler('shutdown', @OnShutdown);
+  AddHandler('textDocument/didOpen', @OnDidOpen);
+  AddHandler('textDocument/didChange', @OnDidChange);
+  AddHandler('textDocument/didSave', @OnDidSave);
+  AddHandler('workspace/didChangeWatchedFiles', @OnDidChangeWatchedFiles);
+  AddHandler('textDocument/didClose', @OnDidClose);
+  AddHandler('textDocument/formatting', @OnFormatting, [hfFpc, hfNotOnInclude]);
+  AddHandler('textDocument/rangeFormatting', @OnRangeFormatting, [hfFpc, hfNotOnInclude]);
+  AddHandler('textDocument/codeAction', @OnCodeAction, [hfStaleOk, hfNotOnInclude]);
+  AddHandler('textDocument/definition', @OnDefinition, [hfFpc]);
+  AddHandler('textDocument/declaration', @OnDeclaration, [hfFpc]);
+  AddHandler('textDocument/hover', @OnHover, [hfFpc]);
+  AddHandler('textDocument/completion', @OnCompletion, [hfFpc]);
+  AddHandler('textDocument/inlayHint', @OnInlayHint, [hfFpc]);
+  AddHandler('textDocument/signatureHelp', @OnSignatureHelp, [hfFpc]);
+  AddHandler('textDocument/typeDefinition', @OnTypeDefinition, [hfFpc]);
+  AddHandler('textDocument/implementation', @OnImplementation, [hfFpc]);
+  AddHandler('textDocument/prepareTypeHierarchy', @OnPrepareTypeHierarchy, [hfFpc]);
+  AddHandler('typeHierarchy/supertypes', @OnSupertypes);
+  AddHandler('typeHierarchy/subtypes', @OnSubtypes);
+  AddHandler('textDocument/documentHighlight', @OnDocumentHighlight, [hfFpc, hfStaleOk]);
+  AddHandler('textDocument/references', @OnReferences, [hfFpc]);
+  AddHandler('textDocument/prepareRename', @OnPrepareRename, [hfFpc]);
+  AddHandler('textDocument/rename', @OnRename, [hfFpc]);
+  AddHandler('textDocument/documentSymbol', @OnDocumentSymbol, [hfFpc]);
+  AddHandler('textDocument/selectionRange', @OnSelectionRange, [hfFpc]);
+  AddHandler('workspace/symbol', @OnWorkspaceSymbol);
+  AddHandler('textDocument/semanticTokens/full', @OnSemanticFull, [hfFpc, hfStaleOk]);
+  AddHandler('textDocument/semanticTokens/range', @OnSemanticRange, [hfFpc, hfStaleOk]);
 end;
 
 destructor TServer.Destroy;
@@ -3378,6 +3480,9 @@ begin
   FGraveBounds.Free;
   FGraveProvs.Free;
   FGraveMisc.Free;
+  for I := 0 to Handlers.Count - 1 do
+    Handlers.At(I).Free;
+  Handlers.Free;
   if FReader <> nil then
   begin
     FReader.WaitFor;
@@ -3605,22 +3710,9 @@ begin
   end;
 end;
 
-const
-  StaleOk: array [0..3] of string = ('textDocument/semanticTokens/full', 'textDocument/semanticTokens/range',
-      'textDocument/documentHighlight', 'textDocument/codeAction');
-
-function HandlerName(const Method: string): string;
-var
-  I: Integer;
-begin
-  Result := Method;
-  for I := 1 to Length(Result) do
-    if not (Result[I] in ['A'..'Z', 'a'..'z', '0'..'9']) then
-      Result[I] := '_';
-end;
-
 procedure TServer.DispatchMsg(Msg: TJSONObject);
 var
+  E: THandlerEntry;
   MethodData, Id, PD: TJSONData;
   Method: string;
   IsRequest: Boolean;
@@ -3663,9 +3755,11 @@ begin
         raise ERequestError.Create(InvalidRequest, 'server is shutting down');
       if IsRequest and IsCancelled(Id) then
         raise ERequestError.Create(RequestCancelled, 'request cancelled');
-      if IsRequest and InList(Method, StaleOk) and Inbox.ChangeWaiting(JStr(JObj(P, 'textDocument'), 'uri')) then
+      E := THandlerEntry(Handlers.Get(Method));
+      if IsRequest and (E <> nil) and (hfStaleOk in E.Flags)
+          and Inbox.ChangeWaiting(JStr(JObj(P, 'textDocument'), 'uri')) then
         raise ERequestError.Create(ContentModified, 'the document changed');
-      Res := Handle(HandlerName(Method), Method, P, IsRequest);
+      Res := Handle(Method, P, IsRequest);
       if IsRequest then
         Reply(Id, Res)
       else
@@ -3723,12 +3817,6 @@ begin
   else
     Result := Doc.Uri;
 end;
-
-type
-  TKeyText = record
-    Key, Uri, Text: string;
-  end;
-  TKeyTexts = array of TKeyText;
 
 function TServer.ProviderFor(Doc: TDoc; IncludeSelf: Boolean; Texts: TStrMap): TProvider;
 var
@@ -4503,70 +4591,6 @@ begin
 end;
 
 { TServer: lifecycle and documents }
-type
-  TSymAt = record
-    Doc: TDoc;
-    Prov: TProvider;
-    Bound: TBound;
-    Tok: TToken;
-    Sym: TSym;
-    Key: string;
-  end;
-  THandlerServer = class helper for TServer
-    function OnInitialize(P: TJSONObject): TJSONData;
-    function OnInitialized(P: TJSONObject): TJSONData;
-    function OnDidOpen(P: TJSONObject): TJSONData;
-    function OnDidChange(P: TJSONObject): TJSONData;
-    function OnDidSave(P: TJSONObject): TJSONData;
-    function OnDidChangeWatchedFiles(P: TJSONObject): TJSONData;
-    function OnDidClose(P: TJSONObject): TJSONData;
-    function OnFormatting(P: TJSONObject): TJSONData;
-    function StubTarget(Prov: TProvider; Sym: TSym; out Path: string; out Stub: TStub; out E: TStubEntry): Boolean;
-    function StubHover(Prov: TProvider; Sym: TSym): string;
-    function StubLocation(Prov: TProvider; Sym: TSym): TJSONData;
-    function Locate(P: TJSONObject; Definition: Boolean): TJSONData;
-    function Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string;
-        DTok: TToken): TJSONData;
-    function OnHover(P: TJSONObject): TJSONData;
-    function ExprHover(P: TJSONObject): TJSONData;
-    function OnCompletion(P: TJSONObject): TJSONData;
-    function OnInlayHint(P: TJSONObject): TJSONData;
-    function OnSignatureHelp(P: TJSONObject): TJSONData;
-    function SignatureOf(Prov: TProvider; Sym: TSym; out NParams: Integer): TJSONObject;
-    function Overloads(Prov: TProvider; Sym: TSym; Index: Integer): TJSONData;
-    function OnTypeDefinition(P: TJSONObject): TJSONData;
-    function SymbolAt(P: TJSONObject): TSymAt;
-    function OnImplementation(P: TJSONObject): TJSONData;
-    function ObjectTypes(Doc: TDoc; Bound: TBound): TObjectList;
-    function HierarchyType(Bound: TBound; Sym: TSym): TSym;
-    function HierItem(const Uri: string; const Lines: TStringArray; Sym: TSym): TJSONObject;
-    function OnPrepareTypeHierarchy(P: TJSONObject): TJSONData;
-    function ItemType(Item: TJSONObject; out Doc: TDoc; out Prov: TProvider; out Bound: TBound): TSym;
-    function OnSupertypes(P: TJSONObject): TJSONData;
-    function OnSubtypes(P: TJSONObject): TJSONData;
-    function Candidates(Doc: TDoc): TKeyTexts;
-    function Occurrences(Doc: TDoc; Bound: TBound; Sym: TSym; const Key: string; Family: Boolean): TObjectList;
-    function OnDocumentHighlight(P: TJSONObject): TJSONData;
-    function OnReferences(P: TJSONObject): TJSONData;
-    function OnPrepareRename(P: TJSONObject): TJSONData;
-    function OnRename(P: TJSONObject): TJSONData;
-    function OnDocumentSymbol(P: TJSONObject): TJSONData;
-    function OnSelectionRange(P: TJSONObject): TJSONData;
-    function OnRangeFormatting(P: TJSONObject): TJSONData;
-    function OnWorkspaceSymbol(P: TJSONObject): TJSONData;
-    function OnCodeAction(P: TJSONObject): TJSONData;
-    function Semantic(P: TJSONObject; Ranged: Boolean): TJSONData;
-  end;
-
-const
-  FpcRequests: array [0..18] of string = ('textDocument_formatting', 'textDocument_rangeFormatting',
-      'textDocument_inlayHint', 'textDocument_documentSymbol', 'textDocument_semanticTokens_full',
-      'textDocument_semanticTokens_range', 'textDocument_selectionRange', 'textDocument_implementation',
-      'textDocument_typeDefinition', 'textDocument_prepareTypeHierarchy', 'textDocument_definition',
-      'textDocument_declaration', 'textDocument_references', 'textDocument_documentHighlight',
-      'textDocument_prepareRename', 'textDocument_rename', 'textDocument_hover', 'textDocument_completion',
-      'textDocument_signatureHelp');
-
 function TServer.DialectOf(Doc: TDoc): TDialect;
 begin
   if FpcProject then
@@ -4604,54 +4628,57 @@ begin
   Result := (Doc <> nil) and IsIncludeFile(Doc.Path);
 end;
 
-function TServer.Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
+function TServer.Handle(const Method: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
+var
+  E: THandlerEntry;
 begin
   Result := nil;
-  if IsRequest and InList(Method,
-      ['textDocument_formatting', 'textDocument_rangeFormatting', 'textDocument_codeAction']) and IsIncludeDoc(P) then
+  E := THandlerEntry(Handlers.Get(Method));
+  if IsRequest and (E <> nil) and (hfNotOnInclude in E.Flags) and IsIncludeDoc(P) then
     Exit;
-  if IsRequest and (Copy(Method, 1, 13) = 'textDocument_') and IsObjFpcDoc(P)
-      and not ((FpcDir <> '') and InList(Method, FpcRequests)) then
+  if IsRequest and (Copy(Method, 1, 13) = 'textDocument/') and IsObjFpcDoc(P)
+      and not ((FpcDir <> '') and (E <> nil) and (hfFpc in E.Flags)) then
     Exit;
-  case Method of
-    'initialize': Result := OnInitialize(P);
-    'initialized': Result := OnInitialized(P);
-    'shutdown': begin
-      Shutdown := True;
-      Result := nil;
-    end;
-    'textDocument_didOpen': Result := OnDidOpen(P);
-    'textDocument_didChange': Result := OnDidChange(P);
-    'textDocument_didSave': Result := OnDidSave(P);
-    'workspace_didChangeWatchedFiles': Result := OnDidChangeWatchedFiles(P);
-    'textDocument_didClose': Result := OnDidClose(P);
-    'textDocument_formatting': Result := OnFormatting(P);
-    'textDocument_definition': Result := Locate(P, True);
-    'textDocument_declaration': Result := Locate(P, False);
-    'textDocument_hover': Result := OnHover(P);
-    'textDocument_completion': Result := OnCompletion(P);
-    'textDocument_inlayHint': Result := OnInlayHint(P);
-    'textDocument_signatureHelp': Result := OnSignatureHelp(P);
-    'textDocument_typeDefinition': Result := OnTypeDefinition(P);
-    'textDocument_implementation': Result := OnImplementation(P);
-    'textDocument_prepareTypeHierarchy': Result := OnPrepareTypeHierarchy(P);
-    'typeHierarchy_supertypes': Result := OnSupertypes(P);
-    'typeHierarchy_subtypes': Result := OnSubtypes(P);
-    'textDocument_documentHighlight': Result := OnDocumentHighlight(P);
-    'textDocument_references': Result := OnReferences(P);
-    'textDocument_prepareRename': Result := OnPrepareRename(P);
-    'textDocument_rename': Result := OnRename(P);
-    'textDocument_documentSymbol': Result := OnDocumentSymbol(P);
-    'textDocument_selectionRange': Result := OnSelectionRange(P);
-    'textDocument_rangeFormatting': Result := OnRangeFormatting(P);
-    'workspace_symbol': Result := OnWorkspaceSymbol(P);
-    'textDocument_codeAction': Result := OnCodeAction(P);
-    'textDocument_semanticTokens_full': Result := Semantic(P, False);
-    'textDocument_semanticTokens_range': Result := Semantic(P, True);
-    else
-      if IsRequest then
-        raise ERequestError.Create(MethodNotFound, 'method not supported: ' + Original);
-  end;
+  if E <> nil then
+    Result := E.Fn(P)
+  else if IsRequest then
+    raise ERequestError.Create(MethodNotFound, 'method not supported: ' + Method);
+end;
+
+procedure TServer.AddHandler(const Method: string; Fn: THandler; Flags: THandlerFlags);
+var
+  E: THandlerEntry;
+begin
+  E := THandlerEntry.Create;
+  E.Fn := Fn;
+  E.Flags := Flags;
+  Handlers.Put(Method, E);
+end;
+
+function TServer.OnShutdown(P: TJSONObject): TJSONData;
+begin
+  Shutdown := True;
+  Result := nil;
+end;
+
+function TServer.OnDefinition(P: TJSONObject): TJSONData;
+begin
+  Result := Locate(P, True);
+end;
+
+function TServer.OnDeclaration(P: TJSONObject): TJSONData;
+begin
+  Result := Locate(P, False);
+end;
+
+function TServer.OnSemanticFull(P: TJSONObject): TJSONData;
+begin
+  Result := Semantic(P, False);
+end;
+
+function TServer.OnSemanticRange(P: TJSONObject): TJSONData;
+begin
+  Result := Semantic(P, True);
 end;
 
 function StrArray(const A: array of string): TJSONArray;
@@ -4663,7 +4690,7 @@ begin
     Result.Add(S);
 end;
 
-function THandlerServer.OnInitialize(P: TJSONObject): TJSONData;
+function TServer.OnInitialize(P: TJSONObject): TJSONData;
 var
   Folders, Opts, Caps, Enc, Wf, Hints: TJSONData;
   I: Integer;
@@ -4754,7 +4781,7 @@ begin
       'range', True])]), 'serverInfo', TJSONObject.Create(['name', ServerName, 'version', ServerVersion])]);
 end;
 
-function THandlerServer.OnInitialized(P: TJSONObject): TJSONData;
+function TServer.OnInitialized(P: TJSONObject): TJSONData;
 var
   M: TJSONObject;
   Note: string;
@@ -4796,7 +4823,7 @@ begin
     Notify('window/showMessage', TJSONObject.Create(['type', 2, 'message', TrimRight(ToolchainNote)]));
 end;
 
-function THandlerServer.OnDidOpen(P: TJSONObject): TJSONData;
+function TServer.OnDidOpen(P: TJSONObject): TJSONData;
 var
   TD: TJSONObject;
   Doc, Old: TDoc;
@@ -4817,7 +4844,7 @@ begin
   RefreshDependents(Doc, True);
 end;
 
-function THandlerServer.OnDidChange(P: TJSONObject): TJSONData;
+function TServer.OnDidChange(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Changes, Ch, V: TJSONData;
@@ -4850,7 +4877,7 @@ begin
     RefreshDependents(Doc, True);
 end;
 
-function THandlerServer.OnDidSave(P: TJSONObject): TJSONData;
+function TServer.OnDidSave(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
 begin
@@ -4860,7 +4887,7 @@ begin
     RefreshDependents(Doc);
 end;
 
-function THandlerServer.OnDidChangeWatchedFiles(P: TJSONObject): TJSONData;
+function TServer.OnDidChangeWatchedFiles(P: TJSONObject): TJSONData;
 begin
   Result := nil;
   if Index <> nil then
@@ -4868,7 +4895,7 @@ begin
   RefreshDependents(nil);
 end;
 
-function THandlerServer.OnDidClose(P: TJSONObject): TJSONData;
+function TServer.OnDidClose(P: TJSONObject): TJSONData;
 var
   Uri: string;
   Closed: TDoc;
@@ -4893,7 +4920,7 @@ begin
   end;
 end;
 
-function THandlerServer.OnFormatting(P: TJSONObject): TJSONData;
+function TServer.OnFormatting(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   New: string;
@@ -4911,7 +4938,7 @@ begin
 end;
 
 { stubs, locations, hover }
-function THandlerServer.StubTarget(Prov: TProvider; Sym: TSym; out Path: string; out Stub: TStub;
+function TServer.StubTarget(Prov: TProvider; Sym: TSym; out Path: string; out Stub: TStub;
     out E: TStubEntry): Boolean;
 var
   Info: TUnitInfo;
@@ -4978,7 +5005,7 @@ begin
   Result := False;
 end;
 
-function THandlerServer.StubHover(Prov: TProvider; Sym: TSym): string;
+function TServer.StubHover(Prov: TProvider; Sym: TSym): string;
 var
   Path, First, Text, Extra, Unit_, OwnerName, X: string;
   Stub: TStub;
@@ -5048,7 +5075,7 @@ begin
   Result := '```pascal'#10 + Text + #10'```'#10 + Extra;
 end;
 
-function THandlerServer.StubLocation(Prov: TProvider; Sym: TSym): TJSONData;
+function TServer.StubLocation(Prov: TProvider; Sym: TSym): TJSONData;
 var
   Path: string;
   Stub: TStub;
@@ -5082,7 +5109,7 @@ begin
     Result := Sym.FileName;
 end;
 
-function THandlerServer.Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string;
+function TServer.Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string;
     DTok: TToken): TJSONData;
 var
   DLines: TStringArray;
@@ -5113,7 +5140,7 @@ begin
   Result := TJSONObject.Create(['uri', Uri, 'range', RangeJSON(R)]);
 end;
 
-function THandlerServer.Locate(P: TJSONObject; Definition: Boolean): TJSONData;
+function TServer.Locate(P: TJSONObject; Definition: Boolean): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
@@ -5183,7 +5210,7 @@ begin
   Result := Location(Doc, Prov, Bound.Lines, Path, Target);
 end;
 
-function THandlerServer.SymbolAt(P: TJSONObject): TSymAt;
+function TServer.SymbolAt(P: TJSONObject): TSymAt;
 var
   Pos_: TLspPos;
 begin
@@ -5206,7 +5233,7 @@ begin
     Result.Key := SymKey(Result.Sym, Result.Bound.Key);
 end;
 
-function THandlerServer.OnHover(P: TJSONObject): TJSONData;
+function TServer.OnHover(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   Md: string;
@@ -5251,7 +5278,7 @@ begin
   end;
 end;
 
-function THandlerServer.ExprHover(P: TJSONObject): TJSONData;
+function TServer.ExprHover(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
@@ -5423,7 +5450,7 @@ begin
   Result := True;
 end;
 
-function THandlerServer.OnCompletion(P: TJSONObject): TJSONData;
+function TServer.OnCompletion(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
@@ -5754,7 +5781,7 @@ begin
     end;
 end;
 
-function THandlerServer.OnInlayHint(P: TJSONObject): TJSONData;
+function TServer.OnInlayHint(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
@@ -5840,7 +5867,7 @@ begin
   Result := Arr;
 end;
 
-function THandlerServer.SignatureOf(Prov: TProvider; Sym: TSym; out NParams: Integer): TJSONObject;
+function TServer.SignatureOf(Prov: TProvider; Sym: TSym; out NParams: Integer): TJSONObject;
 var
   Md, Lab, Rest, Note, X: string;
   K, I: Integer;
@@ -5884,7 +5911,7 @@ begin
     Result.Add('documentation', TJSONObject.Create(['kind', 'markdown', 'value', Note]));
 end;
 
-function THandlerServer.Overloads(Prov: TProvider; Sym: TSym; Index: Integer): TJSONData;
+function TServer.Overloads(Prov: TProvider; Sym: TSym; ParamIndex: Integer): TJSONData;
 var
   Head, C: TSym;
   Sigs: TJSONArray;
@@ -5918,20 +5945,20 @@ begin
     Exit(nil);
   end;
   Result := TJSONObject.Create(['signatures', Sigs, 'activeSignature', Active]);
-  if Index < ActiveN then
-    TJSONObject(Result).Add('activeParameter', Index)
+  if ParamIndex < ActiveN then
+    TJSONObject(Result).Add('activeParameter', ParamIndex)
   else
     TJSONObject(Result).Add('activeParameter', TJSONNull.Create);
 end;
 
-function THandlerServer.OnSignatureHelp(P: TJSONObject): TJSONData;
+function TServer.OnSignatureHelp(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
   Bound: TBound;
   Pos_: TLspPos;
   Tok: TToken;
-  Index, I, K: Integer;
+  ParamIndex, I, K: Integer;
   Sym: TSym;
   Md, Lab, Rest, Note, X: string;
   Params: TSpans;
@@ -5945,13 +5972,13 @@ begin
   Prov := ProviderFor(Doc);
   Bound := BindDoc(Doc, Prov);
   Pos_ := PosOf(P);
-  if not CallContext(Bound.Res.DocSig, Bound.Lines, Pos_.Line, Pos_.Ch, Tok, Index) then
+  if not CallContext(Bound.Res.DocSig, Bound.Lines, Pos_.Line, Pos_.Ch, Tok, ParamIndex) then
     Exit(nil);
   Sym := TSym(Bound.Binder.Refs.Get(Tok));
   if (Sym = nil) or not (Sym.Kind in [skRoutine, skBuiltin]) then
     Exit(nil);
   if Bound.Binder.Fpc and ((Sym.NextOverload <> nil) or (Sym.OverloadHead <> nil)) then
-    Exit(Overloads(Prov, Sym, Index));
+    Exit(Overloads(Prov, Sym, ParamIndex));
   Md := '';
   if Sym.Lib and not Sym.Implicit then
     Md := StubHover(Prov, Sym);
@@ -5989,18 +6016,18 @@ begin
   Sig := TJSONObject.Create(['label', Lab, 'parameters', Ps]);
   if Note <> '' then
     Sig.Add('documentation', TJSONObject.Create(['kind', 'markdown', 'value', Note]));
-  if (Index >= Length(Params)) and (Pos('...', Lab) > 0) then
-    Index := High(Params);
-  if Index < Length(Params) then
-    Sig.Add('activeParameter', Index);
+  if (ParamIndex >= Length(Params)) and (Pos('...', Lab) > 0) then
+    ParamIndex := High(Params);
+  if ParamIndex < Length(Params) then
+    Sig.Add('activeParameter', ParamIndex);
   Result := TJSONObject.Create(['signatures', TJSONArray.Create([Sig]), 'activeSignature', 0]);
-  if Index < Length(Params) then
-    TJSONObject(Result).Add('activeParameter', Index)
+  if ParamIndex < Length(Params) then
+    TJSONObject(Result).Add('activeParameter', ParamIndex)
   else
     TJSONObject(Result).Add('activeParameter', TJSONNull.Create);
 end;
 
-function THandlerServer.OnTypeDefinition(P: TJSONObject): TJSONData;
+function TServer.OnTypeDefinition(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   Sym, Ts: TSym;
@@ -6058,7 +6085,7 @@ type
     Sym, Anc: TSym;
   end;
 
-function THandlerServer.ObjectTypes(Doc: TDoc; Bound: TBound): TObjectList;
+function TServer.ObjectTypes(Doc: TDoc; Bound: TBound): TObjectList;
 var
   Prov: TProvider;
   Seen: TStrMap;
@@ -6147,7 +6174,7 @@ begin
   end;
 end;
 
-function THandlerServer.OnImplementation(P: TJSONObject): TJSONData;
+function TServer.OnImplementation(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   Sym, M: TSym;
@@ -6222,7 +6249,7 @@ begin
   Result := Locate(P, True);
 end;
 
-function THandlerServer.HierarchyType(Bound: TBound; Sym: TSym): TSym;
+function TServer.HierarchyType(Bound: TBound; Sym: TSym): TSym;
 var
   Name: TNode;
 begin
@@ -6246,7 +6273,7 @@ begin
     Result := nil;
 end;
 
-function THandlerServer.HierItem(const Uri: string; const Lines: TStringArray; Sym: TSym): TJSONObject;
+function TServer.HierItem(const Uri: string; const Lines: TStringArray; Sym: TSym): TJSONObject;
 var
   R: TLspRange;
   Her: TNode;
@@ -6277,7 +6304,7 @@ begin
   end;
 end;
 
-function THandlerServer.OnPrepareTypeHierarchy(P: TJSONObject): TJSONData;
+function TServer.OnPrepareTypeHierarchy(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   Ts: TSym;
@@ -6303,7 +6330,7 @@ begin
   Result := TJSONArray.Create([HierItem(At.Doc.Uri, At.Bound.Lines, Ts)]);
 end;
 
-function THandlerServer.ItemType(Item: TJSONObject; out Doc: TDoc; out Prov: TProvider; out Bound: TBound): TSym;
+function TServer.ItemType(Item: TJSONObject; out Doc: TDoc; out Prov: TProvider; out Bound: TBound): TSym;
 var
   Uri, Path, Text: string;
   Pos_: TJSONObject;
@@ -6337,7 +6364,7 @@ begin
     Result := nil;
 end;
 
-function THandlerServer.OnSupertypes(P: TJSONObject): TJSONData;
+function TServer.OnSupertypes(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
@@ -6365,7 +6392,7 @@ begin
   Result := TJSONArray.Create([HierItem(Uri, Lines, Anc)]);
 end;
 
-function THandlerServer.OnSubtypes(P: TJSONObject): TJSONData;
+function TServer.OnSubtypes(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
@@ -6397,7 +6424,7 @@ begin
 end;
 
 { references, highlight, rename }
-function THandlerServer.Candidates(Doc: TDoc): TKeyTexts;
+function TServer.Candidates(Doc: TDoc): TKeyTexts;
 var
   Seen: TStrMap;
   I: Integer;
@@ -6514,7 +6541,7 @@ begin
   Result.CaseSensitive := True;
 end;
 
-function THandlerServer.Occurrences(Doc: TDoc; Bound: TBound; Sym: TSym; const Key: string;
+function TServer.Occurrences(Doc: TDoc; Bound: TBound; Sym: TSym; const Key: string;
     Family: Boolean): TObjectList;
 var
   Prov: TProvider;
@@ -6600,7 +6627,7 @@ begin
   end;
 end;
 
-function THandlerServer.OnDocumentHighlight(P: TJSONObject): TJSONData;
+function TServer.OnDocumentHighlight(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   Writes: TPtrMap;
@@ -6631,7 +6658,7 @@ begin
   Result := Arr;
 end;
 
-function THandlerServer.OnReferences(P: TJSONObject): TJSONData;
+function TServer.OnReferences(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   Include, AnyInc, Decl: Boolean;
@@ -6796,7 +6823,7 @@ begin
   end;
 end;
 
-function THandlerServer.OnPrepareRename(P: TJSONObject): TJSONData;
+function TServer.OnPrepareRename(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
 begin
@@ -6847,7 +6874,7 @@ begin
     end;
 end;
 
-function THandlerServer.OnRename(P: TJSONObject): TJSONData;
+function TServer.OnRename(P: TJSONObject): TJSONData;
 var
   At: TSymAt;
   New, Shown: string;
@@ -7001,7 +7028,7 @@ begin
 end;
 
 { outline, selection, partial formatting, workspace symbols }
-function THandlerServer.OnDocumentSymbol(P: TJSONObject): TJSONData;
+function TServer.OnDocumentSymbol(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Symbols: TJSONArray;
@@ -7014,7 +7041,7 @@ begin
   Symbols.Free;
 end;
 
-function THandlerServer.OnSelectionRange(P: TJSONObject): TJSONData;
+function TServer.OnSelectionRange(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Res: TParseResult;
@@ -7038,7 +7065,7 @@ begin
   Result := Arr;
 end;
 
-function THandlerServer.OnRangeFormatting(P: TJSONObject): TJSONData;
+function TServer.OnRangeFormatting(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   New: string;
@@ -7063,7 +7090,7 @@ begin
   Result := RangeEdits(Doc.Text, New, First, Last);
 end;
 
-function THandlerServer.OnWorkspaceSymbol(P: TJSONObject): TJSONData;
+function TServer.OnWorkspaceSymbol(P: TJSONObject): TJSONData;
 type
   TFound = record
     Rank: Integer;
@@ -7362,7 +7389,7 @@ begin
       + Eol + Eol]);
 end;
 
-function THandlerServer.OnCodeAction(P: TJSONObject): TJSONData;
+function TServer.OnCodeAction(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Pre: TParseResult;
@@ -7591,7 +7618,7 @@ begin
   Result := Out_;
 end;
 
-function THandlerServer.Semantic(P: TJSONObject; Ranged: Boolean): TJSONData;
+function TServer.Semantic(P: TJSONObject; Ranged: Boolean): TJSONData;
 var
   Doc: TDoc;
   Prov: TProvider;
