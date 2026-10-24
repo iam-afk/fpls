@@ -116,6 +116,23 @@ class ObjFpcWithFpc(FpcBase):
         r = c.request('textDocument/definition', self.at(u, 14, 30))['result']
         self.assertEqual((r['uri'], r['range']['start']['line']), (u, 12))
 
+    def test_definition_of_a_library_routine_is_its_body_in_another_include_file(self):
+        c = self.start_fpc()
+        src = 'program p;\n{$mode objfpc}{$H+}\nuses SysUtils;\nbegin\n  WriteLn(IntToHex(1, 2));\n  Halt;\nend.\n'
+        u = c.open(os.path.join(self.ws, 'p.pas'), src)
+        self.diags(c, u)
+        for line, ch, method, tail, word in ((4, 12, 'definition', '/rtl/objpas/sysutils/sysstr.inc', 'IntToHex'),
+                                             (4, 12, 'declaration', '/rtl/objpas/sysutils/sysstrh.inc', 'IntToHex'),
+                                             (5, 2, 'definition', '/rtl/inc/system.inc', 'Halt'),
+                                             (5, 2, 'declaration', '/rtl/inc/systemh.inc', 'Halt')):
+            r = c.request('textDocument/' + method, self.at(u, line, ch))['result']
+            r = r[0] if isinstance(r, list) else r
+            self.assertTrue(r['uri'].endswith(tail), (method, word, r))
+            with open(r['uri'][len('file://'):], encoding='latin-1') as f:
+                text = f.read().split('\n')[r['range']['start']['line']]
+            st, en = r['range']['start']['character'], r['range']['end']['character']
+            self.assertEqual(text[st:en].lower(), word.lower(), (method, text))
+
     def test_references_and_rename_across_files(self):
         self.write_utf8('u.pas', UNIT)
         c = self.start_fpc()

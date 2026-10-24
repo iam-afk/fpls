@@ -5166,6 +5166,18 @@ begin
     Log('unit loading notes: ' + JoinLines(Prov.Warnings.ToStringArray, '; '));
 end;
 
+function TokFile(Sym: TSym; T: TToken): string;
+begin
+  if T = Sym.Tok then
+    Result := Sym.FileName
+  else if T.FileName <> '' then
+    Result := T.FileName
+  else if Sym.Binder <> nil then
+    Result := Sym.Binder.Path
+  else
+    Result := Sym.FileName;
+end;
+
 function THandlerServer.Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string;
   DTok: TToken): TJSONData;
 var
@@ -5236,7 +5248,7 @@ begin
     Exit(StubLocation(Prov, Sym))
   else if Definition and (Sym.Kind in [skRoutine, skLabel]) and (Sym.ImplTok <> nil) then
   begin
-    Path := Sym.FileName;
+    Path := TokFile(Sym, Sym.ImplTok);
     Target := Sym.ImplTok;
   end
   else
@@ -6259,7 +6271,7 @@ begin
       Own := Sym.Tok;
     if Own <> nil then
     begin
-      Loc := Location(At.Doc, At.Prov, At.Bound.Lines, Sym.FileName, Own);
+      Loc := Location(At.Doc, At.Prov, At.Bound.Lines, TokFile(Sym, Own), Own);
       if Loc <> nil then
         Arr.Add(Loc);
     end;

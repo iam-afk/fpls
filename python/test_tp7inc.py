@@ -106,6 +106,17 @@ class Includes(Base):
         h = c.request('textDocument/hover', {'textDocument': {'uri': u}, 'position': pos})['result']
         self.assertIn('defs.inc', h['contents']['value'])
 
+    def test_definition_of_a_routine_declared_in_the_include_file_is_its_body(self):
+        src = 'unit a;\ninterface\n{$I decl.inc}\nimplementation\nprocedure Bump;\nbegin\nend;\nbegin\n  Bump;\nend.\n'
+        c, u, d = self.open(src, {'decl.inc': 'procedure Bump;\n'})
+        pos = {'textDocument': {'uri': u}, 'position': {'line': 8, 'character': 2}}
+        r = c.request('textDocument/definition', pos)['result']
+        r = r[0] if isinstance(r, list) else r
+        self.assertEqual((r['uri'], r['range']['start']['line'], r['range']['start']['character']), (u, 4, 10))
+        r = c.request('textDocument/declaration', pos)['result']
+        r = r[0] if isinstance(r, list) else r
+        self.assertEqual((os.path.basename(r['uri']), r['range']['start']['line']), ('decl.inc', 0))
+
     def test_unsaved_buffer_of_the_include_file_wins_and_changes_refresh_the_includer(self):
         src = 'program a;\n{$I defs.inc}\nbegin\n  Total := 1;\nend.\n'
         c, u, d = self.open(src, {'defs.inc': self.DEFS})
