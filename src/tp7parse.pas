@@ -1948,9 +1948,9 @@ begin
       while Ident and Sym([':', '['], 1) do
         AddKid(Kids, PropertyDecl);
     end
-    else if Fpc and (Kw(['operator']) or (Kw(['class']) and (Kw(['procedure', 'function', 'constructor', 'destructor',
-      'operator'], 1) or Idn(['operator'], 1))) or (Idn(['generic']) and Kw(['procedure', 'function', 'class'], 1)))
-    then
+    else if Fpc and (Kw(['operator']) or
+      (Kw(['class']) and (Kw(['procedure', 'function', 'constructor', 'destructor', 'operator'], 1) or
+      Idn(['operator'], 1))) or (Idn(['generic']) and Kw(['procedure', 'function', 'class'], 1))) then
       AddKid(Kids, Routine(InInterface))
     else
     begin
@@ -2577,8 +2577,8 @@ begin
     WantSym(K, [')']);
     Result := NewNode(nkEnumType, K);
   end
-  else if Ident and not Sym(['..'], 1) and not (Fpc and Sym(['(', '.', '['], 1) and (not Ident(2) or LooksLikeRange))
-  then
+  else if Ident and not Sym(['..'], 1) and
+    not (Fpc and Sym(['(', '.', '['], 1) and (not Ident(2) or LooksLikeRange)) then
   begin
     Sub := QualifiedName;
     if Fpc and Sym(['<']) then
@@ -2606,8 +2606,7 @@ begin
     end;
     Result := NewNode(nkNamedType, K);
   end
-  else if (Cur.Kind in [tkInt, tkHex, tkBin, tkOct, tkReal, tkString, tkCharCode, tkIdent]) or Sym(['+', '-', '('])
-  then
+  else if (Cur.Kind in [tkInt, tkHex, tkBin, tkOct, tkReal, tkString, tkCharCode, tkIdent]) or Sym(['+', '-', '(']) then
   begin
     AddKid(K, SimpleExpr);
     WantSym(K, ['..']);

@@ -221,7 +221,8 @@ end;
 
 procedure TBasicsTest.TestFunctionResultAssignment;
 begin
-  AssertTrue(Contains(Norm(Prog('x := Fn(1)', 'var x: integer;'#10'function Fn(a: integer): integer;'#10'begin FN := A + 1 end;'), []),
+  AssertTrue(Contains(Norm(Prog('x := Fn(1)',
+    'var x: integer;'#10'function Fn(a: integer): integer;'#10'begin FN := A + 1 end;'), []),
     'begin Fn := a + 1 end;'));
 end;
 
@@ -346,8 +347,9 @@ begin
   Tmp := MakeTempDir;
   try
     CopyFile(DataFile('GRAPH.TPU'), IncludeTrailingPathDelimiter(Tmp) + 'GRAPH.TPU');
-    WriteText(IncludeTrailingPathDelimiter(Tmp) + 'mylib.pas', 'unit MyLib;'#10'interface'#10'type Pt = record X, Y: integer end;'#10'var Origin: Pt;'#10 +
-    'procedure Move(var P: Pt);'#10'implementation'#10'procedure Move; begin end;'#10'end.'#10);
+    WriteText(IncludeTrailingPathDelimiter(Tmp) + 'mylib.pas',
+      'unit MyLib;'#10'interface'#10'type Pt = record X, Y: integer end;'#10'var Origin: Pt;'#10 +
+      'procedure Move(var P: Pt);'#10'implementation'#10'procedure Move; begin end;'#10'end.'#10);
     Out_ := Norm(Prog('initgraph(gd, gm, ''''); origin.x := 1; MYLIB.move(ORIGIN); graphresult', 'var gd, gm: integer;',
       'graph, mylib'), [Tmp]);
     AssertTrue(Contains(Out_, 'uses Graph, MyLib;'));
@@ -370,10 +372,12 @@ var
 begin
   Tmp := MakeTempDir;
   try
-    WriteText(IncludeTrailingPathDelimiter(Tmp) + 'ua.pas', 'unit ua;'#10'interface'#10'procedure Common;'#10'implementation'#10 +
-    'procedure Common; begin end;'#10'end.'#10);
-    WriteText(IncludeTrailingPathDelimiter(Tmp) + 'ub.pas', 'unit ub;'#10'interface'#10'procedure COMMON;'#10'implementation'#10 +
-    'procedure COMMON; begin end;'#10'end.'#10);
+    WriteText(IncludeTrailingPathDelimiter(Tmp) + 'ua.pas',
+      'unit ua;'#10'interface'#10'procedure Common;'#10'implementation'#10 +
+      'procedure Common; begin end;'#10'end.'#10);
+    WriteText(IncludeTrailingPathDelimiter(Tmp) + 'ub.pas',
+      'unit ub;'#10'interface'#10'procedure COMMON;'#10'implementation'#10 +
+      'procedure COMMON; begin end;'#10'end.'#10);
     AssertTrue(Contains(Norm(Prog('common', '', 'ua, ub'), [Tmp]), 'begin'#10'COMMON'#10'end.'));
     AssertTrue(Contains(Norm(Prog('common', '', 'ub, ua'), [Tmp]), 'begin'#10'Common'#10'end.'));
   finally
@@ -508,12 +512,13 @@ var
 begin
   D := MakeTempDir;
   try
-    WriteText(IncludeTrailingPathDelimiter(D) + 'BASE.PAS', 'unit Base;'#13#10'interface'#13#10'type'#13#10'  TBase = object'#13#10 +
-    '    Count: Integer;'#13#10'    procedure Bump;'#13#10'  end;'#13#10'implementation'#13#10 +
-    'procedure TBase.Bump; begin Inc(Count) end;'#13#10'end.'#13#10);
+    WriteText(IncludeTrailingPathDelimiter(D) + 'BASE.PAS',
+      'unit Base;'#13#10'interface'#13#10'type'#13#10'  TBase = object'#13#10 +
+      '    Count: Integer;'#13#10'    procedure Bump;'#13#10'  end;'#13#10'implementation'#13#10 +
+      'procedure TBase.Bump; begin Inc(Count) end;'#13#10'end.'#13#10);
     Out_ := Norm('program p;'#10'uses Base;'#10'type TKid = object(tbase)'#10'  procedure Twice;'#10'end;' +
-    #10'procedure TKid.Twice;'#10'begin'#10'  bump; BUMP; count := 0'#10'end;'#10 +
-    'var k: TKid;'#10'begin'#10'  k.BUMP'#10'end.'#10, [D]);
+      #10'procedure TKid.Twice;'#10'begin'#10'  bump; BUMP; count := 0'#10'end;'#10 +
+      'var k: TKid;'#10'begin'#10'  k.BUMP'#10'end.'#10, [D]);
     AssertTrue(Contains(Out_, 'object(TBase)'));
     AssertTrue(Contains(Out_, '  Bump; Bump; Count := 0'));
     AssertTrue(Contains(Out_, '  k.Bump'));

@@ -197,8 +197,8 @@ type
 
 var
   UnknownTy, VoidTy, NilTy, ByteTy, ShortIntTy, IntegerTy, WordTy, LongintTy, RealTy, SingleTy, DoubleTy, ExtendedTy,
-  CompTy, BooleanTy, ByteBoolTy, WordBoolTy, LongBoolTy, CharTy, StringTy, PointerTy, TextTy, UntypedFileTy,
-  FloatTy: TTy;
+    CompTy, BooleanTy, ByteBoolTy, WordBoolTy, LongBoolTy, CharTy, StringTy, PointerTy, TextTy, UntypedFileTy,
+    FloatTy: TTy;
 
 function Show(T: TTy): string;
 function AssignError(Dst, Src: TTy): string;
@@ -1017,7 +1017,8 @@ begin
       Continue;
     Kids := TNode(G).Kids;
     Kind := 'value';
-    if (Kids <> nil) and (Kids[0] is TToken) and ((TToken(Kids[0]).Lower = 'var') or (TToken(Kids[0]).Lower = 'const')) then
+    if (Kids <> nil) and (Kids[0] is TToken) and
+      ((TToken(Kids[0]).Lower = 'var') or (TToken(Kids[0]).Lower = 'const')) then
       Kind := TToken(Kids[0]).Lower;
     Names := nil;
     HasType := False;

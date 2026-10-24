@@ -422,7 +422,8 @@ end;
 
 procedure TLayoutTest.TestCompoundBodies;
 begin
-  AssertEquals('  while a do'#10'  begin'#10'    x := 1;'#10'    y := 2;'#10'  end;', FmtBody('while a do begin x:=1; y:=2 end'));
+  AssertEquals('  while a do'#10'  begin'#10'    x := 1;'#10'    y := 2;'#10'  end;',
+    FmtBody('while a do begin x:=1; y:=2 end'));
   AssertEquals('  for i := 1 to 3 do'#10'    x := x + i;', FmtBody('for i:=1 to 3 do x:=x+i'));
   AssertEquals('  with p^ do'#10'  begin'#10'    a := 1;'#10'  end;', FmtBody('with p^ do begin a:=1 end'));
 end;
@@ -499,10 +500,8 @@ var
 begin
   Out_ := Fmt('program t;'#10 +
     'type A=1..10;B=(Red,Green);C=array[1..3,B]of ^A;D=record x,y:integer;case tag:byte of 0:(p:word);1:(q:char;r:string[3]) end;' +
-    #10 +
-    'E=array[1..2]of record f:integer end;F=set of B;G=file of A;H=function(a:integer;var b:real):boolean;' +
-    #10 +
-    'const N=10;S=''it''''s'';T:array[0..2]of byte=(1,2,3);R:record x,y:integer end=(x:1;y:2);' +
+    #10 + 'E=array[1..2]of record f:integer end;F=set of B;G=file of A;H=function(a:integer;var b:real):boolean;' +
+    #10 + 'const N=10;S=''it''''s'';T:array[0..2]of byte=(1,2,3);R:record x,y:integer end=(x:1;y:2);' +
     #10'var a,b:integer;Scr:array[0..1999]of word absolute $B800:0;'#10'begin end.');
   for Want in Strs(['  A = 1..10;', '  B = (Red, Green);', '  C = array [1..3, B] of ^A;', '  D = record',
     '    x, y: integer;', '    case tag: byte of', '      0: (p: word);', '      1: (', '        q: char;',
@@ -568,7 +567,8 @@ end;
 
 procedure TTriviaTest.TestMultilineCommentIsKeptVerbatim;
 begin
-  AssertTrue(Contains(FmtBody('{ one'#10'   two'#10' three }'#10'x := 1'), '  { one'#10'   two'#10' three }'#10'  x := 1;'));
+  AssertTrue(Contains(FmtBody('{ one'#10'   two'#10' three }'#10'x := 1'),
+    '  { one'#10'   two'#10' three }'#10'  x := 1;'));
 end;
 
 procedure TTriviaTest.TestEveryCommentInEverySampleSurvives;
@@ -637,9 +637,11 @@ const
 
 procedure TFmtConditionalTest.TestInactiveBranchIsVerbatim;
 begin
-  AssertTrue(Contains(Fmt(CondSrc), '  a: integer;'#10#10'{$IFDEF DEBUG}'#10'var   dbg  :  integer;   { not formatted }'#10 +
+  AssertTrue(Contains(Fmt(CondSrc),
+    '  a: integer;'#10#10'{$IFDEF DEBUG}'#10'var   dbg  :  integer;   { not formatted }'#10 +
     '{$ELSE}'#10'var'#10'  rel: integer;'#10'{$ENDIF}'#10#10'begin'));
-  AssertTrue(Contains(FmtD(CondSrc, ['DEBUG']), '{$IFDEF DEBUG}'#10'var'#10'  dbg: integer; { not formatted }'#10'{$ELSE}'#10 +
+  AssertTrue(Contains(FmtD(CondSrc, ['DEBUG']),
+    '{$IFDEF DEBUG}'#10'var'#10'  dbg: integer; { not formatted }'#10'{$ELSE}'#10 +
     'var rel:integer;'#10'{$ENDIF}'#10#10'begin'));
 end;
 
@@ -790,8 +792,8 @@ procedure TWrappingTest.TestTokensAndCommentsSurviveAndItIsIdempotent;
 var
   Body, Out_, Flat: string;
 begin
-  Body := 'WriteLn(''first argument '', ' + WA + ', '' second argument '', ' + WB + ', { keep me } '' third argument '', ' +
-    WC + ', '' x '', ' + WA + '); { trailing }';
+  Body := 'WriteLn(''first argument '', ' + WA + ', '' second argument '', ' + WB +
+    ', { keep me } '' third argument '', ' + WC + ', '' x '', ' + WA + '); { trailing }';
   Out_ := Fmt(WProg(Body));
   Flat := FmtW(WProg(Body), 0);
   AssertEquals(NoSpace(Flat), NoSpace(Out_));
@@ -909,7 +911,8 @@ end;
 
 procedure TElseIfAndVariantsTest.TestElseIfWithoutFinalElseAndIfInsideCompoundElse;
 begin
-  AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2;', FmtBody('if a then x:=1 else if b then x:=2'));
+  AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2;',
+    FmtBody('if a then x:=1 else if b then x:=2'));
   AssertEquals('  if a then'#10'    x := 1'#10'  else'#10'  begin'#10'    if b then'#10'      x := 2;'#10 +
     '  end;',
     FmtBody('if a then x:=1 else begin if b then x:=2 end'));
@@ -929,7 +932,8 @@ begin
   Out_ := FmtBody('if a then x:=1 { one }'#10'{ two }'#10'else { three }'#10'{ four }'#10'if b then x:=2');
   for C in Strs(['{ one }', '{ two }', '{ three }', '{ four }']) do
     AssertTrue(C, Contains(Out_, C));
-  AssertEquals('program p;'#10#10'begin'#10 + Out_ + #10'end.'#10, Fmt('program p;'#10'begin'#10 + Out_ + #10'end.'#10));
+  AssertEquals('program p;'#10#10'begin'#10 + Out_ + #10'end.'#10,
+    Fmt('program p;'#10'begin'#10 + Out_ + #10'end.'#10));
 end;
 
 procedure TElseIfAndVariantsTest.TestEveryVariantDeclarationHasItsOwnLine;
@@ -973,7 +977,8 @@ begin
     AssertTrue(V, Contains(F(V), '      0: ('#10'        a: Byte;'#10'        b: Byte;'#10'      );'#10));
   for V in Strs(['0: (a: Byte);', '0: (a: Byte;);']) do
     AssertTrue(V, Contains(F(V), '      0: (a: Byte);'#10));
-  AssertTrue(Contains(F('0: (n: record u: Byte end;);'), '      0: ('#10'        n: record'#10'          u: Byte;'#10'        end'#10'      );'#10));
+  AssertTrue(Contains(F('0: (n: record u: Byte end;);'),
+    '      0: ('#10'        n: record'#10'          u: Byte;'#10'        end'#10'      );'#10));
   AssertTrue(Contains(F('0: ();'), '      0: ();'#10));
 end;
 
@@ -1077,8 +1082,8 @@ begin
       Params := Params + '; ';
     Params := Params + 'a' + IntToStr(I) + ': Integer';
   end;
-  AssertTrue(MaxLineLen(Fmt('program t;'#10'type T = object'#10' procedure P(' + Params + ');'#10' end;'#10'begin end.'#10))
-    <= TpLineLimit);
+  AssertTrue(MaxLineLen(Fmt('program t;'#10'type T = object'#10' procedure P(' + Params +
+    ');'#10' end;'#10'begin end.'#10)) <= TpLineLimit);
 end;
 
 { TRefusalsTest }
@@ -1088,7 +1093,8 @@ var
   Bad: string;
   Raised: Boolean;
 begin
-  for Bad in Strs(['program t; begin x := ; end.', 'program t; begin if then x := 1; end.', 'program t; begin x := 1 end']) do
+  for Bad in Strs(['program t; begin x := ; end.', 'program t; begin if then x := 1; end.',
+    'program t; begin x := 1 end']) do
   begin
     Raised := False;
     try

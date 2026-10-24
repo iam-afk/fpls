@@ -59,6 +59,13 @@ type
 
   TCuts = array of TCut;
 
+  TPiece = record
+    Text: string;
+    Tok: TToken;
+  end;
+
+  TPieces = array of TPiece;
+
 { text helpers }
 
 function JoinStr(const Parts: array of string; const Sep: string): string;
@@ -597,14 +604,18 @@ type
     Lines: array of string;
     Code: array of Boolean;
     Flat: array of Boolean;
+    Pieces: array of TPieces;
+    Pending: TPieces;
     Count: SizeInt;
     Eol: string;
     Used: array of Boolean;
     Fpc: Boolean;
+    function SourceBreaks(I: SizeInt; Step: Integer; out Parts: TStringArray): Boolean;
     function Tail(const Kids: TKids; From: SizeInt): string;
     function PropertyText(P: TNode; First: Boolean): string;
     procedure EmitTry(S: TNode; Indent: Integer; const Term: string);
     procedure EmitUsesLines(U: TNode);
+    procedure AddPiece(const Text: string; T: TToken);
     function IsUsed(T: TToken): Boolean;
     procedure MarkUsed(T: TToken);
     procedure AddLine(const Text: string; IsCode: Boolean);
@@ -688,10 +699,17 @@ begin
     SetLength(Lines, 2 * Count + 64);
     SetLength(Code, 2 * Count + 64);
     SetLength(Flat, 2 * Count + 64);
+    SetLength(Pieces, 2 * Count + 64);
   end;
   Lines[Count] := Text;
   Code[Count] := IsCode;
   Flat[Count] := False;
+  Pieces[Count] := nil;
+  if IsCode then
+  begin
+    Pieces[Count] := Pending;
+    Pending := nil;
+  end;
   Inc(Count);
 end;
 
@@ -872,7 +890,12 @@ var
 begin
   T := Tok(X);
   if First then
-    Exit(T.Text);
+  begin
+    Result := T.Text;
+    if Fpc then
+      AddPiece(Result, T);
+    Exit;
+  end;
   if IsUsed(T) then
     raise EFormatBug.Create('token emitted twice: ' + TokenRepr(T));
   MarkUsed(T);
@@ -888,6 +911,8 @@ begin
     PushStr(C, T.Text);
     Result := JoinStr(C, ' ');
   end;
+  if Fpc then
+    AddPiece(Result, T);
 end;
 
 function HeaderOnly(X: TObject): Boolean;
@@ -899,6 +924,124 @@ begin
   for K in TNode(X).Kids do
     if IsNode(K, nkBlock) then
       Exit(False);
+  Result := True;
+end;
+
+procedure TFormatter.AddPiece(const Text: string; T: TToken);
+begin
+  SetLength(Pending, Length(Pending) + 1);
+  Pending[High(Pending)].Text := Text;
+  Pending[High(Pending)].Tok := T;
+end;
+
+function NewlineBefore(T: TToken): Boolean;
+var
+  L: TToken;
+begin
+  for L in T.Leading do
+    if L.Kind = tkNL then
+      Exit(True);
+  Result := False;
+end;
+
+function SameSourceLine(T: TToken): Boolean;
+var
+  L: TToken;
+begin
+  if (T.FileName <> '') or (T.Via <> nil) then
+    Exit(False);
+  for L in T.Leading do
+    if L.Kind <> tkWS then
+      Exit(False);
+  Result := True;
+end;
+
+function TFormatter.SourceBreaks(I: SizeInt; Step: Integer; out Parts: TStringArray): Boolean;
+var
+  Text: string;
+  P: TPiece;
+  At, K, SrcBase, Base, Depth: SizeInt;
+  Cuts, Indents, Opened: array of SizeInt;
+  First: Boolean;
+  J: Integer;
+
+  function LineIndent(T: TToken): SizeInt;
+  var
+    Q: SizeInt;
+  begin
+    Q := T.Pos - T.Col + 1;
+    Result := 0;
+    while (Q + Result <= Length(Res.Source)) and (Res.Source[Q + Result] = ' ') do
+      Inc(Result);
+  end;
+
+  function OpenLines: SizeInt;
+  var
+    L, Last: SizeInt;
+  begin
+    Result := 0;
+    Last := 0;
+    for L in Opened do
+      if L <> Last then
+      begin
+        Inc(Result);
+        Last := L;
+      end;
+  end;
+
+begin
+  Result := False;
+  Parts := nil;
+  Text := Lines[I];
+  At := 1;
+  SrcBase := -1;
+  First := True;
+  Cuts := nil;
+  Indents := nil;
+  Opened := nil;
+  for P in Pieces[I] do
+  begin
+    K := Pos(P.Text, Text, At);
+    if K = 0 then
+      Continue;
+    if (P.Tok.FileName <> '') or (P.Tok.Via <> nil) then
+      Exit;
+    if First then
+      SrcBase := LineIndent(P.Tok)
+    else if NewlineBefore(P.Tok) then
+    begin
+      Depth := Step * (1 + OpenLines);
+      if P.Tok.Col - 1 = SrcBase + Step then
+        Depth := Step
+      else if P.Tok.Col - 1 <> SrcBase + Depth then
+        Exit;
+      SetLength(Cuts, Length(Cuts) + 1);
+      Cuts[High(Cuts)] := K;
+      SetLength(Indents, Length(Indents) + 1);
+      Indents[High(Indents)] := Depth;
+    end;
+    if (P.Tok.Text = '(') or (P.Tok.Text = '[') or (P.Tok.Text = '(.') then
+    begin
+      SetLength(Opened, Length(Opened) + 1);
+      Opened[High(Opened)] := Length(Cuts);
+    end
+    else if ((P.Tok.Text = ')') or (P.Tok.Text = ']') or (P.Tok.Text = '.)')) and (Opened <> nil) then
+      SetLength(Opened, Length(Opened) - 1);
+    First := False;
+    At := K + Length(P.Text);
+  end;
+  if Cuts = nil then
+    Exit;
+  Base := LeadingSpaces(Text);
+  PushStr(Parts, TrimSpacesRight(Copy(Text, 1, Cuts[0] - 1)));
+  for J := 0 to High(Cuts) do
+    if J < High(Cuts) then
+      PushStr(Parts, StringOfChar(' ', Base + Indents[J]) + TrimSpacesRight(Copy(Text, Cuts[J], Cuts[J + 1] - Cuts[J])))
+    else
+      PushStr(Parts, StringOfChar(' ', Base + Indents[J]) + TrimSpacesRight(Copy(Text, Cuts[J], MaxInt)));
+  for Text in Parts do
+    if (Width > 0) and (CharLen(Text) > Width) then
+      Exit;
   Result := True;
 end;
 
@@ -1279,8 +1422,8 @@ begin
   if not (Ty is TNode) then
     Exit(False);
   for N in TNode(Ty).Walk do
-    if (N.Kind in [nkRecordType, nkObjectType]) or ((N.Kind in [nkClassType, nkHelperType]) and (FieldListOf(N) <> nil))
-    then
+    if (N.Kind in [nkRecordType, nkObjectType]) or
+      ((N.Kind in [nkClassType, nkHelperType]) and (FieldListOf(N) <> nil)) then
       Exit(True);
   Result := False;
 end;
@@ -2162,11 +2305,16 @@ begin
       Lead(BK[0], BI, False);
       Head := R(BK[0], True);
       Head := Head + Tx(BK[1]);
-      Line(BI, Head);
-      if Nd(BK[2]).Kind = nkEmpty then
-        Line(BI + IndentStep, ';')
+      if (Nd(BK[2]).Kind in SimpleKinds) and SameSourceLine(FirstTok(BK[2])) then
+        Line(BI, Head + ' ' + Simple(Nd(BK[2]), False) + ';')
+      else if Nd(BK[2]).Kind = nkEmpty then
+      begin
+        Line(BI, Head);
+        Line(BI + IndentStep, ';');
+      end
       else
       begin
+        Line(BI, Head);
         Lead(BK[2], BI + IndentStep, False);
         EmitStmt(Nd(BK[2]), BI + IndentStep, ';');
       end;
@@ -2250,6 +2398,7 @@ var
   I, N: SizeInt;
   S: string;
   Step: Integer;
+  Parts: TStringArray;
 begin
   Result := nil;
   if Fpc then
@@ -2257,7 +2406,13 @@ begin
   else
     Step := WrapIndent;
   for I := 0 to Count - 1 do
-    if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) and Flat[I] then
+    if Fpc and Code[I] and not HasNewline(Lines[I]) and Flat[I] and SourceBreaks(I, 0, Parts) then
+      for S in Parts do
+        PushStr(Result, S)
+    else if Fpc and Code[I] and not HasNewline(Lines[I]) and not Flat[I] and SourceBreaks(I, Step, Parts) then
+      for S in Parts do
+        PushStr(Result, S)
+    else if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) and Flat[I] then
       for S in WrapLine(Lines[I], Width, 0) do
         PushStr(Result, S)
     else if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) then

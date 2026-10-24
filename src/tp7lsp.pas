@@ -1931,7 +1931,8 @@ begin
           DN := TNode(D);
           All := DN.Tokens;
           Body := ToksOfKids(DN.Kids, 1, Length(DN.Kids));
-          if (Body <> nil) and (All <> nil) and (Body[High(Body)] = All[High(All)]) and (Body[High(Body)].Text = ';') then
+          if (Body <> nil) and (All <> nil) and (Body[High(Body)] = All[High(All)]) and
+            (Body[High(Body)].Text = ';') then
             SetLength(Body, Length(Body) - 1);
           for T in DeclNames(DN.Kids, 0, 1) do
             Result.Add(OutlineSym(T, OkConstant, Compact(Body), ExtentOf(All, Lines), Lines));
@@ -4358,7 +4359,8 @@ begin
     Exit;
   Lines := Bound.Lines;
   for Tok in B.MissingUnits do
-    Add(Tok, 1, Format('unit ''%s'' not found: there is no %s.pas or %s.tpu in the search path (Turbo Pascal: file not found)',
+    Add(Tok, 1,
+      Format('unit ''%s'' not found: there is no %s.pas or %s.tpu in the search path (Turbo Pascal: file not found)',
       [Tok.Text, Tok.Text, Tok.Text]));
   for I := 0 to Prov.Errors.Count - 1 do
   begin
@@ -4388,14 +4390,16 @@ begin
       if T = Tok then
         IsMissing := True;
     if not IsMissing then
-      Add(Tok, 2, Format('unit ''%s'' could not be read, so the names it declares are not checked (%s)', [Tok.Text, Rest]));
+      Add(Tok, 2, Format('unit ''%s'' could not be read, so the names it declares are not checked (%s)',
+        [Tok.Text, Rest]));
   end;
   Included := False;
   for Inc_ in Res.Includes do
     if not Inc_.Resolved then
     begin
       Included := True;
-      Add(Inc_.Token, 1, Format('include file ''%s'' not found: there is no such file next to this one or in the search path (Turbo Pascal: file not found)',
+      Add(Inc_.Token, 1,
+        Format('include file ''%s'' not found: there is no such file next to this one or in the search path (Turbo Pascal: file not found)',
         [StripSpace(Inc_.Name)]));
     end;
   Blind := (B.MissingUnits <> nil) or (Prov.Errors.Count > 0) or Included;
@@ -4609,7 +4613,8 @@ type
     function StubHover(Prov: TProvider; Sym: TSym): string;
     function StubLocation(Prov: TProvider; Sym: TSym): TJSONData;
     function Locate(P: TJSONObject; Definition: Boolean): TJSONData;
-    function Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string; DTok: TToken): TJSONData;
+    function Location(Doc: TDoc; Prov: TProvider; const Lines: TStringArray; const Path: string;
+      DTok: TToken): TJSONData;
     function OnHover(P: TJSONObject): TJSONData;
     function ExprHover(P: TJSONObject): TJSONData;
     function OnCompletion(P: TJSONObject): TJSONData;
@@ -4645,9 +4650,10 @@ const
   FpcRequests: array[0..18] of string = ('textDocument_formatting', 'textDocument_rangeFormatting',
     'textDocument_inlayHint', 'textDocument_documentSymbol', 'textDocument_semanticTokens_full',
     'textDocument_semanticTokens_range', 'textDocument_selectionRange', 'textDocument_implementation',
-    'textDocument_typeDefinition', 'textDocument_prepareTypeHierarchy', 'textDocument_definition', 'textDocument_declaration',
-    'textDocument_references', 'textDocument_documentHighlight', 'textDocument_prepareRename',
-    'textDocument_rename', 'textDocument_hover', 'textDocument_completion', 'textDocument_signatureHelp');
+    'textDocument_typeDefinition', 'textDocument_prepareTypeHierarchy', 'textDocument_definition',
+    'textDocument_declaration', 'textDocument_references', 'textDocument_documentHighlight',
+    'textDocument_prepareRename', 'textDocument_rename', 'textDocument_hover', 'textDocument_completion',
+    'textDocument_signatureHelp');
 
 function TServer.DialectOf(Doc: TDoc): TDialect;
 begin
@@ -5381,7 +5387,8 @@ function CompletionItem(Sym: TSym; const Group: string): TJSONObject;
 var
   Detail: string;
 begin
-  Result := TJSONObject.Create(['label', Sym.Name, 'kind', CompletionKind(Sym), 'sortText', Group + LowerText(Sym.Name)]);
+  Result := TJSONObject.Create(['label', Sym.Name, 'kind', CompletionKind(Sym), 'sortText', Group +
+    LowerText(Sym.Name)]);
   Detail := CompletionDetail(Sym);
   if Detail <> '' then
     Result.Add('detail', Detail);
@@ -6535,8 +6542,10 @@ begin
         else
           Add(K, PathToUri(Path), ReadSource(Path));
       except
-        on EStreamError do;
-        on EInOutError do;
+        on EStreamError do
+          ;
+        on EInOutError do
+          ;
       end;
     end;
   finally
@@ -7687,7 +7696,8 @@ begin
       Last := JInt(E, 'line');
     end;
   end;
-  Result := TJSONObject.Create(['data', SemanticData(Bound.Res, Bound.Binder, SplitNL(Doc.Text), First, HasLast, Last)]);
+  Result := TJSONObject.Create(['data',
+    SemanticData(Bound.Res, Bound.Binder, SplitNL(Doc.Text), First, HasLast, Last)]);
 end;
 
 initialization

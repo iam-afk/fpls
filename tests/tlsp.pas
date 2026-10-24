@@ -451,7 +451,8 @@ begin
   try
     AssertEquals(1, P.Count);
     AssertEquals(11, TJSONObject(P[0]).Integers['version']);
-    AssertTrue(Pos('unknown identifier ''x''', TJSONObject(TJSONObject(P[0]).Arrays['diagnostics'][0]).Strings['message']) > 0);
+    AssertTrue(Pos('unknown identifier ''x''',
+      TJSONObject(TJSONObject(P[0]).Arrays['diagnostics'][0]).Strings['message']) > 0);
   finally
     P.Free;
   end;
@@ -563,7 +564,8 @@ var
   Diags: TJSONArray;
   I, N: Integer;
 begin
-  Change(GeomUri, 2, 'unit Geom;'#10'interface'#10'var Origin: Integer; Other: Integer;'#10'implementation'#10'end.'#10);
+  Change(GeomUri, 2,
+    'unit Geom;'#10'interface'#10'var Origin: Integer; Other: Integer;'#10'implementation'#10'end.'#10);
   AssertTrue(IsPending(MainUri));
   S.FlushDiagnostics(True);
   D := LastFor(MainUri);
@@ -728,8 +730,8 @@ var
   R: TJSONObject;
 begin
   WriteText(JoinPath(Tmp, 'defs.inc'), '{ Foo is mentioned here }'#13#10'const Lim = 3;'#13#10);
-  Open(UriOf('m.pas'), 'program m;'#13#10'{$I defs.inc}'#13#10'var Bar: Integer;'#13#10'begin'#13#10'  Bar := Lim;'#13#10 +
-    'end.'#13#10);
+  Open(UriOf('m.pas'),
+    'program m;'#13#10'{$I defs.inc}'#13#10'var Bar: Integer;'#13#10'begin'#13#10'  Bar := Lim;'#13#10 + 'end.'#13#10);
   R := Request('textDocument/rename', '{"textDocument": {"uri": ' + Quote(UriOf('m.pas')) + '}, "position": ' +
     '{"line": 2, "character": 5}, "newName": "Foo"}');
   AssertEquals(RequestFailed, R.Objects['error'].Integers['code']);

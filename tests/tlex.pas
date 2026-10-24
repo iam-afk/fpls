@@ -320,8 +320,8 @@ end;
 
 procedure TLexerTest.TestFpcAndDelphiModes;
 begin
-  AssertEquals('IDENT IDENT IDENT IDENT KW KW KW KW', Describe('class try is as operator property initialization otherwise',
-    True, False, dlFpc));
+  AssertEquals('IDENT IDENT IDENT IDENT KW KW KW KW',
+    Describe('class try is as operator property initialization otherwise', True, False, dlFpc));
   AssertEquals('KW KW KW KW IDENT KW KW KW', Describe('class try is as operator property initialization otherwise',
     True, False, dlDelphi));
   AssertEquals('COMMENT EOF', Describe('{ { } }', False, False, dlFpc));

@@ -192,7 +192,8 @@ type
     function ReadText(const Path: string): string;
     procedure SetOverlay(const Path, Text: string);
     procedure ClearOverlay(const Path: string);
-    function TInfoFromTDesc(TD: TTypeDesc; Depth: Integer = 0; const Home: string = ''; const Owner: string = ''): TTInfo;
+    function TInfoFromTDesc(TD: TTypeDesc; Depth: Integer = 0; const Home: string = '';
+      const Owner: string = ''): TTInfo;
     function TpuDependencies(const Imgs: TImages; const Home: string): TImages;
     procedure UseFpc(const Root: string);
     function DefaultDialect: TDialect;
@@ -533,7 +534,8 @@ begin
     S.TDesc := F.TypeDesc;
     S.Home := Home;
     S.StubOwner := Owner;
-    if (F.TypeDesc <> nil) and (F.TypeDesc.Kind = tdNamed) and (F.TypeDesc.Name <> '') and (F.TypeDesc.UnitOf <> '') then
+    if (F.TypeDesc <> nil) and (F.TypeDesc.Kind = tdNamed) and (F.TypeDesc.Name <> '') and
+      (F.TypeDesc.UnitOf <> '') then
     begin
       S.HasTypeRef := True;
       S.TypeRefUnit := F.TypeDesc.UnitOf;
@@ -597,7 +599,8 @@ begin
       S.TDesc := F.TypeDesc;
       S.Home := Home;
       S.StubOwner := Owner;
-      if (F.TypeDesc <> nil) and (F.TypeDesc.Kind = tdNamed) and (F.TypeDesc.Name <> '') and (F.TypeDesc.UnitOf <> '') then
+      if (F.TypeDesc <> nil) and (F.TypeDesc.Kind = tdNamed) and (F.TypeDesc.Name <> '') and
+        (F.TypeDesc.UnitOf <> '') then
       begin
         S.HasTypeRef := True;
         S.TypeRefUnit := F.TypeDesc.UnitOf;
@@ -3137,8 +3140,7 @@ begin
       TypeSym(Kid(N, 0), Scope, True);
     nkPointerType:
       TypeSym(Kid(N, 1), Scope, True);
-    nkArrayType, nkPackedType, nkSetType, nkFileType, nkProcType, nkParams, nkParamGroup, nkSubrangeType,
-    nkStringType:
+    nkArrayType, nkPackedType, nkSetType, nkFileType, nkProcType, nkParams, nkParamGroup, nkSubrangeType, nkStringType:
       for X in N.Kids do
         if X is TNode then
           if N.Kind in [nkSubrangeType, nkStringType] then
@@ -3735,7 +3737,8 @@ begin
             if A is TNode then
             begin
               Inc(NArgs);
-              if (Target <> nil) and (NArgs = 2) and (TNode(A).Kids <> nil) and IsNodeOf(TNode(A).Kids[0], nkDesignator) then
+              if (Target <> nil) and (NArgs = 2) and (TNode(A).Kids <> nil) and
+                IsNodeOf(TNode(A).Kids[0], nkDesignator) then
                 Designator(TNode(TNode(A).Kids[0]), Scope, Withs, Target, True)
               else
                 ResolveExpr(A, Scope, Withs);

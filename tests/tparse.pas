@@ -374,7 +374,8 @@ procedure TDeclarationsTest.TestObjectTypeIsParsed;
 var
   R: TParseResult;
 begin
-  R := Check(Prog('x := 1', 'type T = object'#10' x: integer;'#10' procedure P; virtual;'#10' end;'#10'var x: integer;'));
+  R := Check(Prog('x := 1',
+    'type T = object'#10' x: integer;'#10' procedure P; virtual;'#10' end;'#10'var x: integer;'));
   AssertEquals('', Diags(R));
   AssertEquals(1, Count(R, nkObjectType));
   AssertEquals(1, Count(R, nkAssign));
@@ -791,7 +792,8 @@ end;
 
 procedure TStrayElseTest.TestElseWithoutSemicolonIsFine;
 begin
-  AssertEquals('', Diags(P('program a;'#10'begin'#10'  if x then'#10'    y := 1'#10'  else'#10'    y := 2;'#10'end.'#10)));
+  AssertEquals('',
+    Diags(P('program a;'#10'begin'#10'  if x then'#10'    y := 1'#10'  else'#10'    y := 2;'#10'end.'#10)));
 end;
 
 initialization

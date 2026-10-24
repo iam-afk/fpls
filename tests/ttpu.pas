@@ -164,7 +164,8 @@ var
   Types: TStringList;
 begin
   U := UnitOf('TURBO.TPL', 'dos');
-  AssertEquals('AX BX CX DX BP SI DI DS ES Flags AL AH BL BH CL CH DL DH', FieldNames(SymByName(U, 'Registers').Fields));
+  AssertEquals('AX BX CX DX BP SI DI DS ES Flags AL AH BL BH CL CH DL DH',
+    FieldNames(SymByName(U, 'Registers').Fields));
   Types := TStringList.Create;
   try
     for F in SymByName(U, 'SearchRec').Fields do

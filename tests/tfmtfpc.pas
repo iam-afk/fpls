@@ -10,13 +10,14 @@ uses
 type
   TFpcFormatTest = class(TTestCase)
   published
-    procedure TestPortSourcesStayValidAndIdempotent;
+    procedure TestPortSourcesAreFormatted;
     procedure TestUnitLayout;
     procedure TestClassLayout;
     procedure TestStatements;
     procedure TestCase;
     procedure TestTry;
     procedure TestWrapping;
+    procedure TestManualBreaks;
     procedure TestUsesWithConditionals;
     procedure TestTP7StyleIsUnchanged;
   end;
@@ -47,19 +48,17 @@ begin
   FreeTokens(All);
 end;
 
-procedure TFpcFormatTest.TestPortSourcesStayValidAndIdempotent;
+procedure TFpcFormatTest.TestPortSourcesAreFormatted;
 var
-  Dir, Path, Src, Once: string;
+  Dir, Path, Src: string;
   R: TParseResult;
 begin
   for Dir in PortDirs do
     for Path in PasFiles(Dir) do
     begin
       Src := ReadSource(Path);
-      Once := Fmt(Src);
-      AssertEquals(Path, Tokens(Src), Tokens(Once));
-      AssertEquals(Path, Once, Fmt(Once));
-      R := Parse(Once);
+      AssertEquals(Path, Src, Fmt(Src));
+      R := Parse(Src);
       try
         AssertTrue(Path, R.Diags = nil);
       finally
@@ -101,10 +100,10 @@ end;
 procedure TFpcFormatTest.TestCase;
 begin
   AssertEquals(Header + 'interface'#10#10'implementation'#10#10'procedure P;'#10'begin'#10'  case X of'#10 +
-    '    1:'#10'      Y := 1;'#10'    2, 3:'#10'      begin'#10'        Y := 2;'#10'      end;'#10'  else'#10 +
-    '    Y := 0;'#10'  end;'#10'end;'#10#10'end.'#10,
-    Fmt(Header + 'interface implementation procedure P; begin case X of 1: Y:=1; 2,3: begin Y:=2 end else Y:=0 ' +
-    'end end; end.'#10));
+    '    1:'#10'      Y := 1;'#10'    2, 3:'#10'      begin'#10'        Y := 2;'#10'      end;'#10'    4: Y := 4;'#10 +
+    '  else'#10'    Y := 0;'#10'  end;'#10'end;'#10#10'end.'#10,
+    Fmt(Header + 'interface implementation procedure P; begin case X of 1:'#10'Y:=1; 2,3: begin Y:=2 end; 4: Y:=4 ' +
+    'else Y:=0 end end; end.'#10));
 end;
 
 procedure TFpcFormatTest.TestTry;
@@ -124,19 +123,34 @@ begin
     'S := ''abc'' + ''def'' end; end.'#10, 20));
 end;
 
+procedure TFpcFormatTest.TestManualBreaks;
+const
+  Head = Header + 'interface'#10#10'implementation'#10#10'procedure P;'#10'begin'#10;
+  Tail = 'end;'#10#10'end.'#10;
+begin
+  AssertEquals(Head + '  X := F(A,'#10'    B) + G(C);'#10 + Tail,
+    Fmt(Head + '  X := F(A,'#10'    B) + G(C);'#10 + Tail));
+  AssertEquals(Head + '  X := F([A,'#10'    G([B,'#10'      C]),'#10'    D]);'#10 + Tail,
+    Fmt(Head + '  X := F([A,'#10'    G([B,'#10'      C]),'#10'    D]);'#10 + Tail));
+  AssertEquals(Head + '  X := F(A, B) + G(C);'#10 + Tail, Fmt(Head + '  X := F(A,'#10'      B) + G(C);'#10 + Tail));
+  AssertEquals(Head + '  X := F(A, B) + G(C);'#10 + Tail, Fmt(Head + '  X := F(A,'#10'B) + G(C);'#10 + Tail));
+  AssertEquals(Head + '  if (Alpha = 1) and'#10'    (Beta = 2) then'#10'    S := 1;'#10 + Tail,
+    Fmt(Head + '  if (Alpha = 1) and (Beta'#10'    = 2) then S := 1;'#10 + Tail, 24));
+end;
+
 procedure TFpcFormatTest.TestUsesWithConditionals;
 begin
   AssertEquals('program p;'#10#10'{$mode objfpc}'#10#10'uses'#10'{$IFDEF UNIX}'#10'  cthreads,'#10'{$ENDIF}'#10 +
-    '  Classes, SysUtils;'#10#10'begin'#10'end.'#10,
+    '  Classes, SysUtils,'#10'  Math;'#10#10'begin'#10'end.'#10,
     Fmt('program p;'#10#10'{$mode objfpc}'#10#10'uses'#10'{$IFDEF UNIX}'#10'  cthreads,'#10'{$ENDIF}'#10 +
-    '  Classes,'#10'  SysUtils;'#10#10'begin'#10'end.'#10));
+    '  Classes,   SysUtils,'#10'  Math;'#10#10'begin'#10'end.'#10));
 end;
 
 procedure TFpcFormatTest.TestTP7StyleIsUnchanged;
 begin
   AssertEquals('program p;'#10#10'type'#10'  A = array [0..1] of Integer;'#10#10'begin'#10'  case X of'#10 +
-    '    1: Y := 1;'#10'  end;'#10'end.'#10, Fmt('program p; type A=array[0..1] of Integer; begin case X of 1: Y:=1 end ' +
-    'end.'#10));
+    '    1: Y := 1;'#10'  end;'#10'end.'#10,
+    Fmt('program p; type A=array[0..1] of Integer; begin case X of 1: Y:=1 end ' + 'end.'#10));
 end;
 
 initialization

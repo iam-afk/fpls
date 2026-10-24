@@ -1182,7 +1182,8 @@ begin
     if ForceDirectories(Path) then
       Exit(Path);
   except
-    on EInOutError do;
+    on EInOutError do
+      ;
   end;
   Result := JoinPath(TempDir, 'tp7ls-stubs');
 end;

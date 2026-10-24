@@ -62,7 +62,8 @@ procedure TFpcInstallTest.TestIncludes;
 var
   Path, Text: string;
 begin
-  AssertEquals('rtl/objpas/sysutils/sysutilh.inc', Rel(FInst.IncludeFile('sysutilh.inc', FInst.UnitSource('sysutils'))));
+  AssertEquals('rtl/objpas/sysutils/sysutilh.inc',
+    Rel(FInst.IncludeFile('sysutilh.inc', FInst.UnitSource('sysutils'))));
   AssertEquals('rtl/x86_64/math.inc', Rel(FInst.IncludeFile('math.inc', FInst.UnitSource('system'))));
   AssertEquals('rtl/inc/systemh.inc', Rel(FInst.IncludeFile('systemh', FInst.UnitSource('system'))));
   AssertEquals('rtl/linux/x86_64/syscallh.inc', Rel(FInst.IncludeFile('syscallh.inc', FInst.UnitSource('unix'))));
