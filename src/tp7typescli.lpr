@@ -98,6 +98,7 @@ begin
   Res := Parse(C.Src, DefaultDefines, Prov.IncludeResolver(Path), Path);
   B := TBinder.Create(Res, Prov);
   try
+    B.Normalize := True;
     B.Run;
   except
     on EBroken do

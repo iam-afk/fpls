@@ -1388,6 +1388,7 @@ begin
   B := nil;
   try
     B := TBinder.Create(Res, Prov);
+    B.Normalize := True;
     B.Run;
   except
     B.Free;
@@ -1411,6 +1412,7 @@ begin
   B := nil;
   try
     B := TBinder.Create(Res, Prov);
+    B.Normalize := True;
     B.Run;
   except
     B.Free;

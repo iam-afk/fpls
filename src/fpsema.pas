@@ -286,6 +286,9 @@ type
     Res: TParseResult;
     Provider: TProvider;
     ExportOnly: Boolean;
+    { names take the spelling of their declarations (Tok.Text): NormalizeCase, and the server for hover and code
+      actions; otherwise only Refs are filled }
+    Normalize: Boolean;
     Unresolved, Uncertain, MissingUnits: TTokens;
     Renamed: Integer;
     IfaceTable: TSymTable;
@@ -1706,7 +1709,7 @@ begin
   Refs.Put(Tok, Sym);
   if (Tok.Kind = tkInt) or (Fpc and (Sym.Kind = skUnit)) then
     Exit;
-  if Tok.Text <> Sym.Name then
+  if Normalize and (Tok.Text <> Sym.Name) then
   begin
     Tok.Text := Sym.Name;
     Inc(Renamed);
@@ -2447,7 +2450,7 @@ end;
 procedure TBinder.Retarget(Tok: TToken; Sym: TSym);
 begin
   Refs.Put(Tok, Sym);
-  if Tok.Text <> Sym.Name then
+  if Normalize and (Tok.Text <> Sym.Name) then
   begin
     Tok.Text := Sym.Name;
     Inc(Renamed);
@@ -4599,6 +4602,7 @@ begin
       TToken(N.Kids[0]).Text := TToken(N.Kids[0]).Lower;
   B := TBinder.Create(Res, Provider);
   try
+    B.Normalize := True;
     B.Run;
     Result.Renamed := B.Renamed;
     Result.Unresolved := B.Unresolved;
