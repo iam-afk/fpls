@@ -193,7 +193,7 @@ function ComputeEdits(const Old, New: string): TJSONArray;
 function RangeEdits(const Old, New: string; First, Last: Integer): TJSONArray;
 function UriToPath(const Uri: string; out Path: string): Boolean;
 function PathToUri(const Path: string): string;
-function DocumentSymbols(const Text: string): TJSONArray;
+function DocumentSymbols(const Text: string; Default: TDialect = dlTP7): TJSONArray;
 function Compact(const Toks: TTokens; Limit: Integer = 80): string;
 
 var
@@ -863,6 +863,10 @@ begin
     Start := 4
   else
     Start := 2;
+  if Decl <> nil then
+    for I := 0 to High(R.Kids) do
+      if R.Kids[I] = TObject(Decl) then
+        Start := I + 1;
   EndAt := Length(R.Kids);
   for I := Start to High(R.Kids) do
     if IsTok(R.Kids[I], ';') then
@@ -904,11 +908,35 @@ begin
 end;
 
 function KeywordOf(Node: TNode): string;
+var
+  I: Integer;
 begin
   if (Node <> nil) and (Node.Kids <> nil) and (Node.Kids[0] is TToken) then
     Result := LowerText(TToken(Node.Kids[0]).Text)
   else
     Result := '';
+  if (Result = 'class') or (Result = 'generic') then
+    for I := 1 to High(Node.Kids) do
+      if Node.Kids[I] is TToken then
+        Result := LowerText(TToken(Node.Kids[I]).Text)
+      else
+        Break;
+end;
+
+function RoutineHead(R: TNode): string;
+var
+  K: TObject;
+begin
+  Result := '';
+  for K in R.Kids do
+    if K is TToken then
+    begin
+      if Result <> '' then
+        Result := Result + ' ';
+      Result := Result + LowerText(TToken(K).Text);
+    end
+    else
+      Break;
 end;
 
 function CompletionKind(Sym: TSym): Integer;
@@ -1497,7 +1525,15 @@ begin
     else if not Tok.Active and not (Tok.Kind in [tkWS, tkNL, tkCtrlZ, tkEOF]) then
       Pieces(Tok, StComment);
   for Node in Res.Tree.Walk do
-    if Node.Kind = nkDirectives then
+    if (Res.Dialect <> dlTP7) and (Node.Kind in [nkDirectives, nkSection, nkHints, nkPropSpec]) then
+    begin
+      for K in Node.Kids do
+        if (K is TToken) and (TToken(K).Kind = tkIdent) and ((Node.Kind <> nkDirectives) or
+          InList(LowerText(TToken(K).Text), FpcRoutineDirectives) or InList(LowerText(TToken(K).Text), ['name',
+          'alias', 'index'])) and ((Node.Kind <> nkPropSpec) or (K = Node.Kids[0])) then
+          Add(TToken(K).Line - 1, TToken(K).Col - 1, TToken(K).Text, StKeyword, 0);
+    end
+    else if Node.Kind = nkDirectives then
     begin
       for K in Node.Kids do
         if (K is TToken) and (TToken(K).Kind = tkIdent) and InList(LowerText(TToken(K).Text), RoutineDirectives) then
@@ -1568,7 +1604,12 @@ const
   OkArray = 18;
   OkEnumMember = 22;
   OkStruct = 23;
+  OkProperty = 7;
+  OkInterface = 11;
   OkTypeParameter = 26;
+
+var
+  OutlineFpc: Boolean;
 
 function ExtentOf(const Toks: TTokens; const Lines: TStringArray): TLspRange;
 begin
@@ -1641,6 +1682,8 @@ begin
   Src.Free;
 end;
 
+function OutlineItems(const Kids: TKids; const Lines: TStringArray): TJSONArray; forward;
+
 function OutlineFields(FL: TNode; const Lines: TStringArray): TJSONArray;
 var
   K, V: TObject;
@@ -1678,6 +1721,17 @@ begin
       for T in DeclNames(N.Kids, 0, Colon) do
         Result.Add(OutlineSym(T, OkField, Detail, ExtentOf(N.Tokens, Lines), Lines));
     end
+    else if OutlineFpc and (N.Kind = nkProperty) then
+    begin
+      for V in N.Kids do
+        if IsKind(V, nkDeclName) and (TNode(V).Kids <> nil) and (TNode(V).Kids[0] is TToken) then
+        begin
+          Result.Add(OutlineSym(TToken(TNode(V).Kids[0]), OkProperty, '', ExtentOf(N.Tokens, Lines), Lines));
+          Break;
+        end;
+    end
+    else if OutlineFpc and (N.Kind in [nkConstSection, nkTypeSection]) then
+      AddAll(Result, OutlineItems([N], Lines))
     else if N.Kind = nkVariantPart then
     begin
       Kids := N.Kids;
@@ -1703,6 +1757,54 @@ begin
         Exit(TNode(K));
 end;
 
+function FpcTypeSymbol(D: TNode; const Lines: TStringArray): TJSONArray;
+var
+  K: TObject;
+  NameTok: TToken;
+  Ty, FL: TNode;
+  Detail: string;
+  Kind: Integer;
+  Fields: TJSONArray;
+begin
+  Result := TJSONArray.Create;
+  NameTok := nil;
+  Ty := nil;
+  for K in D.Kids do
+    if IsKind(K, nkDeclName) and (NameTok = nil) and (TNode(K).Kids <> nil) and (TNode(K).Kids[0] is TToken) then
+      NameTok := TToken(TNode(K).Kids[0])
+    else if (NameTok <> nil) and (K is TNode) and not (TNode(K).Kind in [nkGenericParams, nkHints]) and (Ty = nil) then
+      Ty := TNode(K);
+  if (NameTok = nil) or (Ty = nil) then
+    Exit;
+  while (Ty.Kind = nkPackedType) and (Length(Ty.Kids) > 1) and (Ty.Kids[1] is TNode) do
+    Ty := TNode(Ty.Kids[1]);
+  if not (Ty.Kind in [nkClassType, nkHelperType, nkRecordType, nkObjectType]) then
+    Exit(nil);
+  FL := FieldListOf(Ty);
+  Detail := '';
+  for K in Ty.Kids do
+    if IsKind(K, nkFieldList) then
+      Break
+    else if K is TToken then
+      Detail := Detail + ' ' + LowerText(TToken(K).Text)
+    else if IsKind(K, nkHeritage) then
+      Detail := Detail + Compact(TNode(K).Tokens)
+    else
+      Detail := Detail + ' ' + Compact(TNode(K).Tokens);
+  Detail := StripSpace(Detail);
+  if (Ty.Kind = nkClassType) and IsTok(Ty.Kids[0], 'interface') then
+    Kind := OkInterface
+  else if Ty.Kind = nkRecordType then
+    Kind := OkStruct
+  else
+    Kind := OkClass;
+  if FL <> nil then
+    Fields := OutlineFields(FL, Lines)
+  else
+    Fields := nil;
+  Result.Add(OutlineSym(NameTok, Kind, Detail, ExtentOf(D.Tokens, Lines), Lines, Fields));
+end;
+
 function TypeSymbol(D: TNode; const Lines: TStringArray): TJSONArray;
 var
   Names: TTokens;
@@ -1712,6 +1814,14 @@ var
   Members, Fields: TJSONArray;
   T: TToken;
 begin
+  if OutlineFpc then
+  begin
+    Result := FpcTypeSymbol(D, Lines);
+    if Result <> nil then
+      Exit;
+    if not IsKind(D.Kids[0], nkDeclName) or ((Length(D.Kids) > 1) and IsKind(D.Kids[1], nkGenericParams)) then
+      Exit(TJSONArray.Create);
+  end;
   Result := TJSONArray.Create;
   Names := DeclNames(D.Kids, 0, 1);
   if (Names = nil) or (Length(D.Kids) < 3) or not (D.Kids[2] is TNode) then
@@ -1755,8 +1865,6 @@ begin
   Result.Add(OutlineSym(Names[0], Kind, Compact(ToksOf(D.Kids[2])), ExtentOf(D.Tokens, Lines), Lines));
 end;
 
-function OutlineItems(const Kids: TKids; const Lines: TStringArray): TJSONArray; forward;
-
 function RoutineSymbol(R: TNode; const Lines: TStringArray): TJSONArray;
 var
   Owner, Decl, Block: TNode;
@@ -1788,7 +1896,10 @@ begin
         Kept.Add(Nested[I].Clone);
     Nested.Free;
   end;
-  if (Owner <> nil) and (Owner.Kids <> nil) then
+  if (Owner <> nil) and (Owner.Kids <> nil) and OutlineFpc then
+    Result.Add(OutlineSym(Names[0], MethodSymKind(R), Compact(Sig), ExtentOf(R.Tokens, Lines), Lines, Kept,
+      Compact(Owner.Tokens) + '.' + Names[0].Text))
+  else if (Owner <> nil) and (Owner.Kids <> nil) then
     Result.Add(OutlineSym(Names[0], MethodSymKind(R), Compact(Sig), ExtentOf(R.Tokens, Lines), Lines, Kept,
       TokText(Owner.Kids[0]) + '.' + Names[0].Text))
   else
@@ -1851,11 +1962,19 @@ begin
         end;
       nkRoutine:
         AddAll(Result, RoutineSymbol(S, Lines));
+      nkProperty:
+        if OutlineFpc then
+          for D in S.Kids do
+            if IsKind(D, nkDeclName) and (TNode(D).Kids <> nil) and (TNode(D).Kids[0] is TToken) then
+            begin
+              Result.Add(OutlineSym(TToken(TNode(D).Kids[0]), OkProperty, '', ExtentOf(S.Tokens, Lines), Lines));
+              Break;
+            end;
     end;
   end;
 end;
 
-function DocumentSymbols(const Text: string): TJSONArray;
+function DocumentSymbols(const Text: string; Default: TDialect): TJSONArray;
 var
   Res: TParseResult;
   Lines: TStringArray;
@@ -1892,8 +2011,12 @@ var
   end;
 
 begin
-  Res := Parse(Text);
+  if Default = dlTP7 then
+    Res := Parse(Text)
+  else
+    Res := Parse(Text, DefaultDefines, nil, '', Default);
   try
+    OutlineFpc := Res.Dialect <> dlTP7;
     Lines := SplitNL(Text);
     Root := nil;
     if (Res.Tree.Kids <> nil) and (Res.Tree.Kids[0] is TNode) then
@@ -2099,7 +2222,7 @@ end;
 
 function ObjectNode(Sym: TSym): TNode;
 begin
-  if (Sym <> nil) and (Sym.Kind = skType) and IsKind(Sym.TNode, nkObjectType) then
+  if (Sym <> nil) and (Sym.Kind = skType) and (IsKind(Sym.TNode, nkObjectType) or IsKind(Sym.TNode, nkClassType)) then
     Result := TNode(Sym.TNode)
   else
     Result := nil;
@@ -2110,6 +2233,9 @@ var
   Her: TNode;
 begin
   Her := HeritageOf(ObjectNode(Sym));
+  if (Her = nil) and IsKind(Sym.TNode, nkClassType) and IsTok(TNode(Sym.TNode).Kids[0], 'class') and
+    (LowerText(Sym.Name) <> 'tobject') and (Sym.Scope <> nil) then
+    Exit(Sym.Scope.Lookup('tobject'));
   if (Her = nil) or (Length(Her.Kids) < 2) or not (Her.Kids[1] is TNode) then
     Exit(nil);
   Result := Binder.TypeSym(Her.Kids[1], Sym.Scope);
@@ -2238,7 +2364,7 @@ begin
   Name := '';
   if (Decl <> nil) and (Decl.Kids <> nil) then
     Name := TokText(Decl.Kids[0]);
-  Result := StringReplace(LowerText(KT(Kid(R, 0)).Text) + ' ' + Name + SigText(Sig), ' :', ':', [rfReplaceAll]);
+  Result := StringReplace(RoutineHead(R) + ' ' + Name + SigText(Sig), ' :', ':', [rfReplaceAll]);
   Dirs := DirectivesOf(R);
   if Dirs <> nil then
     for K in Dirs.Kids do
@@ -2268,7 +2394,11 @@ begin
         nkRoutine:
           PushStr(Result, '  ' + MethodLineOf(N));
         nkSection:
-          PushStr(Result, LowerText(KT(Kid(N, 0)).Text));
+          PushStr(Result, LowerText(Compact(N.Tokens)));
+        nkProperty:
+          PushStr(Result, '  ' + Compact(N.Tokens, 120));
+        nkConstSection, nkTypeSection:
+          PushStr(Result, '  ' + LowerText(KT(Kid(N, 0)).Text) + ' ...');
         nkVariantPart:
           begin
             IOf := -1;
@@ -2319,6 +2449,30 @@ begin
   end;
 end;
 
+function PropertyToks(N: TNode): TTokens;
+var
+  All: TTokens;
+  I: Integer;
+begin
+  All := N.Tokens;
+  Result := nil;
+  for I := 0 to High(All) do
+  begin
+    if All[I].Text = ';' then
+      Break;
+    SetLength(Result, Length(Result) + 1);
+    Result[High(Result)] := All[I];
+  end;
+end;
+
+function PropertyTail(Sym: TSym): string;
+begin
+  if Sym.TNode <> nil then
+    Result := ': ' + Compact(ToksOf(Sym.TNode), 200)
+  else
+    Result := '';
+end;
+
 function HoverMarkdown(Sym: TSym): string;
 var
   Node, Inner, Her, Dirs: TNode;
@@ -2334,6 +2488,12 @@ begin
     else
       Extra := '*standard library unit (no source)*';
     Exit('```pascal'#10'unit ' + Sym.Name + #10'```'#10 + Extra);
+  end;
+  if Sym.Implicit and (LowerText(Sym.Name) = 'result') then
+  begin
+    if Sym.TNode <> nil then
+      Exit('```pascal'#10'Result: ' + Compact(ToksOf(Sym.TNode), 300) + #10'```'#10'*the value the function returns*');
+    Exit('```pascal'#10'Result'#10'```'#10'*the value the function returns*');
   end;
   if Sym.Implicit then
   begin
@@ -2363,8 +2523,7 @@ begin
   if (Sym.Kind = skRoutine) and (Node <> nil) and (Node.Kids <> nil) then
   begin
     Sig := Compact(SignatureToks(Node), 300);
-    Text := StringReplace(LowerText(KT(Node.Kids[0]).Text) + ' ' + Owner + Sym.Name + SigText(Sig), ' :', ':',
-      [rfReplaceAll]);
+    Text := StringReplace(RoutineHead(Node) + ' ' + Owner + Sym.Name + SigText(Sig), ' :', ':', [rfReplaceAll]);
     Dirs := DirectivesOf(Node);
     if (Dirs <> nil) and (Sym.Owner <> nil) then
     begin
@@ -2376,6 +2535,10 @@ begin
         Text := Text + '; ' + JoinLines(Words, '; ');
     end;
   end
+  else if (Sym.MethodKind = 'property') and (Sym.Node <> nil) then
+    Text := StringReplace(Compact(PropertyToks(Sym.Node), 300), Sym.Name + ' [', Sym.Name + '[', [])
+  else if (Sym.MethodKind = 'property') and (Sym.Tok <> nil) then
+    Text := 'property ' + Owner + Sym.Name + PropertyTail(Sym)
   else if (Sym.Kind in [skVar, skParam, skField]) and (Sym.TNode <> nil) then
   begin
     if Sym.Kind = skVar then
@@ -2396,7 +2559,21 @@ begin
     Inner := TNode(Sym.TNode);
     while (Inner.Kind = nkPackedType) and (Length(Inner.Kids) > 1) and (Inner.Kids[1] is TNode) do
       Inner := TNode(Inner.Kids[1]);
-    if (Inner.Kind in [nkRecordType, nkObjectType]) and (FieldListOf(Inner) <> nil) then
+    if Inner.Kind in [nkClassType, nkHelperType] then
+    begin
+      Head := '';
+      for K in Inner.Kids do
+        if IsKind(K, nkFieldList) then
+          Break
+        else if K is TToken then
+          Head := Head + ' ' + LowerText(TToken(K).Text)
+        else
+          Head := Head + ' ' + Compact(TNode(K).Tokens);
+      Text := 'type ' + Sym.Name + ' =' + StringReplace(Head, ' (', '(', [rfReplaceAll]);
+      if FieldListOf(Inner) <> nil then
+        Text := Text + #10 + JoinLines(MembersText(Inner)) + #10'end';
+    end
+    else if (Inner.Kind in [nkRecordType, nkObjectType]) and (FieldListOf(Inner) <> nil) then
     begin
       Her := HeritageOf(Inner);
       Head := LowerText(Inner.Tokens[0].Text);
@@ -2423,15 +2600,21 @@ begin
     Text := Sym.Name;
   if Sym.Kind = skParam then
     Extra := '*parameter*'
+  else if Sym.MethodKind = 'property' then
+    Extra := '*property*'
   else if Sym.Kind = skField then
     Extra := '*field*'
   else
     Extra := '';
-  if (Sym.Owner <> nil) and (Sym.Kind in [skField, skRoutine]) then
+  if (Sym.Owner <> nil) and (Sym.Kind in [skField, skRoutine, skType, skConst]) then
     if Sym.Kind = skRoutine then
       Extra := '*method of ' + Sym.Owner.Name + '*'
+    else if Sym.MethodKind = 'property' then
+      Extra := '*property of ' + Sym.Owner.Name + '*'
+    else if Sym.Kind = skField then
+      Extra := '*field of ' + Sym.Owner.Name + '*'
     else
-      Extra := '*field of ' + Sym.Owner.Name + '*';
+      Extra := '*member of ' + Sym.Owner.Name + '*';
   Result := '```pascal'#10 + Text + #10'```';
   if Extra <> '' then
     Result := Result + #10 + Extra;
@@ -4432,6 +4615,8 @@ type
     function OnCompletion(P: TJSONObject): TJSONData;
     function OnInlayHint(P: TJSONObject): TJSONData;
     function OnSignatureHelp(P: TJSONObject): TJSONData;
+    function SignatureOf(Prov: TProvider; Sym: TSym; out NParams: Integer): TJSONObject;
+    function Overloads(Prov: TProvider; Sym: TSym; Index: Integer): TJSONData;
     function OnTypeDefinition(P: TJSONObject): TJSONData;
     function SymbolAt(P: TJSONObject): TSymAt;
     function OnImplementation(P: TJSONObject): TJSONData;
@@ -4457,9 +4642,11 @@ type
   end;
 
 const
-  FpcRequests: array[0..5] of string = ('textDocument_definition', 'textDocument_declaration',
+  FpcRequests: array[0..15] of string = ('textDocument_documentSymbol', 'textDocument_semanticTokens_full',
+    'textDocument_semanticTokens_range', 'textDocument_selectionRange', 'textDocument_implementation',
+    'textDocument_typeDefinition', 'textDocument_prepareTypeHierarchy', 'textDocument_definition', 'textDocument_declaration',
     'textDocument_references', 'textDocument_documentHighlight', 'textDocument_prepareRename',
-    'textDocument_rename');
+    'textDocument_rename', 'textDocument_hover', 'textDocument_completion', 'textDocument_signatureHelp');
 
 function TServer.DialectOf(Doc: TDoc): TDialect;
 begin
@@ -5135,6 +5322,8 @@ var
   Text, Code, Md: string;
   R: TLspRange;
 begin
+  if IsFpc(DocOf(P)) then
+    Exit(nil);
   Doc := DocOf(P, False);
   if Doc = nil then
     Exit(nil);
@@ -5276,6 +5465,21 @@ begin
   Result := TJSONObject.Create(['isIncomplete', False, 'items', Items]);
 end;
 
+function IsIdent(const S: string): Boolean;
+var
+  I, N: Integer;
+begin
+  N := Length(S);
+  if (N > 0) and (S[N] = #10) then
+    Dec(N);
+  if (N = 0) or not (S[1] in ['A'..'Z', 'a'..'z', '_']) then
+    Exit(False);
+  for I := 2 to N do
+    if not (S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then
+      Exit(False);
+  Result := True;
+end;
+
 function THandlerServer.OnCompletion(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
@@ -5331,6 +5535,8 @@ begin
     Bound.Binder.ChainType(Chain, Scope, U, Ti);
     if U <> nil then
       Members := U.Exports_
+    else if (Ti <> nil) and (Ti.Kind = tiRecord) and Bound.Binder.Fpc then
+      Members := Bound.Binder.MembersOf(Ti)
     else if (Ti <> nil) and (Ti.Kind = tiRecord) then
       Members := Ti.GetFields
     else
@@ -5339,7 +5545,9 @@ begin
       Exit(nil);
     end;
     for I := 0 to Members.Count - 1 do
-      Items.Add(CompletionItem(TSym(Members.At(I)), '0'));
+      if not Bound.Binder.Fpc or (IsIdent(TSym(Members.At(I)).Name) and not (TSym(Members.At(I)).Hidden and
+        (TSym(Members.At(I)).Binder <> Bound.Binder))) then
+        Items.Add(CompletionItem(TSym(Members.At(I)), '0'));
     Exit(Items_(Items));
   end;
   if (Prev <> nil) and (Prev.Kind = tkKW) and InList(LowerText(Prev.Text), NoNameAfter) then
@@ -5479,8 +5687,14 @@ begin
       Seen.Free;
     end;
   end;
-  for Kw in PasKeywords do
-    Items.Add(TJSONObject.Create(['label', Kw, 'kind', CkKeyword, 'sortText', '9' + Kw]));
+  if Bound.Binder.Fpc then
+  begin
+    for Kw in ReservedWords(Bound.Res.Dialect) do
+      Items.Add(TJSONObject.Create(['label', Kw, 'kind', CkKeyword, 'sortText', '9' + Kw]));
+  end
+  else
+    for Kw in PasKeywords do
+      Items.Add(TJSONObject.Create(['label', Kw, 'kind', CkKeyword, 'sortText', '9' + Kw]));
   Result := Items_(Items);
 end;
 
@@ -5585,6 +5799,91 @@ begin
   Result := Arr;
 end;
 
+function THandlerServer.SignatureOf(Prov: TProvider; Sym: TSym; out NParams: Integer): TJSONObject;
+var
+  Md, Lab, Rest, Note, X: string;
+  K, I: Integer;
+  Params: TSpans;
+  Ps: TJSONArray;
+  Parts: TStringArray;
+const
+  Fence = '```pascal'#10;
+begin
+  Result := nil;
+  NParams := 0;
+  Md := HoverMarkdown(Sym);
+  if Copy(Md, 1, Length(Fence)) <> Fence then
+    Exit;
+  K := Pos(#10'```', Copy(Md, Length(Fence) + 1, MaxInt));
+  if K = 0 then
+    Exit;
+  Lab := Copy(Md, Length(Fence) + 1, K - 1);
+  Rest := Copy(Md, Length(Fence) + K + 4, MaxInt);
+  I := Pos(#10, Lab);
+  if I > 0 then
+    Lab := Copy(Lab, 1, I - 1);
+  while (Lab <> '') and (Lab[Length(Lab)] = ';') do
+    SetLength(Lab, Length(Lab) - 1);
+  Params := SignatureParams(Lab);
+  Note := '';
+  Parts := SplitNL(Rest);
+  for X in Parts do
+    if StripSpace(X) <> '' then
+    begin
+      if Note <> '' then
+        Note := Note + ' '#$C2#$B7' ';
+      Note := Note + StripSpace(X);
+    end;
+  Ps := TJSONArray.Create;
+  for I := 0 to High(Params) do
+    Ps.Add(TJSONObject.Create(['label', TJSONArray.Create([UnitsOf(Lab, Params[I].A),
+      UnitsOf(Lab, Params[I].B)])]));
+  NParams := Length(Params);
+  Result := TJSONObject.Create(['label', Lab, 'parameters', Ps]);
+  if Note <> '' then
+    Result.Add('documentation', TJSONObject.Create(['kind', 'markdown', 'value', Note]));
+end;
+
+function THandlerServer.Overloads(Prov: TProvider; Sym: TSym; Index: Integer): TJSONData;
+var
+  Head, C: TSym;
+  Sigs: TJSONArray;
+  Sig: TJSONObject;
+  Active, N, ActiveN: Integer;
+begin
+  Head := Sym;
+  if Sym.OverloadHead <> nil then
+    Head := Sym.OverloadHead;
+  Sigs := TJSONArray.Create;
+  Active := 0;
+  ActiveN := 0;
+  C := Head;
+  while C <> nil do
+  begin
+    Sig := SignatureOf(Prov, C, N);
+    if Sig <> nil then
+    begin
+      if C = Sym then
+      begin
+        Active := Sigs.Count;
+        ActiveN := N;
+      end;
+      Sigs.Add(Sig);
+    end;
+    C := C.NextOverload;
+  end;
+  if Sigs.Count = 0 then
+  begin
+    Sigs.Free;
+    Exit(nil);
+  end;
+  Result := TJSONObject.Create(['signatures', Sigs, 'activeSignature', Active]);
+  if Index < ActiveN then
+    TJSONObject(Result).Add('activeParameter', Index)
+  else
+    TJSONObject(Result).Add('activeParameter', TJSONNull.Create);
+end;
+
 function THandlerServer.OnSignatureHelp(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
@@ -5611,6 +5910,8 @@ begin
   Sym := TSym(Bound.Binder.Refs.Get(Tok));
   if (Sym = nil) or not (Sym.Kind in [skRoutine, skBuiltin]) then
     Exit(nil);
+  if Bound.Binder.Fpc and ((Sym.NextOverload <> nil) or (Sym.OverloadHead <> nil)) then
+    Exit(Overloads(Prov, Sym, Index));
   Md := '';
   if Sym.Lib and not Sym.Implicit then
     Md := StubHover(Prov, Sym);
@@ -5916,7 +6217,10 @@ var
 begin
   R := TokenRange(Sym.Tok, Lines);
   Her := HeritageOf(ObjectNode(Sym));
-  Detail := 'object';
+  if IsKind(Sym.TNode, nkClassType) then
+    Detail := LowerText(KT(Kid(Sym.TNode, 0)).Text)
+  else
+    Detail := 'object';
   if Her <> nil then
     Detail := Detail + Compact(Her.Tokens);
   Result := TJSONObject.Create(['name', Sym.Name, 'kind', OkClass, 'detail', Detail, 'uri', Uri, 'range', RangeJSON(R),
@@ -6471,21 +6775,6 @@ begin
   Result := TJSONObject.Create(['range', RangeJSON(TokenRange(At.Tok, At.Bound.Lines)), 'placeholder', At.Sym.Name]);
 end;
 
-function IsIdent(const S: string): Boolean;
-var
-  I, N: Integer;
-begin
-  N := Length(S);
-  if (N > 0) and (S[N] = #10) then
-    Dec(N);
-  if (N = 0) or not (S[1] in ['A'..'Z', 'a'..'z', '_']) then
-    Exit(False);
-  for I := 2 to N do
-    if not (S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then
-      Exit(False);
-  Result := True;
-end;
-
 type
   TWatch = class
   public
@@ -6686,7 +6975,7 @@ var
   Symbols: TJSONArray;
 begin
   Doc := DocOf(P);
-  Symbols := DocumentSymbols(Doc.Text);
+  Symbols := DocumentSymbols(Doc.Text, DialectOf(Doc));
   if Hierarchical then
     Exit(Symbols);
   Result := FlattenSymbols(Symbols, Doc.Uri);
@@ -6782,9 +7071,12 @@ var
         on EInOutError do
           Ok := False;
       end;
-      if Ok and (DetectDialect(Text) = dlTP7) then
+      if Ok and ((FpcDir <> '') or (DetectDialect(Text) = dlTP7)) then
       begin
-        Tmp := DocumentSymbols(Text);
+        if FpcProject then
+          Tmp := DocumentSymbols(Text, dlFpc)
+        else
+          Tmp := DocumentSymbols(Text);
         Syms := FlattenSymbols(Tmp, AUri);
         Tmp.Free;
       end

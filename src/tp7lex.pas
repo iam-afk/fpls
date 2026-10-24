@@ -4,6 +4,9 @@ unit tp7lex;
 
 interface
 
+uses
+  SysUtils;
+
 type
   TDialect = (dlTP7, dlFpc, dlObjFpc, dlDelphi);
 
@@ -35,6 +38,7 @@ const
   Trivia = [tkWS, tkNL, tkComment, tkDirective, tkCtrlZ];
 
 function IsReserved(const Name: string; Dialect: TDialect = dlTP7): Boolean;
+function ReservedWords(Dialect: TDialect): TStringArray;
 procedure FreeTokens(var Tokens: TTokens);
 function Lex(const Src: string; Dialect: TDialect = dlTP7; HeaderOnly: Boolean = False): TTokens;
 function ModeDirective(const Directive: string; out Mode: TDialect): Boolean;
@@ -48,7 +52,7 @@ function RoundtripOk(const Src: string; Dialect: TDialect = dlTP7): Boolean;
 implementation
 
 uses
-  SysUtils, StrUtils;
+  StrUtils;
 
 const
   Reserved: array[0..48] of string = (
@@ -119,6 +123,22 @@ begin
       Hi := Mid - 1;
   end;
   Result := False;
+end;
+
+function ReservedWords(Dialect: TDialect): TStringArray;
+var
+  W: string;
+begin
+  Result := nil;
+  if Dialect = dlTP7 then
+  begin
+    for W in Reserved do
+      Result := Concat(Result, [W]);
+    Exit;
+  end;
+  for W in ObjFpcReserved do
+    if IsReserved(W, Dialect) then
+      Result := Concat(Result, [W]);
 end;
 
 function IsReserved(const Name: string; Dialect: TDialect): Boolean;

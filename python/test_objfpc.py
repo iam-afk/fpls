@@ -141,6 +141,77 @@ class ObjFpcWithFpc(FpcBase):
                       ['message'])
         self.assertIn('Result', c.request('textDocument/prepareRename', self.at(u, 5, 3))['error']['message'])
 
+    SRC = ('program p;\n{$mode objfpc}{$H+}\nuses SysUtils, Classes;\ntype\n  TBase = class\n  private\n'
+           '    FSecret: Integer;\n  public\n    procedure Run;\n  end;\n  TFoo = class(TBase)\n  private\n'
+           '    FX: Integer;\n  public\n    property X: Integer read FX write FX;\n    function Sum(A: Integer): Integer; overload;\n'
+           '    function Sum(A, B: Integer): Integer; overload;\n  end;\n'
+           'procedure TBase.Run; begin end;\n'
+           'function TFoo.Sum(A: Integer): Integer; begin Result := A; end;\n'
+           'function TFoo.Sum(A, B: Integer): Integer; begin Result := A + B; end;\n'
+           'var F: TFoo; L: TStringList;\nbegin\n  F := TFoo.Create;\n  F.Run;\n  WriteLn(F.Sum(1, 2), F.X);\n'
+           '  L := TStringList.Create;\n  L.Add(IntToStr(F.X));\nend.\n')
+
+    def open_src(self):
+        c = self.start_fpc()
+        u = c.open(os.path.join(self.ws, 'p.pas'), self.SRC)
+        self.assertEqual(self.errors(c, u), [])
+        return c, u
+
+    def test_hover(self):
+        c, u = self.open_src()
+        hover = lambda line, ch: c.request('textDocument/hover', self.at(u, line, ch))['result']['contents']['value']
+        self.assertIn('property X: Integer read FX write FX', hover(25, 25))
+        self.assertIn('*property of TFoo*', hover(25, 25))
+        self.assertIn('Result: Integer', hover(19, 46))
+        self.assertIn('function TFoo.Sum(A, B: Integer): Integer', hover(25, 12))
+        self.assertIn('function TStringList.Add(const S: string): Integer; override', hover(27, 4))
+        h = hover(26, 7)
+        self.assertIn('type TStringList = class(TStrings)', h)
+        self.assertIn('*declared in classesh.inc', h)
+        self.assertIsNone(c.request('textDocument/hover', self.at(u, 25, 17)).get('result'))
+
+    def test_completion_after_a_dot(self):
+        c, u = self.open_src()
+        r = c.request('textDocument/completion', self.at(u, 24, 4))['result']
+        labels = {i['label'] for i in (r['items'] if isinstance(r, dict) else r)}
+        self.assertTrue({'Run', 'Sum', 'X', 'FX', 'Free', 'ClassName'} <= labels, labels)
+        r = c.request('textDocument/completion', self.at(u, 27, 4))['result']
+        labels = {i['label'] for i in (r['items'] if isinstance(r, dict) else r)}
+        self.assertTrue({'Add', 'Sort', 'Sorted', 'Count', 'Free'} <= labels)
+        self.assertNotIn('FList', labels)
+
+    def test_signature_help_lists_overloads(self):
+        c, u = self.open_src()
+        r = c.request('textDocument/signatureHelp', self.at(u, 25, 18))['result']
+        self.assertEqual([s['label'] for s in r['signatures']], ['function TFoo.Sum(A: Integer): Integer; overload',
+                                                                  'function TFoo.Sum(A, B: Integer): Integer; overload'])
+        self.assertEqual((r['activeSignature'], r['activeParameter']), (1, 1))
+
+    def test_document_symbols_and_type_hierarchy(self):
+        c, u = self.open_src()
+        syms = c.request('textDocument/documentSymbol', {'textDocument': {'uri': u}})['result']
+        names = lambda xs: [x['name'] for x in xs]
+        foo = [x for x in syms[0]['children'] if x['name'] == 'TFoo'][0]
+        self.assertEqual((foo['kind'], foo['detail']), (5, 'class(TBase)'))
+        self.assertEqual(names(foo['children']), ['FX', 'X', 'Sum', 'Sum'])
+        item = c.request('textDocument/prepareTypeHierarchy', self.at(u, 10, 3))['result'][0]
+        chain = [item['name']]
+        while True:
+            up = c.request('typeHierarchy/supertypes', {'item': item})['result']
+            if not up:
+                break
+            item = up[0]
+            chain.append(item['name'])
+        self.assertEqual(chain, ['TFoo', 'TBase', 'TObject'])
+        sub = c.request('typeHierarchy/subtypes', {'item': c.request('textDocument/prepareTypeHierarchy',
+                                                                     self.at(u, 4, 3))['result'][0]})['result']
+        self.assertEqual(names(sub), ['TFoo'])
+
+    def test_semantic_tokens(self):
+        c, u = self.open_src()
+        data = c.request('textDocument/semanticTokens/full', {'textDocument': {'uri': u}})['result']['data']
+        self.assertTrue(len(data) > 100 and len(data) % 5 == 0)
+
     def test_fpc_dir_makes_files_without_mode_free_pascal(self):
         c = self.start_fpc()
         u = c.open(os.path.join(self.ws, 'p.pas'), 'program p;\nvar class_: Integer;\nbegin\n  class_ := 1;\nend.\n')

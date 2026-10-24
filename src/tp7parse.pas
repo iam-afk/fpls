@@ -114,6 +114,13 @@ const
     'LINUX', 'REGCALL', 'STR_CONCAT_PROCS', 'UNIX', 'VER3', 'VER3_2', 'VER3_2_2');
   RoutineDirectives: array[0..8] of string = ('forward', 'external', 'far', 'near', 'interrupt', 'assembler',
     'export', 'virtual', 'override');
+  { procedure directives of FPC 3.2.2 (compiler/pdecsub.pas, proc_direcdata) and hints }
+  FpcRoutineDirectives: array[0..50] of string = ('abstract', 'alias', 'assembler', 'cdecl', 'compilerproc',
+    'cppdecl', 'cvar', 'deprecated', 'dispid', 'dynamic', 'enumerator', 'experimental', 'export', 'external', 'far',
+    'far16', 'final', 'forward', 'hardfloat', 'inline', 'interrupt', 'iocheck', 'local', 'message', 'ms_abi_cdecl',
+    'ms_abi_default', 'mwpascal', 'near', 'noreturn', 'nostackframe', 'oldfpccall', 'overload', 'override', 'pascal',
+    'platform', 'public', 'register', 'reintroduce', 'rtlproc', 'safecall', 'saveregisters', 'softfloat', 'static',
+    'stdcall', 'syscall', 'sysv_abi_cdecl', 'sysv_abi_default', 'unimplemented', 'varargs', 'vectorcall', 'virtual');
   MaxIncludeDepth = 8;
   MaxNesting = 1000;
 
@@ -149,13 +156,6 @@ const
     'exports');
   Visibilities: array[0..3] of string = ('private', 'protected', 'public', 'published');
   HintWords: array[0..3] of string = ('deprecated', 'platform', 'experimental', 'unimplemented');
-  { procedure directives of FPC 3.2.2 (compiler/pdecsub.pas, proc_direcdata) and hints }
-  FpcRoutineDirectives: array[0..50] of string = ('abstract', 'alias', 'assembler', 'cdecl', 'compilerproc',
-    'cppdecl', 'cvar', 'deprecated', 'dispid', 'dynamic', 'enumerator', 'experimental', 'export', 'external', 'far',
-    'far16', 'final', 'forward', 'hardfloat', 'inline', 'interrupt', 'iocheck', 'local', 'message', 'ms_abi_cdecl',
-    'ms_abi_default', 'mwpascal', 'near', 'noreturn', 'nostackframe', 'oldfpccall', 'overload', 'override', 'pascal',
-    'platform', 'public', 'register', 'reintroduce', 'rtlproc', 'safecall', 'saveregisters', 'softfloat', 'static',
-    'stdcall', 'syscall', 'sysv_abi_cdecl', 'sysv_abi_default', 'unimplemented', 'varargs', 'vectorcall', 'virtual');
   CallConventions: array[0..15] of string = ('cdecl', 'cppdecl', 'far16', 'hardfloat', 'interrupt', 'ms_abi_cdecl',
     'ms_abi_default', 'mwpascal', 'oldfpccall', 'pascal', 'register', 'safecall', 'softfloat', 'stdcall',
     'sysv_abi_cdecl', 'sysv_abi_default');

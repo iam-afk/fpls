@@ -26,6 +26,7 @@ type
     function Include(const Name, FromPath: string; out Path, Text: string): Boolean;
     function PackageOfPath(const Path: string): string;
     function DefaultDialect(const Path: string): TDialect;
+    function UnitNames: TStringArray;
   end;
 
 function ReadFpcSource(const Path: string): string;
@@ -323,6 +324,17 @@ begin
     Result := dlObjFpc
   else if (Pos('options.add(''-sd', Make) > 0) or (Pos('options.add(''-mdelphi', Make) > 0) then
     Result := dlDelphi;
+end;
+
+function TFpcInstall.UnitNames: TStringArray;
+var
+  I: Integer;
+begin
+  PackageOf('system');
+  Result := nil;
+  SetLength(Result, FPackages.Count);
+  for I := 0 to FPackages.Count - 1 do
+    Result[I] := FPackages.KeyAt(I);
 end;
 
 function TFpcInstall.Include(const Name, FromPath: string; out Path, Text: string): Boolean;

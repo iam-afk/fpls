@@ -69,7 +69,8 @@ type
     TfFixed: TTInfo;
     T: TTInfo;
     Busy: Boolean;
-    NextOverload: TSym;
+    NextOverload, OverloadHead: TSym;
+    Hidden: Boolean;
     constructor Create(const AName: string; AKind: TSymKind; ATok: TToken = nil; ATNode: TObject = nil;
       AScope: TScope = nil; ANode: TNode = nil);
   end;
@@ -272,7 +273,6 @@ type
     function PickOverload(First: TSym; R: TNode): TSym;
     function SameSig(A: TSym; R: TNode): Boolean;
     function HelperSyms: TSyms;
-    function MembersOf(T: TTInfo): TSymTable;
     function ByArgCount(Sym: TSym; NArgs: Integer): TSym;
     procedure ResolveMemberDecls(FL: TNode; Scope: TScope);
     procedure SettleUnresolved;
@@ -293,6 +293,7 @@ type
     Dups: array of TDup;
     CurTi: TTInfo;
     constructor Create(ARes: TParseResult; AProvider: TProvider; AExportOnly: Boolean = False);
+    function MembersOf(T: TTInfo): TSymTable;
     destructor Destroy; override;
     function TiNode(Node: TObject; Scope: TScope): TTInfo;
     function TypeTi(Sym: TSym): TTInfo;
@@ -1074,12 +1075,15 @@ begin
       for Fn in Names do
       begin
         SplitExt(Fn, Root, Ext);
-        if (LowerText(Ext) = '.pas') or (LowerText(Ext) = '.tpu') then
+        if (LowerText(Ext) = '.pas') or (LowerText(Ext) = '.tpu') or ((Fpc <> nil) and (LowerText(Ext) = '.pp')) then
           Add(LowerText(Root), Root);
       end;
     end;
     if Index <> nil then
       for Root in Index.UnitNames do
+        Add(LowerText(Root), Root);
+    if Fpc <> nil then
+      for Root in Fpc.UnitNames do
         Add(LowerText(Root), Root);
     for I := 0 to Overlay.Count - 1 do
     begin
@@ -2100,6 +2104,8 @@ var
   Out_: TSymTable;
   Owner: TSym;
   Body: TNode;
+  Hide: Boolean;
+  HideFrom: Integer;
 
   procedure Field(Tok: TToken; TN: TObject);
   var
@@ -2139,6 +2145,10 @@ var
     begin
       if K is TToken then
         Continue;
+      if Fpc and (TNode(K).Kind = nkSection) then
+        Hide := (Pos('private', LowerText(TNode(K).Text)) > 0) or (Pos('protected', LowerText(TNode(K).Text)) > 0)
+      else if Fpc and (TNode(K).Kind in [nkFieldDecl, nkRoutine, nkProperty, nkConstSection, nkTypeSection]) then
+        HideFrom := Out_.Count;
       case TNode(K).Kind of
         nkFieldDecl:
           begin
@@ -2171,6 +2181,7 @@ var
             Old := TSym(Out_.SetDefault(LowerText(NameTok.Text), M));
             if Fpc and (Old <> M) and (Old.Kind = skRoutine) then
             begin
+              M.OverloadHead := Old;
               while Old.NextOverload <> nil do
                 Old := Old.NextOverload;
               Old.NextOverload := M;
@@ -2195,7 +2206,15 @@ var
               if IsTok(Kids[I], ':') then
                 X := Kids[I + 1];
             if NameTok <> nil then
+            begin
               Field(NameTok, X);
+              M := TSym(Out_.Get(LowerText(NameTok.Text)));
+              if (M <> nil) and (M.Tok = NameTok) then
+              begin
+                M.MethodKind := 'property';
+                M.Node := TNode(K);
+              end;
+            end;
           end;
         nkConstSection, nkTypeSection:
           if Fpc then
@@ -2233,11 +2252,16 @@ var
                     FL(TNode(X));
           end;
       end;
+      if Fpc and Hide then
+        for I := HideFrom to Out_.Count - 1 do
+          TSym(Out_.At(I)).Hidden := True;
     end;
   end;
 
 begin
   Out_ := NewTable;
+  Hide := False;
+  HideFrom := 0;
   Owner := TSym(Owners.Get(Rec));
   Body := FieldListOf(Rec);
   if Body <> nil then
@@ -2305,10 +2329,13 @@ begin
   Old := TSym(Scope.Table.SetDefault(Key, Sym));
   if Fpc and (Old <> Sym) and (Old.Kind = skRoutine) and (Sym.Kind = skRoutine) then
   begin
+    Sym.OverloadHead := Old;
     while (Old.NextOverload <> nil) and (Old <> Sym) do
       Old := Old.NextOverload;
     if Old <> Sym then
-      Old.NextOverload := Sym;
+      Old.NextOverload := Sym
+    else
+      Sym.OverloadHead := nil;
     Exit;
   end;
   if (Old <> Sym) and (Sym.Tok <> nil) and not ExportOnly then
