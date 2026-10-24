@@ -3,7 +3,7 @@ program tp7parsecli;
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7parse, tp7fpc;
+  SysUtils, tp7enc, tp7lex, tp7parse, tp7fpc, tp7os;
 
 function Escape(const Bytes: RawByteString): string;
 var
@@ -19,6 +19,8 @@ end;
 
 function Position(const Src: string; T: TToken): string;
 begin
+  if T.FileName <> '' then
+    Exit(BaseName(T.FileName) + ':' + IntToStr(T.Line) + ':' + IntToStr(T.Col));
   Result := IntToStr(T.Line) + ':' + IntToStr(Utf8Length(Src, T.Pos - T.Col + 1, T.Pos - 1) + 1);
 end;
 

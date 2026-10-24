@@ -126,6 +126,7 @@ type
     Path: string;
     Tpu: TUnit;
     Origin: string;
+    MaybeNames: TStringList;
   end;
 
   TIncludeFinder = class
@@ -265,6 +266,8 @@ type
     function TypeDeclParts(D: TNode; out NameTok: TToken; out GP: TNode): TObject;
     function GenericScope(GP: TNode; Parent: TScope): TScope;
     function FGenScopesHas(S: TScope): Boolean;
+    function MethodScope(Owner: TNode; Scope: TScope): TScope;
+    procedure NoteOwner(Owner: TNode; Scope: TScope);
     function OwnerType(Owner: TNode; Scope: TScope; LinkTable: TSymTable): TSym;
     function PickOverload(First: TSym; R: TNode): TSym;
     function SameSig(A: TSym; R: TNode): Boolean;
@@ -272,6 +275,7 @@ type
     function MembersOf(T: TTInfo): TSymTable;
     function ByArgCount(Sym: TSym; NArgs: Integer): TSym;
     procedure ResolveMemberDecls(FL: TNode; Scope: TScope);
+    procedure SettleUnresolved;
   public
     Fpc: Boolean;
     Res: TParseResult;
@@ -1256,12 +1260,12 @@ end;
 procedure TProvider.AddFpcBuiltins(Table: TSymTable);
 const
   { compiler/psystem.pas of FPC 3.2.2: the symbols the compiler puts into the system unit itself }
-  Routines: array[0..53] of string = ('Concat', 'Write', 'WriteLn', 'WriteStr', 'Assigned', 'Read', 'ReadLn',
+  Routines: array[0..54] of string = ('Concat', 'Write', 'WriteLn', 'WriteStr', 'Assigned', 'Read', 'ReadLn',
     'ReadStr', 'Ofs', 'SizeOf', 'BitSizeOf', 'TypeOf', 'Low', 'High', 'Slice', 'Seg', 'Ord', 'Pred', 'Succ', 'Exclude',
     'Include', 'Pack', 'Unpack', 'Break', 'Exit', 'Continue', 'Leave', 'Cycle', 'Dec', 'Inc', 'Str', 'Assert', 'Val',
     'Addr', 'FarAddr', 'TypeInfo', 'SetLength', 'Copy', 'Initialize', 'Finalize', 'Length', 'New', 'Dispose',
     'Get_Frame', 'Unaligned', 'Aligned', 'ObjCSelector', 'ObjCEncode', 'Default', 'SetString', 'Insert', 'Delete',
-    'GetTypeKind', 'IsManagedType');
+    'GetTypeKind', 'IsManagedType', 'Fail');
   Types: array[0..43] of string = ('Single', 'Real', 'Double', 'Extended', 'CExtended', 'Comp', 'Currency', 'Pointer',
     'NearPointer', 'FarPointer', 'HugePointer', 'Boolean', 'Boolean8', 'Boolean16', 'Boolean32', 'Boolean64',
     'ByteBool', 'WordBool', 'LongBool', 'QWordBool', 'Byte', 'ShortInt', 'Word', 'SmallInt', 'LongWord', 'LongInt',
@@ -1312,7 +1316,7 @@ var
   Root: TObject;
   B: TBinder;
 begin
-  Res := TParseResult(Keep(Parse(Src, DefaultDefines, Include, Path, Default)));
+  Res := TParseResult(Keep(Parse(Src, DefaultDefines, Include, Path, Default, IsFpcLib)));
   if Res.Tree.Kids = nil then
     Exit(nil);
   Root := Res.Tree.Kids[0];
@@ -1325,6 +1329,7 @@ begin
   Result.Name := UnitNameOf(KN(Kid(Root, 1)));
   Result.Exports_ := B.IfaceTable;
   Result.Path := Path;
+  Result.MaybeNames := Res.MaybeNames;
 end;
 
 function TProvider.FromSource(const Key: string): TUnitInfo;
@@ -2480,6 +2485,37 @@ begin
       Result := K;
 end;
 
+function TBinder.MethodScope(Owner: TNode; Scope: TScope): TScope;
+var
+  K: TObject;
+  Depth: Integer;
+  Cur: TSym;
+  Ti: TTInfo;
+begin
+  Result := Scope;
+  Cur := nil;
+  Depth := 0;
+  for K in Owner.Kids do
+  begin
+    if IsTok(K, '<') then
+      Inc(Depth)
+    else if IsTok(K, '>') then
+      Dec(Depth);
+    if (Depth > 0) or not (K is TToken) or (TToken(K).Kind <> tkIdent) then
+      Continue;
+    if Cur = nil then
+      Cur := Scope.Lookup(LowerText(TToken(K).Text))
+    else
+      Cur := TSym(TypeTi(Cur).GetOwn.Get(LowerText(TToken(K).Text)));
+    Ti := TypeTi(Cur);
+    if Ti = nil then
+      Exit;
+    if (Cur.Scope <> nil) and FGenScopesHas(Cur.Scope) then
+      Result := NewScope(Cur.Scope.Table, Result);
+    Result := NewScope(MembersOf(Ti), Result);
+  end;
+end;
+
 function TBinder.FGenScopesHas(S: TScope): Boolean;
 var
   I: Integer;
@@ -2632,6 +2668,47 @@ begin
     end;
     if Result = nil then
       Exit;
+  end;
+end;
+
+procedure TBinder.NoteOwner(Owner: TNode; Scope: TScope);
+var
+  K: TObject;
+  Depth: Integer;
+  Cur: TSym;
+  Ti: TTInfo;
+  First: Boolean;
+begin
+  Cur := nil;
+  First := True;
+  Depth := 0;
+  for K in Owner.Kids do
+  begin
+    if IsTok(K, '<') then
+      Inc(Depth)
+    else if IsTok(K, '>') then
+      Dec(Depth);
+    if (Depth > 0) or not (K is TToken) or (TToken(K).Kind <> tkIdent) then
+      Continue;
+    if First then
+    begin
+      Cur := Scope.Lookup(LowerText(TToken(K).Text));
+      First := False;
+    end
+    else
+    begin
+      Ti := TypeTi(Cur);
+      if Ti = nil then
+        Cur := nil
+      else
+        Cur := TSym(Ti.GetOwn.Get(LowerText(TToken(K).Text)));
+    end;
+    if Cur = nil then
+    begin
+      PushTok(Uncertain, TToken(K));
+      Exit;
+    end;
+    Rewrite(TToken(K), Cur);
   end;
 end;
 
@@ -2875,13 +2952,18 @@ begin
   if Owner <> nil then
   begin
     MethodOf(R, Scope, nil, TS, M);
-    Note(KT(Kid(Owner, 0)), TS);
+    if Fpc then
+      NoteOwner(Owner, Scope)
+    else
+      Note(KT(Kid(Owner, 0)), TS);
     if (M = nil) and Fpc then
       PushTok(Uncertain, NameTok)
     else if M = nil then
       PushTok(Unresolved, NameTok);
     if Fpc and (M <> nil) then
       Rewrite(NameTok, M);
+    if Fpc then
+      Scope := MethodScope(Owner, Scope);
   end;
   if Link <> nil then
     Rewrite(NameTok, Link);
@@ -2936,10 +3018,8 @@ begin
     begin
       if Fpc then
       begin
-        if (TS.Scope <> nil) and (TS.Scope <> Scope) and (TS.Scope.Parent <> nil) and FGenScopesHas(TS.Scope) then
-          RS := NewScope(nil, NewScope(MembersOf(Ti), NewScope(TS.Scope.Table, Scope)))
-        else
-          RS := NewScope(nil, NewScope(MembersOf(Ti), Scope));
+        Scope := MethodScope(Owner, Scope);
+        RS := NewScope(nil, Scope);
       end
       else
         RS := NewScope(nil, NewScope(Ti.GetFields, Scope));
@@ -3100,7 +3180,7 @@ begin
   if Body = nil then
     Exit;
   MS := NewScope(MembersOf(Ti), Scope);
-  ResolveFieldList(Body, Scope);
+  ResolveFieldList(Body, MS);
   for K in Body.Kids do
     if IsNodeOf(K, nkProperty) then
       for I := 0 to High(TNode(K).Kids) do
@@ -3115,7 +3195,7 @@ begin
               ResolveExpr(Kid(X, 1), MS, nil);
         end
         else if IsNodeOf(X, nkParams) or ((I > 0) and IsTok(TNode(K).Kids[I - 1], ':')) then
-          ResolveType(X, Scope)
+          ResolveType(X, MS)
         else if IsNodeOf(X, nkDeclName) then
           NoteFieldDecl(TNode(X));
       end
@@ -3154,6 +3234,7 @@ var
   K, X, Y, E: TObject;
   NameTok: TToken;
   Params, Res_: TNode;
+  RScope: TScope;
 begin
   for K in FL.Kids do
   begin
@@ -3163,10 +3244,13 @@ begin
       nkRoutine:
         begin
           RoutineParts(TNode(K), NameTok, Params, Res_);
+          RScope := Scope;
+          if Fpc and (FirstKid(TNode(K), nkGenericParams) <> nil) then
+            RScope := GenericScope(FirstKid(TNode(K), nkGenericParams), Scope);
           if Params <> nil then
-            ResolveType(Params, Scope);
+            ResolveType(Params, RScope);
           if Res_ <> nil then
-            ResolveType(Res_, Scope);
+            ResolveType(Res_, RScope);
         end;
       nkFieldDecl:
         begin
@@ -3850,6 +3934,49 @@ begin
     RunUnit(TNode(Root))
   else if IsNodeOf(Root, nkProgram) then
     RunProgram(TNode(Root));
+  if Fpc then
+    SettleUnresolved;
+end;
+
+procedure TBinder.SettleUnresolved;
+var
+  Keep_: TTokens;
+  T: TToken;
+  Macro: Boolean;
+  Maybe: TStringList;
+  P: TSymNodePair;
+  Sc: TScope;
+  U: TUnitInfo;
+begin
+  Keep_ := nil;
+  Maybe := TStringList.Create;
+  try
+    Maybe.Sorted := True;
+    Maybe.Duplicates := dupIgnore;
+    Maybe.CaseSensitive := True;
+    for P in NodeScopes do
+    begin
+      Sc := P.Scope;
+      while Sc <> nil do
+      begin
+        for U in Sc.Units do
+          if U.MaybeNames <> nil then
+            Maybe.AddStrings(U.MaybeNames);
+        Sc := Sc.Parent;
+      end;
+    end;
+    for T in Unresolved do
+    begin
+      Macro := Res.Approximate or (Res.MacroNames <> nil) or (Maybe.IndexOf(LowerText(T.Text)) >= 0);
+      if Macro then
+        PushTok(Uncertain, T)
+      else
+        PushTok(Keep_, T);
+    end;
+  finally
+    Maybe.Free;
+  end;
+  Unresolved := Keep_;
 end;
 
 function DeclItems(Part: TNode): TNodes;

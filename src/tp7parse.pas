@@ -5,7 +5,7 @@ unit tp7parse;
 interface
 
 uses
-  Contnrs, SysUtils, tp7lex;
+  Classes, Contnrs, SysUtils, tp7lex;
 
 type
   TNodeKind = (nkFile, nkProgram, nkProgramHeader, nkUnit, nkInterface, nkImplementation, nkInitSection,
@@ -71,6 +71,9 @@ type
     Includes: TIncludes;
     Source: string;
     Dialect: TDialect;
+    MacroNames: TStringArray;
+    Approximate: Boolean;
+    MaybeNames: TStringList;
     constructor Create;
     destructor Destroy; override;
     function DocSig: TTokens;
@@ -89,8 +92,9 @@ const
     'Property', 'PropSpec', 'Hints', 'Try', 'Except', 'ExceptHandler', 'Raise', 'ForIn', 'Ignored', 'Error');
 
   DefaultDefines: array[0..2] of string = ('VER70', 'MSDOS', 'CPU86');
-  { fpc -va of FPC 3.2.2, x86_64-linux, -Mobjfpc }
-  ObjFpcDefines: array[0..75] of string = (
+  { fpc -va of FPC 3.2.2, x86_64-linux, -Mobjfpc; macros with a value are defined too }
+  ObjFpcDefines: array[0..80] of string = ('FPC_VERSION', 'FPC_RELEASE', 'FPC_PATCH', 'FPC_FULLVERSION',
+    'FPC_STACKALIGNMENT',
     'CONSOLE', 'CPU64', 'CPUAMD64', 'CPUATHLON64', 'CPUINT64', 'CPUX64', 'CPUX86_64', 'CPUX86_HAS_CMOV',
     'CPUX86_HAS_SSE2', 'CPUX86_HAS_SSEUNIT', 'ENDIAN_LITTLE', 'FPC', 'FPC_ABI_DEFAULT', 'FPC_DYNARRAYCOPY_FIXED',
     'FPC_HAS_CEXTENDED', 'FPC_HAS_CONSTREF', 'FPC_HAS_CPSTRING', 'FPC_HAS_FEATURE_ANSISTRINGS',
@@ -116,11 +120,11 @@ const
 procedure ParseDirective(const Text: string; out Kind: TDirectiveKind; out Arg: string);
 procedure Prepare(const Tokens: TTokens; const Defines: array of string; Include: TIncludeResolver;
   const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
-  Dialect: TDialect = dlTP7);
+  Dialect: TDialect = dlTP7; Res: TParseResult = nil; Substitute: Boolean = False);
 function DialectDefines(Dialect: TDialect; const Defines: array of string): TStringArray;
 function Parse(const Src: string): TParseResult;
 function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver = nil;
-  const Path: string = ''; Default: TDialect = dlTP7): TParseResult;
+  const Path: string = ''; Default: TDialect = dlTP7; Substitute: Boolean = False): TParseResult;
 function FileDialect(const Src: string; Include: TIncludeResolver = nil; const Path: string = '';
   Default: TDialect = dlTP7): TDialect;
 function Reconstruct(R: TParseResult): string;
@@ -130,7 +134,7 @@ function FieldListOf(T: TNode): TNode;
 implementation
 
 uses
-  Classes, tp7enc;
+  tp7enc;
 
 type
   ENestingTooDeep = class(Exception);
@@ -304,6 +308,7 @@ end;
 
 destructor TParseResult.Destroy;
 begin
+  MaybeNames.Free;
   FNodes.Free;
   FIncluded.Free;
   FreeTokens(Tokens);
@@ -497,7 +502,7 @@ end;
 
 { the preprocessor expressions of FPC 3.2.2 (compiler/scanner.pas): defined(), macros with a value, numbers,
   strings; declared(), constants of the program and sizeof() of other types need the symbol table: unknown }
-function EvalCondition(const Expr: string; Defs: TStringList; Dialect: TDialect): TPreVal;
+function EvalCondition(const Expr: string; Defs, Macros: TStringList; Dialect: TDialect; out Approx: Boolean): TPreVal;
 const
   Sizes: array[0..30] of string = ('BYTE=1', 'SHORTINT=1', 'CHAR=1', 'ANSICHAR=1', 'BOOLEAN=1', 'WORD=2',
     'SMALLINT=2', 'WIDECHAR=2', 'LONGINT=4', 'LONGWORD=4', 'CARDINAL=4', 'DWORD=4', 'SINGLE=4', 'INT64=8', 'QWORD=8',
@@ -655,7 +660,10 @@ var
             else
               V := 4;
           Result := PreInt(V);
-        end;
+        end
+        else if Name = 'DECLARED' then
+          Result := PreBool(False);
+        Approx := True;
         while (Tok <> ')') and (Tok <> '') do
           Next;
         Next;
@@ -669,7 +677,12 @@ var
     else if TokKind = 'i' then
     begin
       if Lookup(Values, UpperText(Tok), V) then
-        Result := PreInt(V);
+        Result := PreInt(V)
+      else if (Macros <> nil) and (Macros.IndexOfName(UpperText(Tok)) >= 0) and
+        TryStrToInt64(Macros.Values[UpperText(Tok)], V) then
+        Result := PreInt(V)
+      else
+        Approx := True;
       Next;
     end
     else if TokKind = 'n' then
@@ -784,19 +797,22 @@ var
   end;
 
 begin
+  Approx := False;
   P := 1;
   Next;
   Result := Expression;
   if Tok <> '' then
     Result := PreUnknown;
+  if Result.Kind <> pkBool then
+    Approx := True;
 end;
 
 procedure Prepare(const Tokens: TTokens; const Defines: array of string; Include: TIncludeResolver;
   const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
-  Dialect: TDialect);
+  Dialect: TDialect; Res: TParseResult; Substitute: Boolean);
 type
   TCond = record
-    ParentActive, Taken: Boolean;
+    ParentActive, Taken, Approx: Boolean;
     Opener: TToken;
   end;
 var
@@ -808,6 +824,7 @@ var
   D: string;
   C: TCond;
   SigCount: SizeInt;
+  MacroText, MacroVals: TStringList;
 
   procedure AddDiag(T: TToken; const Msg: string);
   begin
@@ -823,6 +840,62 @@ var
     Includes[High(Includes)].Name := Name;
     Includes[High(Includes)].Path := IncPath;
     Includes[High(Includes)].Resolved := Resolved;
+  end;
+
+  procedure AddMacro(const Text: string);
+  var
+    Body, Name, Value: string;
+    P: SizeInt;
+  begin
+    if Copy(Text, 1, 1) = '{' then
+      Body := Copy(Text, 3, Length(Text) - 3)
+    else
+      Body := Copy(Text, 4, Length(Text) - 5);
+    P := Pos(':=', Body);
+    Name := UpperText(StripSpace(Copy(Body, 1, P - 1)));
+    Name := StripSpace(Copy(Name, Length('DEFINE') + 1, MaxInt));
+    Value := StripSpace(Copy(Body, P + 2, MaxInt));
+    if Name = '' then
+      Exit;
+    if Res <> nil then
+      Res.MacroNames := Concat(Res.MacroNames, [LowerText(Name)]);
+    if MacroVals = nil then
+    begin
+      MacroVals := TStringList.Create;
+      MacroVals.CaseSensitive := True;
+    end;
+    MacroVals.Values[Name] := Value;
+    if MacroText = nil then
+    begin
+      MacroText := TStringList.Create;
+      MacroText.CaseSensitive := True;
+    end;
+    if (Value <> '') and (Value[1] in ['A'..'Z', 'a'..'z', '_']) and (Length(Lex(Value)) = 2) then
+      MacroText.Values[Name] := Value
+    else if MacroText.IndexOfName(Name) >= 0 then
+      MacroText.Delete(MacroText.IndexOfName(Name));
+  end;
+
+  function InApprox: Boolean;
+  var
+    C: TCond;
+  begin
+    for C in Stack do
+      if C.Approx then
+        Exit(True);
+    Result := False;
+  end;
+
+  procedure Expand(T: TToken);
+  var
+    V: string;
+  begin
+    V := MacroText.Values[UpperText(T.Text)];
+    if V = '' then
+      Exit;
+    T.Text := V;
+    if IsReserved(V, Dialect) then
+      T.Kind := tkKW;
   end;
 
   procedure AddSig(T: TToken);
@@ -862,6 +935,7 @@ var
   var
     Own, Cond, Got: Boolean;
     Val: TPreVal;
+    Approx: Boolean;
     T: TToken;
     Kind: TDirectiveKind;
     Arg, IncPath, IncText: string;
@@ -894,8 +968,10 @@ var
                 Cond := Defs.IndexOf(Arg) < 0
               else if Kind = dkIf then
               begin
-                Val := EvalCondition(Arg, Defs, Dialect);
+                Val := EvalCondition(Arg, Defs, MacroVals, Dialect, Approx);
                 Cond := (Val.Kind = pkBool) and (Val.I <> 0);
+                if Active and (Res <> nil) and Approx then
+                  Res.Approximate := True;
               end
               else
                 Cond := (Length(Arg) = 2) and (Arg[1] in ['A'..'Z']) and (Switches[Arg[1]] = Arg[2]);
@@ -903,6 +979,7 @@ var
               Stack[High(Stack)].ParentActive := Active;
               Stack[High(Stack)].Taken := Active and Cond;
               Stack[High(Stack)].Opener := T;
+              Stack[High(Stack)].Approx := (Kind = dkIf) and Approx;
               Active := Active and Cond;
             end;
           dkElseIf:
@@ -914,7 +991,10 @@ var
             else
             begin
               T.Active := Stack[High(Stack)].ParentActive;
-              Val := EvalCondition(Arg, Defs, Dialect);
+              Val := EvalCondition(Arg, Defs, MacroVals, Dialect, Approx);
+              Stack[High(Stack)].Approx := Stack[High(Stack)].Approx or Approx;
+              if Stack[High(Stack)].ParentActive and not Stack[High(Stack)].Taken and (Res <> nil) and Approx then
+                Res.Approximate := True;
               Active := Stack[High(Stack)].ParentActive and not Stack[High(Stack)].Taken and (Val.Kind = pkBool)
                 and (Val.I <> 0);
               Stack[High(Stack)].Taken := Stack[High(Stack)].Taken or Active;
@@ -948,7 +1028,13 @@ var
           if Active then
             case Kind of
               dkDefine:
-                Defs.Add(Arg);
+                begin
+                  if (Dialect <> dlTP7) and (Pos(':=', T.Text) > 0) then
+                    AddMacro(T.Text);
+                  if Pos(':=', Arg) > 0 then
+                    Arg := Copy(Arg, 1, Pos(':=', Arg) - 1);
+                  Defs.Add(Arg);
+                end;
               dkUndef:
                 if Defs.IndexOf(Arg) >= 0 then
                   Defs.Delete(Defs.IndexOf(Arg));
@@ -994,6 +1080,19 @@ var
         Continue;
       end;
       T.Active := Active;
+      if Substitute and Active and (T.Kind = tkIdent) and (MacroText <> nil) then
+        Expand(T);
+      if not Active and (T.Kind = tkIdent) and (Res <> nil) and InApprox then
+      begin
+        if Res.MaybeNames = nil then
+        begin
+          Res.MaybeNames := TStringList.Create;
+          Res.MaybeNames.Sorted := True;
+          Res.MaybeNames.Duplicates := dupIgnore;
+          Res.MaybeNames.CaseSensitive := True;
+        end;
+        Res.MaybeNames.Add(LowerText(T.Text));
+      end;
       if (T.Kind <> tkEOF) and ((T.Kind in Trivia) or not Active) then
       begin
         if Own then
@@ -1019,6 +1118,8 @@ begin
   Pending := nil;
   SigCount := 0;
   Active := True;
+  MacroText := nil;
+  MacroVals := nil;
   Defs := TStringList.Create;
   try
     Defs.CaseSensitive := True;
@@ -1031,6 +1132,8 @@ begin
     Feed(Tokens, [Path], nil);
   finally
     Defs.Free;
+    MacroText.Free;
+    MacroVals.Free;
   end;
   SetLength(Sig, SigCount);
   for C in Stack do
@@ -3395,7 +3498,7 @@ begin
 end;
 
 function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver;
-  const Path: string; Default: TDialect): TParseResult;
+  const Path: string; Default: TDialect; Substitute: Boolean): TParseResult;
 var
   Sig: TTokens;
   Diags: TDiags;
@@ -3414,7 +3517,7 @@ begin
   for J := 0 to High(Result.Tokens) do
     Result.Tokens[J].Idx := J;
   Prepare(Result.Tokens, DialectDefines(Result.Dialect, Defines), Include, Path, Result.FIncluded, Sig, Diags,
-    Includes, Result.Dialect);
+    Includes, Result.Dialect, Result, Substitute);
   Result.Sig := Sig;
   Result.Includes := Includes;
   P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);

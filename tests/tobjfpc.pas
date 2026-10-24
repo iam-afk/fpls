@@ -341,7 +341,7 @@ begin
   AssertTrue(Active('sizeof(integer) = 2', 'fpc'));
   AssertTrue(Active('SizeOf(Pointer) = 8'));
   AssertFalse(Active('declared(Foo)'));
-  AssertFalse(Active('not declared(Foo)'));
+  AssertTrue(Active('not declared(Foo)'));
   AssertTrue(Active('declared(Foo) or defined(FPC)'));
   AssertFalse(Active('SizeOf(TMyRecord) > 0'));
   AssertEquals('y := 2 ;', Fpc(FpcProg('{$IF defined(MSDOS)}x := 1;{$ELSEIF FPC_FULLVERSION = 30202}y := 2;' +

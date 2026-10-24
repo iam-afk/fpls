@@ -3,10 +3,11 @@ program tp7semacli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os;
+  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os, tp7fpc;
 
 var
   Path, Tpl, Mode, Src, FpcRoot: string;
+  IsLibUnit: Boolean;
   Dirs: TStringArray;
   I: Integer;
   Prov: TProvider;
@@ -173,13 +174,32 @@ begin
     WriteLn('usage: tp7sema FILE.PAS [--path DIR]... [--tpl TURBO.TPL] [--fpc FPCDIR] [--dump]');
     Halt(1);
   end;
-  if Dirs = nil then
+  IsLibUnit := False;
+  if (FpcRoot <> '') and not FileExists(Path) then
+  begin
+    Path := FpcLibrary(FpcRoot).Fpc.UnitSource(Path);
+    IsLibUnit := Path <> '';
+    if not IsLibUnit then
+    begin
+      WriteLn('error: no such unit');
+      Halt(1);
+    end;
+  end;
+  if (Dirs = nil) and not IsLibUnit then
     Dirs := [DirName(AbsPath(Path))];
   Lines := TStringList.Create;
   Prov := TProvider.Create(Dirs, Tpl);
   try
-    Src := ReadSource(Path);
-    if FpcRoot <> '' then
+    if IsLibUnit then
+      Src := ReadFpcSource(Path)
+    else
+      Src := ReadSource(Path);
+    if (FpcRoot <> '') and IsLibUnit then
+    begin
+      Prov.UseFpc(FpcRoot);
+      Res := Parse(Src, DefaultDefines, @Prov.Fpc.Include, Path, Prov.Fpc.DefaultDialect(Path));
+    end
+    else if FpcRoot <> '' then
     begin
       Prov.UseFpc(FpcRoot);
       Res := Parse(Src, DefaultDefines, Prov.IncludeResolver(Path), Path, Prov.DefaultDialect);
