@@ -13,6 +13,23 @@ function M.default_server()
   return { 'tp7ls' }
 end
 
+-- Free Pascal sources are UTF-8: a file with {$mode ...} near its top, any file when fpc_dir is set
+function M.is_fpc(path, opts)
+  if opts.fpc_dir then
+    return true
+  end
+  if path:lower():match('%.pp$') or path:lower():match('%.lpr$') then
+    return true
+  end
+  local f = io.open(path, 'rb')
+  if not f then
+    return false
+  end
+  local head = f:read(8192) or ''
+  f:close()
+  return head:lower():find('{%$mode%s+%a') ~= nil
+end
+
 function M.setup(opts)
   opts = opts or {}
   local server = opts.server or M.default_server()
@@ -21,14 +38,17 @@ function M.setup(opts)
   local hints = opts.inlay_hints == false and { parameters = false, constants = false, end_labels = 0 }
     or opts.inlay_hints or {}
 
-  vim.filetype.add({ extension = { PAS = 'pascal' } })
+  vim.filetype.add({ extension = { PAS = 'pascal', lpr = 'pascal', pp = 'pascal' } })
 
   -- 'fileencodings' / 'fileformats' are global: changed only while a source is read
   local saved
   vim.api.nvim_create_autocmd('BufReadPre', {
     group = group,
     pattern = pas,
-    callback = function()
+    callback = function(args)
+      if M.is_fpc(args.file, opts) then
+        return
+      end
       saved = { vim.o.fileencodings, vim.o.fileformats }
       vim.o.fileencodings = 'cp866'
       vim.o.fileformats = 'dos,unix'
@@ -47,7 +67,10 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd('BufNewFile', {
     group = group,
     pattern = pas,
-    callback = function()
+    callback = function(args)
+      if M.is_fpc(args.file, opts) then
+        return
+      end
       vim.bo.fileencoding = 'cp866'
       vim.bo.fileformat = 'dos'
     end,
@@ -58,24 +81,31 @@ function M.setup(opts)
     pattern = 'pascal',
     callback = function(args)
       local name = vim.api.nvim_buf_get_name(args.buf)
-      if not name:lower():match('%.pas$') then
+      local lower = name:lower()
+      if not (lower:match('%.pas$') or lower:match('%.pp$') or lower:match('%.lpr$')) then
         return
       end
       local root = vim.fs.root(args.buf, { 'TURBO.TPL', '.git' }) or vim.fs.dirname(name)
+      local init = {
+        tp7Dir = opts.tp7_dir,
+        stubDir = opts.stub_dir,
+        typeDiagnostics = opts.type_diagnostics ~= false,
+        inlayHints = {
+          parameters = hints.parameters ~= false,
+          constants = hints.constants ~= false,
+          endLabels = hints.end_labels == nil and 25 or (hints.end_labels or 0),
+        },
+      }
+      if opts.fpc_dir == false then
+        init.fpcDir = ''
+      elseif opts.fpc_dir then
+        init.fpcDir = opts.fpc_dir
+      end
       vim.lsp.start({
         name = 'tp7ls',
         cmd = server,
         root_dir = root,
-        init_options = {
-          tp7Dir = opts.tp7_dir,
-          stubDir = opts.stub_dir,
-          typeDiagnostics = opts.type_diagnostics ~= false,
-          inlayHints = {
-            parameters = hints.parameters ~= false,
-            constants = hints.constants ~= false,
-            endLabels = hints.end_labels == nil and 25 or (hints.end_labels or 0),
-          },
-        },
+        init_options = init,
       }, { bufnr = args.buf })
     end,
   })
