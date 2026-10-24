@@ -9,6 +9,7 @@ uses
   consoletestrunner,
   tlex,
   tparse,
+  tobjfpc,
   tinc,
   tfmt,
   ttpu,

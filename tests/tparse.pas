@@ -9,9 +9,8 @@ uses
 
 type
   TParserTestBase = class(TTestCase)
-  private
-    FResults: TObjectList;
   protected
+    FResults: TObjectList;
     procedure SetUp; override;
     procedure TearDown; override;
     function Keep(R: TParseResult): TParseResult;

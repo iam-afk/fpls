@@ -15,7 +15,9 @@ type
     nkSetType, nkFileType, nkStringType, nkProcType, nkEnumType, nkSubrangeType, nkPackedType, nkObjectType,
     nkHeritage, nkSection, nkStmtList, nkEmpty, nkAssign, nkProcCall, nkInherited, nkIf, nkWhile, nkRepeat, nkFor,
     nkCase, nkCaseBranch, nkCaseElse, nkWith, nkGoto, nkLabeled, nkBinary, nkUnary, nkParen, nkSetCtor, nkLiteral,
-    nkStringLit, nkDesignator, nkName, nkField, nkIndex, nkDeref, nkArgs, nkArg, nkAggregate, nkDeclName, nkError);
+    nkStringLit, nkDesignator, nkName, nkField, nkIndex, nkDeref, nkArgs, nkArg, nkAggregate, nkDeclName,
+    nkFinalSection, nkClassType, nkClassOf, nkHelperType, nkTypeAlias, nkSpecialize, nkGenericParams, nkProperty,
+    nkPropSpec, nkHints, nkTry, nkExcept, nkExceptHandler, nkRaise, nkForIn, nkError);
 
   TDirectiveKind = (dkIfdef, dkIfndef, dkIfopt, dkElse, dkEndif, dkDefine, dkUndef, dkInclude, dkLink, dkSwitch,
     dkOther);
@@ -68,6 +70,7 @@ type
     Diags: TDiags;
     Includes: TIncludes;
     Source: string;
+    Dialect: TDialect;
     constructor Create;
     destructor Destroy; override;
     function DocSig: TTokens;
@@ -82,9 +85,29 @@ const
     'PackedType', 'ObjectType', 'Heritage', 'Section', 'StmtList', 'Empty', 'Assign', 'ProcCall', 'Inherited', 'If',
     'While', 'Repeat', 'For', 'Case', 'CaseBranch', 'CaseElse', 'With', 'Goto', 'Labeled', 'Binary', 'Unary', 'Paren',
     'SetCtor', 'Literal', 'StringLit', 'Designator', 'Name', 'Field', 'Index', 'Deref', 'Args', 'Arg', 'Aggregate',
-    'DeclName', 'Error');
+    'DeclName', 'FinalSection', 'ClassType', 'ClassOf', 'HelperType', 'TypeAlias', 'Specialize', 'GenericParams',
+    'Property', 'PropSpec', 'Hints', 'Try', 'Except', 'ExceptHandler', 'Raise', 'ForIn', 'Error');
 
   DefaultDefines: array[0..2] of string = ('VER70', 'MSDOS', 'CPU86');
+  { fpc -va of FPC 3.2.2, x86_64-linux, -Mobjfpc }
+  ObjFpcDefines: array[0..75] of string = (
+    'CONSOLE', 'CPU64', 'CPUAMD64', 'CPUATHLON64', 'CPUINT64', 'CPUX64', 'CPUX86_64', 'CPUX86_HAS_CMOV',
+    'CPUX86_HAS_SSE2', 'CPUX86_HAS_SSEUNIT', 'ENDIAN_LITTLE', 'FPC', 'FPC_ABI_DEFAULT', 'FPC_DYNARRAYCOPY_FIXED',
+    'FPC_HAS_CEXTENDED', 'FPC_HAS_CONSTREF', 'FPC_HAS_CPSTRING', 'FPC_HAS_FEATURE_ANSISTRINGS',
+    'FPC_HAS_FEATURE_CLASSES', 'FPC_HAS_FEATURE_COMMANDARGS', 'FPC_HAS_FEATURE_CONSOLEIO',
+    'FPC_HAS_FEATURE_DYNARRAYS', 'FPC_HAS_FEATURE_DYNLIBS', 'FPC_HAS_FEATURE_EXCEPTIONS', 'FPC_HAS_FEATURE_EXITCODE',
+    'FPC_HAS_FEATURE_FILEIO', 'FPC_HAS_FEATURE_HEAP', 'FPC_HAS_FEATURE_INITFINAL', 'FPC_HAS_FEATURE_OBJECTIVEC1',
+    'FPC_HAS_FEATURE_OBJECTS', 'FPC_HAS_FEATURE_PROCESSES', 'FPC_HAS_FEATURE_RANDOM', 'FPC_HAS_FEATURE_RESOURCES',
+    'FPC_HAS_FEATURE_RTTI', 'FPC_HAS_FEATURE_SOFTFPU', 'FPC_HAS_FEATURE_STACKCHECK', 'FPC_HAS_FEATURE_SUPPORT',
+    'FPC_HAS_FEATURE_TEXTIO', 'FPC_HAS_FEATURE_THREADING', 'FPC_HAS_FEATURE_UNICODESTRINGS',
+    'FPC_HAS_FEATURE_VARIANTS', 'FPC_HAS_FEATURE_WIDESTRINGS', 'FPC_HAS_INDIRECT_ENTRY_INFORMATION',
+    'FPC_HAS_INTERNAL_ABS_INT64', 'FPC_HAS_INTERNAL_ABS_LONG', 'FPC_HAS_INTERNAL_BSF', 'FPC_HAS_INTERNAL_BSR',
+    'FPC_HAS_INTERNAL_ROX', 'FPC_HAS_INTERNAL_SAR', 'FPC_HAS_MEMBAR', 'FPC_HAS_OPERATOR_ENUMERATOR',
+    'FPC_HAS_RESSTRINITS', 'FPC_HAS_RIP_RELATIVE', 'FPC_HAS_TYPE_DOUBLE', 'FPC_HAS_TYPE_EXTENDED',
+    'FPC_HAS_TYPE_SINGLE', 'FPC_HAS_UNICODESTRING', 'FPC_HAS_WINLIKERESOURCES', 'FPC_LINK_STATIC',
+    'FPC_LITTLE_ENDIAN', 'FPC_OBJFPC', 'FPC_RTTI_PACKSET1', 'FPC_SETBASE_USED', 'FPC_STATICRIPFIXED',
+    'FPC_VARIANTCOPY_FIXED', 'FPC_WIDESTRING_EQUAL_UNICODESTRING', 'FPUSSE64', 'HASUNIX', 'INTERNAL_BACKTRACE',
+    'LINUX', 'REGCALL', 'STR_CONCAT_PROCS', 'UNIX', 'VER3', 'VER3_2', 'VER3_2_2');
   RoutineDirectives: array[0..8] of string = ('forward', 'external', 'far', 'near', 'interrupt', 'assembler',
     'export', 'virtual', 'override');
   MaxIncludeDepth = 8;
@@ -92,7 +115,9 @@ const
 
 procedure ParseDirective(const Text: string; out Kind: TDirectiveKind; out Arg: string);
 procedure Prepare(const Tokens: TTokens; const Defines: array of string; Include: TIncludeResolver;
-  const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes);
+  const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
+  Dialect: TDialect = dlTP7);
+function DialectDefines(Dialect: TDialect; const Defines: array of string): TStringArray;
 function Parse(const Src: string): TParseResult;
 function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver = nil;
   const Path: string = ''): TParseResult;
@@ -114,6 +139,22 @@ const
   DeclKw: array[0..12] of string = ('const', 'type', 'var', 'label', 'procedure', 'function', 'constructor',
     'destructor', 'implementation', 'interface', 'unit', 'program', 'uses');
   RelOps: array[0..5] of string = ('=', '<>', '<', '>', '<=', '>=');
+  FpcDeclKw: array[0..5] of string = ('resourcestring', 'threadvar', 'initialization', 'finalization', 'operator',
+    'exports');
+  Visibilities: array[0..3] of string = ('private', 'protected', 'public', 'published');
+  HintWords: array[0..3] of string = ('deprecated', 'platform', 'experimental', 'unimplemented');
+  { procedure directives of FPC 3.2.2 (compiler/pdecsub.pas, proc_direcdata) and hints }
+  FpcRoutineDirectives: array[0..50] of string = ('abstract', 'alias', 'assembler', 'cdecl', 'compilerproc',
+    'cppdecl', 'cvar', 'deprecated', 'dispid', 'dynamic', 'enumerator', 'experimental', 'export', 'external', 'far',
+    'far16', 'final', 'forward', 'hardfloat', 'inline', 'interrupt', 'iocheck', 'local', 'message', 'ms_abi_cdecl',
+    'ms_abi_default', 'mwpascal', 'near', 'noreturn', 'nostackframe', 'oldfpccall', 'overload', 'override', 'pascal',
+    'platform', 'public', 'register', 'reintroduce', 'rtlproc', 'safecall', 'saveregisters', 'softfloat', 'static',
+    'stdcall', 'syscall', 'sysv_abi_cdecl', 'sysv_abi_default', 'unimplemented', 'varargs', 'vectorcall', 'virtual');
+  CallConventions: array[0..15] of string = ('cdecl', 'cppdecl', 'far16', 'hardfloat', 'interrupt', 'ms_abi_cdecl',
+    'ms_abi_default', 'mwpascal', 'oldfpccall', 'pascal', 'register', 'safecall', 'softfloat', 'stdcall',
+    'sysv_abi_cdecl', 'sysv_abi_default');
+  PropSpecifiers: array[0..9] of string = ('index', 'read', 'write', 'stored', 'default', 'nodefault', 'implements',
+    'dispid', 'readonly', 'writeonly');
 
 procedure AddKid(var Kids: TKids; Kid: TObject);
 begin
@@ -385,8 +426,29 @@ begin
     Arg := Rest;
 end;
 
+function DialectDefines(Dialect: TDialect; const Defines: array of string): TStringArray;
+var
+  D, X: string;
+  Default: Boolean;
+begin
+  Result := nil;
+  if Dialect = dlObjFpc then
+    for D in ObjFpcDefines do
+      Result := Concat(Result, [D]);
+  for D in Defines do
+  begin
+    Default := False;
+    if Dialect = dlObjFpc then
+      for X in DefaultDefines do
+        Default := Default or (UpperText(D) = X);
+    if not Default then
+      Result := Concat(Result, [D]);
+  end;
+end;
+
 procedure Prepare(const Tokens: TTokens; const Defines: array of string; Include: TIncludeResolver;
-  const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes);
+  const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
+  Dialect: TDialect);
 type
   TCond = record
     ParentActive, Taken: Boolean;
@@ -538,7 +600,7 @@ var
                       AddInclude(T, Arg, IncPath, True)
                     else
                       AddInclude(Via, Arg, IncPath, True);
-                    Sub := Lex(IncText);
+                    Sub := Lex(IncText, Dialect);
                     for J := 0 to High(Sub) do
                     begin
                       Sub[J].Idx := J;
@@ -647,7 +709,23 @@ type
     Arena: TObjectList;
   public
     Diags: TDiags;
-    constructor Create(const ASig: TTokens; const ADiags: TDiags; AArena: TObjectList);
+    Dialect: TDialect;
+    ClassDepth: Integer;
+    function Fpc: Boolean;
+    function DeclKwAt: Boolean;
+    function AtMember: Boolean;
+    procedure Hints(var Kids: TKids);
+    function GenericParams: TNode;
+    function SpecializeType: TNode;
+    function Heritage: TNode;
+    function ClassTypeSpec: TNode;
+    function HelperType: TNode;
+    function PropertyDecl: TNode;
+    function TryStmt: TNode;
+    function RaiseStmt: TNode;
+    function DesignatorFrom(First: TNode): TNode;
+    function Power: TNode;
+    constructor Create(const ASig: TTokens; const ADiags: TDiags; AArena: TObjectList; ADialect: TDialect);
     function NewNode(Kind: TNodeKind; const Kids: array of TObject): TNode;
     procedure Enter;
     procedure Leave;
@@ -683,7 +761,7 @@ type
     function ConstValue: TNode;
     function LooksLikeAggregate: Boolean;
     function Aggregate: TNode;
-    function Params: TNode;
+    function Params(const Close: string = ')'): TNode;
     function Routine(InInterface: Boolean): TNode;
     function InlineCode: TNode;
     function Block: TNode;
@@ -708,11 +786,296 @@ type
     function Designator: TNode;
   end;
 
-constructor TParser.Create(const ASig: TTokens; const ADiags: TDiags; AArena: TObjectList);
+constructor TParser.Create(const ASig: TTokens; const ADiags: TDiags; AArena: TObjectList; ADialect: TDialect);
 begin
   T := ASig;
+  Dialect := ADialect;
   Diags := ADiags;
   Arena := AArena;
+end;
+
+function TParser.Fpc: Boolean;
+begin
+  Result := Dialect = dlObjFpc;
+end;
+
+function TParser.DeclKwAt: Boolean;
+begin
+  Result := Kw(DeclKw) or (Fpc and Kw(FpcDeclKw));
+end;
+
+function TParser.AtMember: Boolean;
+begin
+  Result := (ClassDepth > 0) and (Idn(Visibilities) or Idn(['strict'])) and not Sym(['=', ':', ','], 1);
+end;
+
+procedure TParser.Hints(var Kids: TKids);
+var
+  H: TKids;
+begin
+  if not Fpc then
+    Exit;
+  H := nil;
+  while Idn(HintWords) or Kw(['library']) do
+  begin
+    if Idn(['deprecated']) and (La(1).Kind = tkString) then
+      AddKid(H, Take);
+    AddKid(H, Take);
+  end;
+  if H <> nil then
+    AddKid(Kids, NewNode(nkHints, H));
+end;
+
+function TParser.GenericParams: TNode;
+var
+  K: TKids;
+  P: SizeInt;
+begin
+  K := nil;
+  AddKid(K, Take);
+  while not Eof and not Sym(['>']) do
+  begin
+    P := I;
+    AddKid(K, DeclName);
+    if Sym([':']) then
+    begin
+      AddKid(K, Take);
+      while Ident or Kw(['class', 'record', 'constructor', 'interface', 'object']) do
+      begin
+        if Idn(['specialize']) then
+          AddKid(K, SpecializeType)
+        else if Ident then
+          AddKid(K, QualifiedName)
+        else
+          AddKid(K, Take);
+        if not Sym([',']) then
+          Break;
+        AddKid(K, Take);
+      end;
+    end;
+    if Sym([',', ';']) then
+      AddKid(K, Take)
+    else if I = P then
+      Break;
+  end;
+  WantSym(K, ['>']);
+  Result := NewNode(nkGenericParams, K);
+end;
+
+function TParser.SpecializeType: TNode;
+var
+  K: TKids;
+begin
+  K := nil;
+  AddKid(K, Take);
+  AddKid(K, QualifiedName);
+  if WantSym(K, ['<']) then
+  begin
+    while True do
+    begin
+      AddKid(K, TypeSpec());
+      if not Sym([',']) then
+        Break;
+      AddKid(K, Take);
+    end;
+    WantSym(K, ['>']);
+  end;
+  Result := NewNode(nkSpecialize, K);
+end;
+
+function TParser.Heritage: TNode;
+var
+  K: TKids;
+begin
+  K := nil;
+  AddKid(K, Take);
+  while True do
+  begin
+    if Idn(['specialize']) then
+      AddKid(K, SpecializeType)
+    else
+      AddKid(K, QualifiedName);
+    if not Sym([',']) then
+      Break;
+    AddKid(K, Take);
+  end;
+  WantSym(K, [')']);
+  Result := NewNode(nkHeritage, K);
+end;
+
+function TParser.ClassTypeSpec: TNode;
+var
+  K, G: TKids;
+begin
+  K := nil;
+  AddKid(K, Take);
+  if Idn(['sealed', 'abstract']) then
+    AddKid(K, Take);
+  if Sym(['(']) then
+    AddKid(K, Heritage);
+  if Sym([';']) then
+    Exit(NewNode(nkClassType, K));
+  if Lbr and (La(1).Kind = tkString) and Rbr(2) then
+  begin
+    G := nil;
+    AddKid(G, Take);
+    AddKid(G, Take);
+    AddKid(G, Take);
+    AddKid(K, NewNode(nkLiteral, G));
+  end;
+  Inc(ClassDepth);
+  AddKid(K, FieldList(True));
+  Dec(ClassDepth);
+  WantKw(K, 'end');
+  Result := NewNode(nkClassType, K);
+end;
+
+function TParser.HelperType: TNode;
+var
+  K: TKids;
+begin
+  K := nil;
+  AddKid(K, Take);
+  AddKid(K, Take);
+  if Sym(['(']) then
+    AddKid(K, Heritage);
+  if Idn(['for']) or Kw(['for']) then
+    AddKid(K, Take)
+  else
+    Diag('expected ''for''');
+  AddKid(K, QualifiedName);
+  Inc(ClassDepth);
+  AddKid(K, FieldList(True));
+  Dec(ClassDepth);
+  WantKw(K, 'end');
+  Result := NewNode(nkHelperType, K);
+end;
+
+function TParser.PropertyDecl: TNode;
+var
+  K, S: TKids;
+  W: string;
+begin
+  K := nil;
+  if Kw(['class']) then
+    AddKid(K, Take);
+  AddKid(K, Take);
+  AddKid(K, DeclName);
+  if Lbr then
+    AddKid(K, Params(']'));
+  if Sym([':']) then
+  begin
+    AddKid(K, Take);
+    AddKid(K, TypeSpec());
+  end;
+  while Idn(PropSpecifiers) do
+  begin
+    S := nil;
+    W := Cur.Lower;
+    AddKid(S, Take);
+    if (W = 'read') or (W = 'write') then
+      AddKid(S, Designator)
+    else if W = 'implements' then
+    begin
+      AddKid(S, QualifiedName);
+      while Sym([',']) do
+      begin
+        AddKid(S, Take);
+        AddKid(S, QualifiedName);
+      end;
+    end
+    else if (W = 'index') or (W = 'stored') or (W = 'default') or (W = 'dispid') then
+      if not Sym([';']) then
+        AddKid(S, Expr);
+    AddKid(K, NewNode(nkPropSpec, S));
+  end;
+  Hints(K);
+  Semi(K);
+  if Idn(['default']) and Sym([';'], 1) then
+  begin
+    AddKid(K, Take);
+    AddKid(K, Take);
+  end;
+  Result := NewNode(nkProperty, K);
+end;
+
+function TParser.TryStmt: TNode;
+var
+  K, E, H: TKids;
+  P: SizeInt;
+begin
+  K := nil;
+  AddKid(K, Take);
+  AddKid(K, StmtList(['except', 'finally']));
+  if Kw(['finally']) then
+  begin
+    AddKid(K, Take);
+    AddKid(K, StmtList(['end']));
+  end
+  else if Kw(['except']) then
+  begin
+    E := nil;
+    AddKid(E, Take);
+    if Idn(['on']) then
+    begin
+      while Idn(['on']) do
+      begin
+        P := I;
+        H := nil;
+        AddKid(H, Take);
+        if Ident and Sym([':'], 1) then
+        begin
+          AddKid(H, DeclName);
+          AddKid(H, Take);
+        end;
+        AddKid(H, QualifiedName);
+        WantKw(H, 'do');
+        AddKid(H, Statement());
+        AddKid(E, NewNode(nkExceptHandler, H));
+        if Sym([';']) then
+          AddKid(E, Take)
+        else if not Kw(['end', 'else']) then
+          Diag('expected '';''');
+        if I = P then
+          Break;
+      end;
+      if Kw(['else']) then
+      begin
+        AddKid(E, Take);
+        AddKid(E, StmtList(['end']));
+      end;
+    end
+    else
+      AddKid(E, StmtList(['end']));
+    AddKid(K, NewNode(nkExcept, E));
+  end
+  else
+    Diag('expected ''except'' or ''finally''');
+  WantKw(K, 'end');
+  Result := NewNode(nkTry, K);
+end;
+
+function TParser.RaiseStmt: TNode;
+var
+  K: TKids;
+begin
+  K := nil;
+  AddKid(K, Take);
+  if not (Sym([';']) or Kw(['end', 'else', 'except', 'finally', 'until'])) then
+  begin
+    AddKid(K, Expr);
+    if Idn(['at']) then
+    begin
+      AddKid(K, Take);
+      AddKid(K, Expr);
+      if Sym([',']) then
+      begin
+        AddKid(K, Take);
+        AddKid(K, Expr);
+      end;
+    end;
+  end;
+  Result := NewNode(nkRaise, K);
 end;
 
 function TParser.NewNode(Kind: TNodeKind; const Kids: array of TObject): TNode;
@@ -853,7 +1216,7 @@ begin
   case Stop of
     stDeclaration:
       Result := Kw(['begin', 'end', 'asm', 'const', 'type', 'var', 'label', 'procedure', 'function',
-        'implementation', 'constructor', 'destructor']);
+        'implementation', 'constructor', 'destructor']) or (Fpc and (Kw(FpcDeclKw) or Kw(['class'])));
     stAggregate:
       Result := Sym([')', ';']);
     stParams:
@@ -936,7 +1299,7 @@ var
   K, H: TKids;
 begin
   K := nil;
-  if Kw(['program']) then
+  if Kw(['program']) or (Fpc and Kw(['library'])) then
   begin
     H := nil;
     AddKid(H, Take);
@@ -966,7 +1329,15 @@ begin
   AddKid(K, Take);
   while True do
   begin
-    AddKid(K, Name);
+    if Fpc then
+      AddKid(K, QualifiedName)
+    else
+      AddKid(K, Name);
+    if Fpc and Kw(['in']) and (La(1).Kind = tkString) then
+    begin
+      AddKid(K, Take);
+      AddKid(K, Take);
+    end;
     if not Sym([',']) then
       Break;
     AddKid(K, Take);
@@ -983,6 +1354,12 @@ begin
   K := nil;
   AddKid(K, Take);
   AddKid(K, DeclName);
+  if Fpc and (K[High(K)] is TNode) and (TNode(K[High(K)]).Kind = nkDeclName) then
+    while Sym(['.']) and Ident(1) do
+    begin
+      AddKid(TNode(K[High(K)]).Kids, Take);
+      AddKid(TNode(K[High(K)]).Kids, Take);
+    end;
   Semi(K);
   Sub := nil;
   WantKw(Sub, 'interface');
@@ -996,7 +1373,25 @@ begin
     AddKid(Sub, UsesClause);
   Declarations(Sub, False);
   AddKid(K, NewNode(nkImplementation, Sub));
-  if Kw(['begin']) then
+  if Fpc and Kw(['initialization', 'finalization']) then
+  begin
+    if Kw(['initialization']) then
+    begin
+      Sub := nil;
+      AddKid(Sub, Take);
+      AddKid(Sub, StmtList(['end', 'finalization']));
+      AddKid(K, NewNode(nkInitSection, Sub));
+    end;
+    if Kw(['finalization']) then
+    begin
+      Sub := nil;
+      AddKid(Sub, Take);
+      AddKid(Sub, StmtList(['end']));
+      AddKid(K, NewNode(nkFinalSection, Sub));
+    end;
+    WantKw(K, 'end');
+  end
+  else if Kw(['begin']) then
   begin
     C := Compound;
     AddKid(K, NewNode(nkInitSection, [C]));
@@ -1028,9 +1423,17 @@ begin
       AddKid(Kids, VarSection)
     else if Kw(['procedure', 'function', 'constructor', 'destructor']) then
       AddKid(Kids, Routine(InInterface))
+    else if Fpc and Kw(['resourcestring']) then
+      AddKid(Kids, ConstSection)
+    else if Fpc and Kw(['threadvar']) then
+      AddKid(Kids, VarSection)
+    else if Fpc and (Kw(['operator']) or (Kw(['class']) and Kw(['procedure', 'function', 'constructor', 'destructor',
+      'operator'], 1)) or (Idn(['generic']) and Kw(['procedure', 'function'], 1))) then
+      AddKid(Kids, Routine(InInterface))
     else
     begin
-      if not (Kw(['begin', 'end', 'asm', 'implementation', 'interface']) or Eof) then
+      if not (Kw(['begin', 'end', 'asm', 'implementation', 'interface']) or (Fpc and Kw(['initialization',
+        'finalization'])) or Eof) then
       begin
         Diag('declaration expected');
         AddKid(Kids, ErrorSkip(stDeclaration));
@@ -1069,7 +1472,7 @@ var
 begin
   K := nil;
   AddKid(K, Take);
-  while Ident do
+  while Ident and not AtMember do
   begin
     D := nil;
     AddKid(D, DeclName);
@@ -1085,6 +1488,7 @@ begin
       WantSym(D, ['=']);
       AddKid(D, Expr);
     end;
+    Hints(D);
     Semi(D);
     AddKid(K, NewNode(nkConstDecl, D));
   end;
@@ -1097,12 +1501,17 @@ var
 begin
   K := nil;
   AddKid(K, Take);
-  while Ident do
+  while Ident and not AtMember do
   begin
     D := nil;
+    if Fpc and Idn(['generic']) and Ident(1) then
+      AddKid(D, Take);
     AddKid(D, DeclName);
+    if Fpc and Sym(['<']) then
+      AddKid(D, GenericParams);
     WantSym(D, ['=']);
     AddKid(D, TypeSpec());
+    Hints(D);
     Semi(D);
     AddKid(K, NewNode(nkTypeDecl, D));
   end;
@@ -1126,6 +1535,11 @@ begin
     end;
     WantSym(D, [':']);
     AddKid(D, TypeSpec());
+    if Fpc and Sym(['=']) then
+    begin
+      AddKid(D, Take);
+      AddKid(D, ConstValue);
+    end;
     if Idn(['absolute']) then
     begin
       A := nil;
@@ -1138,7 +1552,14 @@ begin
       end;
       AddKid(D, NewNode(nkAbsolute, A));
     end;
+    Hints(D);
     Semi(D);
+    while Fpc and Idn(['cvar', 'external', 'public', 'export']) and not Sym([':', ','], 1) do
+    begin
+      while not Eof and not Sym([';']) and not DeclKwAt and not Kw(['begin']) do
+        AddKid(D, Take);
+      Semi(D);
+    end;
     AddKid(K, NewNode(nkVarDecl, D));
   end;
   Result := NewNode(nkVarSection, K);
@@ -1211,18 +1632,18 @@ begin
   Result := NewNode(nkAggregate, K);
 end;
 
-function TParser.Params: TNode;
+function TParser.Params(const Close: string): TNode;
 var
   K, G: TKids;
   P: SizeInt;
 begin
   K := nil;
   AddKid(K, Take);
-  while not Eof and not Sym([')']) do
+  while not Eof and not Sym([Close]) do
   begin
     P := I;
     G := nil;
-    if Kw(['var', 'const']) then
+    if Kw(['var', 'const']) or (Fpc and Idn(['out', 'constref']) and Ident(1)) then
       AddKid(G, Take);
     AddKid(G, DeclName);
     while Sym([',']) do
@@ -1235,10 +1656,15 @@ begin
       AddKid(G, Take);
       AddKid(G, TypeSpec());
     end;
+    if Fpc and Sym(['=']) then
+    begin
+      AddKid(G, Take);
+      AddKid(G, ConstValue);
+    end;
     AddKid(K, NewNode(nkParamGroup, G));
     if Sym([';']) then
       AddKid(K, Take)
-    else if not Sym([')']) then
+    else if not Sym([Close]) then
     begin
       Diag('expected '';'' or '')''');
       AddKid(K, ErrorSkip(stParams));
@@ -1246,31 +1672,54 @@ begin
     if I = P then
       AddKid(K, ErrorSkip);
   end;
-  WantSym(K, [')']);
+  WantSym(K, [Close]);
   Result := NewNode(nkParams, K);
 end;
 
 function TParser.Routine(InInterface: Boolean): TNode;
 var
-  K, D: TKids;
+  K, D, Owner: TKids;
   FirstName: TNode;
   Directive: string;
-  Fwd: Boolean;
+  Fwd, IsOperator: Boolean;
+  Last, Dot: TObject;
 begin
   Enter;
   K := nil;
-  AddKid(K, Take);
-  FirstName := DeclName;
-  if (FirstName.Kind = nkDeclName) and Sym(['.']) and Ident(1) then
-  begin
-    AddKid(K, NewNode(nkName, FirstName.Kids));
+  if Fpc and (Kw(['class']) or Idn(['generic'])) then
     AddKid(K, Take);
-    AddKid(K, DeclName);
+  IsOperator := Kw(['operator']);
+  AddKid(K, Take);
+  if IsOperator and ((Cur.Kind = tkSym) or Kw(['in', 'and', 'or', 'xor', 'not', 'div', 'mod', 'shl', 'shr', 'is',
+    'as'])) then
+    FirstName := NewNode(nkDeclName, [Take])
+  else
+    FirstName := DeclName;
+  if (FirstName.Kind = nkDeclName) and Sym(['.']) and (Ident(1) or (IsOperator and (La(1).Kind = tkSym))) then
+  begin
+    Owner := FirstName.Kids;
+    AddKid(Owner, Take);
+    AddKid(Owner, Take);
+    while Fpc and Sym(['.']) and (Ident(1) or (IsOperator and (La(1).Kind = tkSym))) do
+    begin
+      AddKid(Owner, Take);
+      AddKid(Owner, Take);
+    end;
+    Last := Owner[High(Owner)];
+    Dot := Owner[High(Owner) - 1];
+    SetLength(Owner, Length(Owner) - 2);
+    AddKid(K, NewNode(nkName, Owner));
+    AddKid(K, Dot);
+    AddKid(K, NewNode(nkDeclName, [Last]));
   end
   else
     AddKid(K, FirstName);
+  if Fpc and Sym(['<']) then
+    AddKid(K, GenericParams);
   if Sym(['(']) then
     AddKid(K, Params);
+  if IsOperator and Ident and Sym([':'], 1) then
+    AddKid(K, DeclName);
   if Sym([':']) then
   begin
     AddKid(K, Take);
@@ -1280,7 +1729,32 @@ begin
   D := nil;
   Fwd := False;
   while True do
-    if Idn(RoutineDirectives) then
+    if Fpc then
+    begin
+      if Idn(FpcRoutineDirectives) and not ((ClassDepth > 0) and Idn(['public'])) then
+      begin
+        Directive := Cur.Lower;
+        AddKid(D, Take);
+        if (Directive = 'forward') or (Directive = 'external') then
+          Fwd := True;
+        while not Eof and not Sym([';']) and not DeclKwAt and not Kw(['begin']) do
+          AddKid(D, Take);
+        Semi(D);
+      end
+      else if Lbr then
+      begin
+        while not Eof and not Rbr and not Sym([';']) do
+          AddKid(D, Take);
+        if Rbr then
+          AddKid(D, Take)
+        else
+          Diag('expected '']''');
+        Semi(D);
+      end
+      else
+        Break;
+    end
+    else if Idn(RoutineDirectives) then
     begin
       Directive := Cur.Lower;
       AddKid(D, Take);
@@ -1361,12 +1835,31 @@ var
 begin
   Enter;
   K := nil;
-  if Kw(['packed']) then
+  if Kw(['packed']) or (Fpc and Kw(['bitpacked'])) then
   begin
     Tk := Take;
     Sub := TypeSpec();
     Result := NewNode(nkPackedType, [Tk, Sub]);
   end
+  else if Fpc and Kw(['class']) and Kw(['of'], 1) then
+  begin
+    AddKid(K, Take);
+    AddKid(K, Take);
+    AddKid(K, QualifiedName);
+    Result := NewNode(nkClassOf, K);
+  end
+  else if Fpc and Kw(['class', 'record', 'type']) and Idn(['helper'], 1) then
+    Result := HelperType
+  else if Fpc and Kw(['class', 'interface', 'dispinterface']) then
+    Result := ClassTypeSpec
+  else if Fpc and Kw(['type']) then
+  begin
+    Tk := Take;
+    Sub := TypeSpec();
+    Result := NewNode(nkTypeAlias, [Tk, Sub]);
+  end
+  else if Fpc and Idn(['specialize']) and Ident(1) then
+    Result := SpecializeType
   else if Sym(['^']) then
   begin
     Caret := Take;
@@ -1400,13 +1893,23 @@ begin
     else if not Kw(['of']) then
       Diag('expected ''[''');
     WantKw(K, 'of');
-    AddKid(K, TypeSpec());
+    if Fpc and Kw(['const']) then
+    begin
+      Tk := Take;
+      AddKid(K, NewNode(nkNamedType, [NewNode(nkName, [Tk])]));
+    end
+    else
+      AddKid(K, TypeSpec());
     Result := NewNode(nkArrayType, K);
   end
   else if Kw(['record']) then
   begin
     AddKid(K, Take);
+    if Fpc then
+      Inc(ClassDepth);
     AddKid(K, FieldList(True));
+    if Fpc then
+      Dec(ClassDepth);
     WantKw(K, 'end');
     Result := NewNode(nkRecordType, K);
   end
@@ -1453,26 +1956,59 @@ begin
       AddKid(K, Take);
       AddKid(K, TypeSpec());
     end;
+    if Fpc then
+    begin
+      if Kw(['of']) and Kw(['object'], 1) then
+      begin
+        AddKid(K, Take);
+        AddKid(K, Take);
+      end
+      else if Kw(['is']) and Idn(['nested'], 1) then
+      begin
+        AddKid(K, Take);
+        AddKid(K, Take);
+      end;
+      while Idn(CallConventions) or (Sym([';']) and Idn(CallConventions, 1)) do
+      begin
+        if Sym([';']) then
+          AddKid(K, Take);
+        AddKid(K, Take);
+      end;
+    end;
     Result := NewNode(nkProcType, K);
   end
   else if Sym(['(']) and LooksLikeEnum then
   begin
     AddKid(K, Take);
-    AddKid(K, DeclName);
-    while Sym([',']) do
+    while True do
     begin
-      AddKid(K, Take);
       AddKid(K, DeclName);
+      if Fpc and Sym(['=', ':=']) then
+      begin
+        AddKid(K, Take);
+        AddKid(K, Expr);
+      end;
+      if not Sym([',']) then
+        Break;
+      AddKid(K, Take);
     end;
     WantSym(K, [')']);
     Result := NewNode(nkEnumType, K);
   end
-  else if Ident and not Sym(['..'], 1) then
+  else if Ident and not Sym(['..'], 1) and not (Fpc and Sym(['(', '.', '['], 1) and not Ident(2)) then
   begin
     Sub := QualifiedName;
-    Result := NewNode(nkNamedType, [Sub]);
+    AddKid(K, Sub);
+    if Fpc and Sym(['(']) then
+    begin
+      AddKid(K, Take);
+      AddKid(K, Expr);
+      WantSym(K, [')']);
+    end;
+    Result := NewNode(nkNamedType, K);
   end
-  else if (Cur.Kind in [tkInt, tkHex, tkReal, tkString, tkCharCode, tkIdent]) or Sym(['+', '-', '(']) then
+  else if (Cur.Kind in [tkInt, tkHex, tkBin, tkOct, tkReal, tkString, tkCharCode, tkIdent]) or Sym(['+', '-', '('])
+  then
   begin
     AddKid(K, SimpleExpr);
     WantSym(K, ['..']);
@@ -1501,7 +2037,8 @@ begin
     Nxt := T[High(T)]
   else
     Nxt := T[J + 1];
-  Result := (Nxt.Kind = tkSym) and ((Nxt.Text = ',') or (Nxt.Text = ')'));
+  Result := (Nxt.Kind = tkSym) and ((Nxt.Text = ',') or (Nxt.Text = ')') or ((Dialect = dlObjFpc) and
+    ((Nxt.Text = '=') or (Nxt.Text = ':='))));
 end;
 
 function TParser.ObjectType: TNode;
@@ -1518,7 +2055,11 @@ begin
     WantSym(H, [')']);
     AddKid(K, NewNode(nkHeritage, H));
   end;
+  if Fpc then
+    Inc(ClassDepth);
   AddKid(K, FieldList(True));
+  if Fpc then
+    Dec(ClassDepth);
   WantKw(K, 'end');
   Result := NewNode(nkObjectType, K);
 end;
@@ -1540,7 +2081,35 @@ begin
     end
     else if Methods and Kw(['procedure', 'function', 'constructor', 'destructor']) then
       AddKid(K, Routine(True))
-    else if Methods and Idn(['private', 'public']) and not Sym([':', ','], 1) then
+    else if Methods and Fpc and ((Kw(['class']) and Kw(['procedure', 'function', 'constructor', 'destructor',
+      'operator'], 1)) or Kw(['operator']) or (Idn(['generic']) and Kw(['procedure', 'function'], 1))) then
+      AddKid(K, Routine(True))
+    else if Methods and Fpc and (Kw(['property']) or (Kw(['class']) and Kw(['property'], 1))) then
+      AddKid(K, PropertyDecl)
+    else if Methods and Fpc and (Kw(['var']) or (Kw(['class']) and Kw(['var'], 1))) then
+    begin
+      F := nil;
+      if Kw(['class']) then
+        AddKid(F, Take);
+      AddKid(F, Take);
+      AddKid(K, NewNode(nkSection, F));
+    end
+    else if Methods and Fpc and Kw(['const']) then
+      AddKid(K, ConstSection)
+    else if Methods and Fpc and Kw(['type']) then
+      AddKid(K, TypeSection)
+    else if Methods and Fpc and AtMember then
+    begin
+      F := nil;
+      if Idn(['strict']) then
+        AddKid(F, Take);
+      if Idn(Visibilities) then
+        AddKid(F, Take)
+      else
+        Diag('expected ''private'' or ''protected''');
+      AddKid(K, NewNode(nkSection, F));
+    end
+    else if Methods and not Fpc and Idn(['private', 'public']) and not Sym([':', ','], 1) then
     begin
       Tk := Take;
       AddKid(K, NewNode(nkSection, [Tk]));
@@ -1556,6 +2125,7 @@ begin
       end;
       WantSym(F, [':']);
       AddKid(F, TypeSpec());
+      Hints(F);
       AddKid(K, NewNode(nkFieldDecl, F));
       if Sym([';']) then
         AddKid(K, Take);
@@ -1642,12 +2212,19 @@ begin
   while not Eof and not Kw(['end']) do
     AddKid(K, Take);
   WantKw(K, 'end');
+  if Fpc and Lbr then
+  begin
+    while not Eof and not Rbr and not Sym([';']) do
+      AddKid(K, Take);
+    if Rbr then
+      AddKid(K, Take);
+  end;
   Result := NewNode(nkAsm, K);
 end;
 
 function TParser.AtStop(const Stops: array of string): Boolean;
 begin
-  Result := Eof or Kw(Stops) or Kw(DeclKw);
+  Result := Eof or Kw(Stops) or DeclKwAt;
 end;
 
 function TParser.StmtList(const Stops: array of string): TNode;
@@ -1677,7 +2254,7 @@ begin
     else
       Diag('expected '';''');
   end;
-  if Kw(DeclKw) and not Eof then
+  if DeclKwAt and not Eof and not (Fpc and Kw(Stops)) then
     Diag('unexpected ''' + Cur.Text + ''' inside a statement list (missing ''end''?)');
   Result := NewNode(nkStmtList, K);
 end;
@@ -1737,6 +2314,16 @@ begin
       AddKid(K, Expr);
       Result := NewNode(nkRepeat, K);
     end
+    else if (W = 'for') and Fpc and Ident(1) and Kw(['in'], 2) then
+    begin
+      AddKid(K, Take);
+      AddKid(K, Name);
+      AddKid(K, Take);
+      AddKid(K, Expr);
+      WantKw(K, 'do');
+      AddKid(K, Statement());
+      Result := NewNode(nkForIn, K);
+    end
     else if W = 'for' then
     begin
       AddKid(K, Take);
@@ -1782,6 +2369,12 @@ begin
       Result := InlineCode
     else if W = 'inherited' then
       Result := Inherited_
+    else if Fpc and (W = 'try') then
+      Result := TryStmt
+    else if Fpc and (W = 'raise') then
+      Result := RaiseStmt
+    else if Fpc and ((W = 'except') or (W = 'finally')) then
+      Result := NewNode(nkEmpty, [])
     else if (W = 'end') or (W = 'until') or (W = 'else') then
     begin
       if W = 'else' then
@@ -1799,7 +2392,7 @@ begin
     else
     begin
       Diag('statement expected');
-      if not Kw(DeclKw) then
+      if not DeclKwAt then
       begin
         A := Take;
         Result := NewNode(nkError, [A]);
@@ -1808,10 +2401,13 @@ begin
         Result := NewNode(nkEmpty, []);
     end;
   end
-  else if Tk.Kind = tkIdent then
+  else if (Tk.Kind = tkIdent) or (Fpc and (Tk.Kind = tkSym) and (Tk.Text = '(')) then
   begin
-    D := Designator;
-    if Sym([':=']) then
+    if Tk.Kind = tkIdent then
+      D := Designator
+    else
+      D := Factor();
+    if Sym([':=']) or (Fpc and Sym(['+=', '-=', '*=', '/='])) then
     begin
       A := Take;
       E := Expr;
@@ -1851,7 +2447,7 @@ begin
   AddKid(K, Take);
   AddKid(K, Expr);
   WantKw(K, 'of');
-  while not Eof and not Kw(['end', 'else']) and not Kw(DeclKw) do
+  while not Eof and not Kw(['end', 'else']) and not (Fpc and Kw(['otherwise'])) and not DeclKwAt do
   begin
     P := I;
     B := nil;
@@ -1861,12 +2457,12 @@ begin
     AddKid(K, NewNode(nkCaseBranch, B));
     if Sym([';']) then
       AddKid(K, Take)
-    else if not Kw(['end', 'else']) then
+    else if not (Kw(['end', 'else']) or (Fpc and Kw(['otherwise']))) then
       Diag('expected '';''');
     if I = P then
       AddKid(K, ErrorSkip);
   end;
-  if Kw(['else']) then
+  if Kw(['else']) or (Fpc and Kw(['otherwise'])) then
   begin
     E := nil;
     AddKid(E, Take);
@@ -1919,8 +2515,29 @@ var
   Op: TToken;
   R: TNode;
 begin
+  if Fpc then
+    Result := Power
+  else
+    Result := Factor();
+  while Sym(['*', '/']) or Kw(['div', 'mod', 'and', 'shl', 'shr']) or (Fpc and (Kw(['as', 'is']) or Sym(['><'])))
+  do
+  begin
+    Op := Take;
+    if Fpc then
+      R := Power
+    else
+      R := Factor();
+    Result := NewNode(nkBinary, [Result, Op, R]);
+  end;
+end;
+
+function TParser.Power: TNode;
+var
+  Op: TToken;
+  R: TNode;
+begin
   Result := Factor();
-  while Sym(['*', '/']) or Kw(['div', 'mod', 'and', 'shl', 'shr']) do
+  while Sym(['**']) do
   begin
     Op := Take;
     R := Factor();
@@ -1955,7 +2572,12 @@ begin
           Result := NewNode(nkLiteral, [Op]);
         end
         else if W = 'inherited' then
-          Result := Inherited_;
+          Result := Inherited_
+        else if Fpc and (W = 'string') and Sym(['(', '.'], 1) then
+        begin
+          Op := Take;
+          Result := DesignatorFrom(NewNode(nkName, [Op]));
+        end;
       end;
     tkSym:
       if (Tk.Text = '@') or (Tk.Text = '+') or (Tk.Text = '-') then
@@ -1970,10 +2592,12 @@ begin
         AddKid(K, Expr);
         WantSym(K, [')']);
         Result := NewNode(nkParen, K);
+        if Fpc and (Sym(['.', '^', '(']) or Lbr) then
+          Result := DesignatorFrom(Result);
       end
       else if (Tk.Text = '[') or (Tk.Text = '(.') then
         Result := SetCtor;
-    tkInt, tkHex, tkReal:
+    tkInt, tkHex, tkBin, tkOct, tkReal:
       begin
         Op := Take;
         Result := NewNode(nkLiteral, [Op]);
@@ -1986,7 +2610,10 @@ begin
         Result := NewNode(nkStringLit, K);
       end;
     tkIdent:
-      Result := Designator;
+      if Fpc and Idn(['specialize']) and Ident(1) then
+        Result := DesignatorFrom(SpecializeType)
+      else
+        Result := Designator;
   end;
   if Result = nil then
   begin
@@ -2030,13 +2657,18 @@ begin
 end;
 
 function TParser.Designator: TNode;
+begin
+  Result := DesignatorFrom(Name);
+end;
+
+function TParser.DesignatorFrom(First: TNode): TNode;
 var
   K, Sub, G: TKids;
   P: SizeInt;
   A, B: TToken;
 begin
   K := nil;
-  AddKid(K, Name);
+  AddKid(K, First);
   while True do
     if Sym(['.']) and Ident(1) then
     begin
@@ -2125,13 +2757,15 @@ var
 begin
   Result := TParseResult.Create;
   Result.Source := Src;
-  Result.Tokens := Lex(Src);
+  Result.Dialect := DetectDialect(Src);
+  Result.Tokens := Lex(Src, Result.Dialect);
   for J := 0 to High(Result.Tokens) do
     Result.Tokens[J].Idx := J;
-  Prepare(Result.Tokens, Defines, Include, Path, Result.FIncluded, Sig, Diags, Includes);
+  Prepare(Result.Tokens, DialectDefines(Result.Dialect, Defines), Include, Path, Result.FIncluded, Sig, Diags,
+    Includes, Result.Dialect);
   Result.Sig := Sig;
   Result.Includes := Includes;
-  P := TParser.Create(Sig, Diags, Result.FNodes);
+  P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);
   try
     try
       Result.Tree := P.ParseFile;
