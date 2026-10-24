@@ -11,6 +11,7 @@ uses
   tparse,
   tobjfpc,
   tfpc,
+  tsemafpc,
   tinc,
   tfmt,
   ttpu,
