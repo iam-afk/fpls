@@ -1,11 +1,11 @@
-unit tp7chain;
+unit fpchain;
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils, tp7lex;
+  SysUtils, fplex;
 
 type
   TToolchainKind = (tcNone, tcTP7, tcFpc);
@@ -28,7 +28,7 @@ function ToolchainDialect(const T: TToolchain): TDialect;
 implementation
 
 uses
-  tp7enc, tp7os, tp7fpc;
+  fpenc, fpos, fpinstall;
 
 function ListCi(const Dir, Name: string): string;
 var

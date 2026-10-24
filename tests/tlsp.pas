@@ -5,7 +5,7 @@ unit tlsp;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry, fpjson, tp7lsp;
+  Classes, SysUtils, fpcunit, testregistry, fpjson, fplsp;
 
 type
   TEditComputationTest = class(TTestCase)
@@ -105,7 +105,7 @@ type
 implementation
 
 uses
-  jsonparser, tp7enc, tp7os, tp7sema, tp7stub, tutil;
+  jsonparser, fpenc, fpos, fpsema, tp7stub, tutil;
 
 function JsonOf(const S: string): TJSONData;
 begin
@@ -326,7 +326,7 @@ var
 begin
   TplPath := DataFile('TURBO.TPL');
   if TplPath = '' then
-    Ignore('TURBO.TPL is not in TP7LS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA');
   Tmp := MakeTempDir;
   T := TFakeTransport.Create;
   S := TServer.Create(T);
@@ -751,7 +751,7 @@ var
   Prog: string;
 begin
   if DataFile('GRAPH.TPU') = '' then
-    Ignore('GRAPH.TPU is not in TP7LS_DATA');
+    Ignore('GRAPH.TPU is not in FPLS_DATA');
   WriteText(JoinPath(Tmp, 'a.pas'), 'unit A;'#13#10'interface'#13#10'uses Graph;'#13#10'var X: Integer;'#13#10 +
     'implementation'#13#10'end.'#13#10);
   Prog := 'program q;'#13#10'uses A;'#13#10'begin'#13#10'  X := 1;'#13#10'  Zzz := 1;'#13#10'end.'#13#10;

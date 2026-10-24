@@ -1,9 +1,10 @@
-# tp7ls
+# fpls
 
-Language server (LSP) для Turbo Pascal 7.0. Диалект Delphi и Windows-код Borland Pascal не поддерживаются;
-Free Pascal 3.2.2 (`{$mode objfpc}`) — частично, в разработке (раздел ниже).
+Language server (LSP) для Free Pascal 3.2.2 (`{$mode objfpc}`, раздел ниже) и Turbo Pascal 7.0. Turbo Pascal
+поддерживается полностью, Free Pascal — пока без проверки типов. Диалект Delphi и Windows-код Borland Pascal не
+поддерживаются.
 
-## Что умеет
+## Что умеет (Turbo Pascal)
 
 - **Форматирование** в одном фиксированном стиле, без опций (образцы: `testdata/polsk_formatted.pas`,
   `testdata/option_formatted.pas`). Регистр идентификаторов приводится к написанию в объявлении, в том числе для
@@ -27,15 +28,15 @@ Free Pascal 3.2.2 (`{$mode objfpc}`) — частично, в разработк
 Нужен Free Pascal 3.2.2. Проверено на Linux x86_64.
 
 ```
-make            # build/tp7ls
+make            # build/fpls
 ```
 
 ## Подключение к редактору
 
-`tp7ls` — LSP через stdin / stdout, без аргументов (`tp7ls --version` печатает версию).
+`fpls` — LSP через stdin / stdout, без аргументов (`fpls --version` печатает версию).
 
 - **Neovim** — плагин в `nvim/` (установка и настройки: [nvim/README.md](nvim/README.md)).
-- **Другие редакторы**: запускать `tp7ls` для `*.pas`, корень проекта — папка с исходниками. Файлы проекта Turbo
+- **Другие редакторы**: запускать `fpls` для `*.pas`, корень проекта — папка с исходниками. Файлы проекта Turbo
   Pascal редактор должен открывать в cp866 и сохранять с CRLF (сервер получает и отдаёт текст в UTF-8, перекодирует
   редактор); исходники Free Pascal — UTF-8.
 
@@ -44,7 +45,7 @@ make            # build/tp7ls
 | Опция | По умолчанию | Что задаёт |
 |---|---|---|
 | `toolchain` | Free Pascal из `/usr/lib/fpc/3.2.2`, если есть | Компилятор проекта, см. ниже |
-| `stubDir` | `$TP7LS_STUB_DIR`, иначе `~/.cache/tp7ls/stubs` | Куда писать заглушки модулей из TPU |
+| `stubDir` | `$FPLS_STUB_DIR`, иначе `~/.cache/fpls/stubs` | Куда писать заглушки модулей из TPU |
 | `typeDiagnostics` | `true` | Ошибки типов; `false` — только имена |
 | `inlayHints` | `{"parameters": true, "constants": true, "endLabels": 25}` | Какие inlay hints показывать; `endLabels` — минимальная длина подпрограммы в строках (0 — не показывать) |
 
@@ -82,11 +83,11 @@ make            # build/tp7ls
 - `python/` — исходный прототип на Python. Заморожен; протокольные тесты из него (`python/test_*.py`) — тесты
   сервера (`make prototest`).
 - `nvim/` — плагин для Neovim.
-- `tools/compare.py` — сверка с прототипом; `tools/pyproto.py` — протокольные тесты против `build/tp7ls`.
+- `tools/compare.py` — сверка с прототипом; `tools/pyproto.py` — протокольные тесты против `build/fpls`.
 
 ```
 make test                  # тесты FPCUnit на образцах из testdata/
-make prototest             # протокольные тесты против build/tp7ls
+make prototest             # протокольные тесты против build/fpls
 make leaks                 # тесты FPCUnit под heaptrc: утечек быть не должно
 make pytest                # тесты замороженного прототипа (справочно)
 make compare FILES="testdata python/samples"

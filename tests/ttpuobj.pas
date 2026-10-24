@@ -49,7 +49,7 @@ type
 implementation
 
 uses
-  tp7enc, tp7os, tp7sema, tp7stub, tpudump, tutil;
+  fpenc, fpos, fpsema, tp7stub, tpudump, tutil;
 
 function SamplesDir: string;
 begin
@@ -60,7 +60,7 @@ function TTpuObjTestBase.Tpl: string;
 begin
   Result := DataFile('TURBO.TPL');
   if Result = '' then
-    Ignore('TURBO.TPL is not in TP7LS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA');
 end;
 
 function TTpuObjTestBase.StubText(const Dirs: array of string; const AUnit: string): string;
@@ -181,7 +181,7 @@ begin
   AssertHas(Text, ['  private'#10'    Hidden: Integer;', '  public'#10'    Open2: Integer;']);
   Prov := TProvider.Create([Tmp], Tpl);
   try
-    Fields := TiOfSym(tp7sema.TSym(Prov.Get('samples').Exports_.Get('tsecret'))).GetFields;
+    Fields := TiOfSym(fpsema.TSym(Prov.Get('samples').Exports_.Get('tsecret'))).GetFields;
     AssertTrue(Fields.Has('open1'));
     AssertFalse(Fields.Has('hidden'));
     AssertFalse(Fields.Has('internal'));

@@ -1,11 +1,11 @@
-unit tp7fmt;
+unit fpfmt;
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  Classes, SysUtils, tp7lex, tp7parse, tp7sema;
+  Classes, SysUtils, fplex, fpparse, fpsema;
 
 const
   IndentStep = 2;
@@ -27,7 +27,7 @@ function FormatSource(const Src: string; const Defines: array of string; Width: 
 implementation
 
 uses
-  tp7enc;
+  fpenc;
 
 type
   TCondKind = (ckNone, ckOpen, ckElse, ckEnd);

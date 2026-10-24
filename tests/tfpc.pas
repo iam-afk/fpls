@@ -5,7 +5,7 @@ unit tfpc;
 interface
 
 uses
-  fpcunit, testregistry, tp7fpc;
+  fpcunit, testregistry, fpinstall;
 
 type
   TFpcInstallTest = class(TTestCase)
@@ -25,12 +25,12 @@ type
 implementation
 
 uses
-  SysUtils, tp7lex, tp7parse, tparse, tutil;
+  SysUtils, fplex, fpparse, tparse, tutil;
 
 procedure TFpcInstallTest.SetUp;
 begin
   if FpcDir = '' then
-    Ignore('no Free Pascal 3.2.2 with sources (TP7LS_FPC)');
+    Ignore('no Free Pascal 3.2.2 with sources (FPLS_FPC)');
   FInst := TFpcInstall.Create(FpcDir);
 end;
 

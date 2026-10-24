@@ -1,4 +1,4 @@
-unit tp7maps;
+unit fpmaps;
 
 {$mode objfpc}{$H+}
 

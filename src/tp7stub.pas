@@ -5,7 +5,7 @@ unit tp7stub;
 interface
 
 uses
-  Classes, Contnrs, SysUtils, tp7maps, tp7sema, tpudump;
+  Classes, Contnrs, SysUtils, fpmaps, fpsema, tpudump;
 
 const
   StubVersion = 2;
@@ -62,7 +62,7 @@ uses
 {$IFDEF UNIX}
   BaseUnix,
 {$ENDIF}
-  sha1, tp7enc, tp7os;
+  sha1, fpenc, fpos;
 
 type
   TSigPair = record
@@ -953,7 +953,7 @@ begin
   MembersOf := TStrMap.Create;
   try
     W.Stub := Result;
-    W.Line('{ tp7ls stub (version ' + IntToStr(StubVersion) + '): the interface of unit ' + U.Name + '.');
+    W.Line('{ fpls stub (version ' + IntToStr(StubVersion) + '): the interface of unit ' + U.Name + '.');
     if Origin <> '' then
       W.Line('  Generated from ' + Origin + '.')
     else
@@ -1177,7 +1177,7 @@ begin
   if Base = '' then
     Base := JoinPath(HomeDir, '.cache');
 {$ENDIF}
-  Path := JoinPath(JoinPath(Base, 'tp7ls'), 'stubs');
+  Path := JoinPath(JoinPath(Base, 'fpls'), 'stubs');
   try
     if ForceDirectories(Path) then
       Exit(Path);
@@ -1185,7 +1185,7 @@ begin
     on EInOutError do
       ;
   end;
-  Result := JoinPath(TempDir, 'tp7ls-stubs');
+  Result := JoinPath(TempDir, 'fpls-stubs');
 end;
 
 { TStubStore }

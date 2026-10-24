@@ -27,7 +27,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7index, tp7sema, tp7os, tutil;
+  SysUtils, fpindex, fpsema, fpos, tutil;
 
 function UnitText(const Name: string): string;
 begin

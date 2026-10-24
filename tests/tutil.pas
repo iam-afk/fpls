@@ -22,16 +22,16 @@ procedure CopyFile(const Src, Dst: string);
 implementation
 
 uses
-  Classes, tp7enc;
+  Classes, fpenc;
 
 function DataDir: string;
 begin
-  Result := GetEnvironmentVariable('TP7LS_DATA');
+  Result := GetEnvironmentVariable('FPLS_DATA');
 end;
 
 function FpcDir: string;
 begin
-  Result := GetEnvironmentVariable('TP7LS_FPC');
+  Result := GetEnvironmentVariable('FPLS_FPC');
   if (Result = '') and DirectoryExists('/usr/lib/fpc/3.2.2/source/rtl') then
     Result := '/usr/lib/fpc/3.2.2';
 end;
@@ -98,7 +98,7 @@ function MakeTempDir: string;
 begin
   repeat
     Inc(TempCounter);
-    Result := IncludeTrailingPathDelimiter(GetTempDir) + Format('tp7ls-test-%d-%d', [GetProcessID, TempCounter]);
+    Result := IncludeTrailingPathDelimiter(GetTempDir) + Format('fpls-test-%d-%d', [GetProcessID, TempCounter]);
   until not DirectoryExists(Result);
   ForceDirectories(Result);
 end;

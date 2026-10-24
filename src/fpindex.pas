@@ -1,4 +1,4 @@
-unit tp7index;
+unit fpindex;
 
 {$mode objfpc}{$H+}
 
@@ -64,7 +64,7 @@ function Distance(const Path, Near: string): Integer;
 implementation
 
 uses
-  tp7enc, tp7os;
+  fpenc, fpos;
 
 function NormPath(const P: string): string;
 begin

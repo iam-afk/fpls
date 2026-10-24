@@ -6,11 +6,11 @@ local function plugin_root()
 end
 
 function M.default_server()
-  local built = vim.fs.joinpath(vim.fs.dirname(plugin_root()), 'build', 'tp7ls')
+  local built = vim.fs.joinpath(vim.fs.dirname(plugin_root()), 'build', 'fpls')
   if vim.fn.executable(built) == 1 then
     return { built }
   end
-  return { 'tp7ls' }
+  return { 'fpls' }
 end
 
 local function is_dir(path)
@@ -48,7 +48,7 @@ local function is_fpc_dir(dir)
   return is_dir(vim.fs.joinpath(dir, 'source', 'rtl')) and is_dir(vim.fs.joinpath(dir, 'units'))
 end
 
--- the same rules as the server (src/tp7chain.pas): 'tp7', 'fpc' or nil
+-- the same rules as the server (src/fpchain.pas): 'tp7', 'fpc' or nil
 function M.toolchain_kind(path)
   if not path or path == '' then
     return nil
@@ -132,7 +132,7 @@ end
 function M.setup(opts)
   opts = opts or {}
   local server = opts.server or M.default_server()
-  local group = vim.api.nvim_create_augroup('tp7', { clear = true })
+  local group = vim.api.nvim_create_augroup('fpls', { clear = true })
   local sources = { '*.pas', '*.PAS', '*.pp', '*.lpr', '*.inc', '*.INC' }
   local hints = opts.inlay_hints == false and { parameters = false, constants = false, end_labels = 0 }
       or opts.inlay_hints or {}
@@ -187,7 +187,7 @@ function M.setup(opts)
       local tc = M.toolchain(root, opts)
       local libdir = tc.kind == 'fpc' and (tc.path or M.default_fpc_dir()) or nil
       vim.lsp.start({
-        name = 'tp7ls',
+        name = 'fpls',
         cmd = server,
         root_dir = root,
         init_options = {
@@ -229,7 +229,7 @@ function M.setup(opts)
       group = group,
       callback = function(args)
         local client = vim.lsp.get_client_by_id(args.data.client_id)
-        if client and client.name == 'tp7ls' and vim.lsp.inlay_hint then
+        if client and client.name == 'fpls' and vim.lsp.inlay_hint then
           vim.lsp.inlay_hint.enable(true, { bufnr = args.buf })
         end
       end,
@@ -242,7 +242,7 @@ function M.setup(opts)
       pattern = { '*.pas', '*.PAS' },
       callback = function(args)
         -- a file with syntax errors is refused by the server; saving must still work
-        pcall(vim.lsp.buf.format, { bufnr = args.buf, name = 'tp7ls', timeout_ms = 3000 })
+        pcall(vim.lsp.buf.format, { bufnr = args.buf, name = 'fpls', timeout_ms = 3000 })
       end,
     })
   end

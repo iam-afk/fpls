@@ -1,4 +1,4 @@
-program tp7tests;
+program fptests;
 
 {$mode objfpc}{$H+}
 
@@ -33,7 +33,7 @@ begin
   App := TTestRunner.Create(nil);
   try
     App.Initialize;
-    App.Title := 'tp7ls tests';
+    App.Title := 'fpls tests';
     App.Run;
   finally
     App.Free;

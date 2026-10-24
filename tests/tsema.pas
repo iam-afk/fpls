@@ -81,7 +81,7 @@ type
 implementation
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7fmt, tp7sema, tutil;
+  Classes, SysUtils, fpenc, fplex, fpparse, fpfmt, fpsema, tutil;
 
 function Sorted(const Tokens: TTokens): string;
 var
@@ -155,7 +155,7 @@ function TSemaTestBase.Tpl: string;
 begin
   Result := DataFile('TURBO.TPL');
   if Result = '' then
-    Ignore('TURBO.TPL is not in TP7LS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA');
 end;
 
 function TSemaTestBase.Norm(const Src: string; const Dirs: array of string; UseTpl: Boolean): string;
@@ -300,7 +300,7 @@ begin
   for Name in Strs(['polsk.pas', 'option.pas', 'TEST.PAS']) do
   begin
     if DataFile(Name) = '' then
-      Ignore(Name + ' is not in TP7LS_DATA');
+      Ignore(Name + ' is not in FPLS_DATA');
     Once := NormD(ReadSource(DataFile(Name)), DataDir);
     AssertEquals(Name, Once, NormD(Once, DataDir));
   end;
@@ -313,7 +313,7 @@ begin
   for Name in Strs(['polsk.pas', 'option.pas', 'TEST.PAS']) do
   begin
     if DataFile(Name) = '' then
-      Ignore(Name + ' is not in TP7LS_DATA');
+      Ignore(Name + ' is not in FPLS_DATA');
     Src := ReadSource(DataFile(Name));
     AssertEquals(Name, SigLower(Src), SigLower(NormD(Src, DataDir)));
   end;
@@ -343,7 +343,7 @@ var
   Tmp, Out_: string;
 begin
   if DataFile('GRAPH.TPU') = '' then
-    Ignore('GRAPH.TPU is not in TP7LS_DATA');
+    Ignore('GRAPH.TPU is not in FPLS_DATA');
   Tmp := MakeTempDir;
   try
     CopyFile(DataFile('GRAPH.TPU'), IncludeTrailingPathDelimiter(Tmp) + 'GRAPH.TPU');
@@ -427,12 +427,12 @@ var
   Out_: string;
 begin
   if DataFile('polsk.pas') = '' then
-    Ignore('polsk.pas is not in TP7LS_DATA');
+    Ignore('polsk.pas is not in FPLS_DATA');
   Out_ := NormD(ReadSource(DataFile('polsk.pas')), DataDir);
   AssertTrue(Contains(Out_, 'n:=NextChar(str);'));
   AssertFalse(Contains(Out_, 'Nextchar'));
   if DataFile('TEST.PAS') = '' then
-    Ignore('TEST.PAS is not in TP7LS_DATA');
+    Ignore('TEST.PAS is not in FPLS_DATA');
   Out_ := NormD(ReadSource(DataFile('TEST.PAS')), DataDir);
   AssertTrue(Contains(Out_, 'uses vesa,Dos,objects,Crt,Polsk,option;'));
   AssertTrue(Contains(Out_, 'str_15=string[15];'));
@@ -562,7 +562,7 @@ var
   Out_, Ref: string;
 begin
   if (DataFile('polsk.pas') = '') or (DataFile('polsk_formatted.pas') = '') then
-    Ignore('polsk.pas / polsk_formatted.pas are not in TP7LS_DATA');
+    Ignore('polsk.pas / polsk_formatted.pas are not in FPLS_DATA');
   Prov := TProvider.Create([DataDir], Tpl);
   try
     Out_ := FormatSource(ReadSource(DataFile('polsk.pas')), DefaultDefines, MaxWidth, nil, True, Prov);
@@ -581,7 +581,7 @@ var
   Prov: TProvider;
 begin
   if (DataFile('option.pas') = '') or (DataFile('option_formatted.pas') = '') then
-    Ignore('option.pas / option_formatted.pas are not in TP7LS_DATA');
+    Ignore('option.pas / option_formatted.pas are not in FPLS_DATA');
   Prov := TProvider.Create([DataDir], Tpl);
   try
     AssertEquals(LowerText(ReadSource(DataFile('option_formatted.pas'))),

@@ -1,4 +1,4 @@
-unit tp7enc;
+unit fpenc;
 
 {$mode objfpc}{$H+}
 
@@ -27,7 +27,7 @@ function CharCopy(const S: string; N: SizeInt): string;
 implementation
 
 uses
-  Classes, SysUtils, tp7lex;
+  Classes, SysUtils, fplex;
 
 const
   Cp866High: array[$80..$FF] of Word = (

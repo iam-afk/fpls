@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The protocol test suites of the prototype (python/test_*.py, the classes that drive the server over stdio) run
-against the port: every `python3 python/tp7lsp.py` the suites would start is replaced by build/tp7ls.
+against the port: every `python3 python/tp7lsp.py` the suites would start is replaced by build/fpls.
 
   python3 tools/pyproto.py DATA_DIR [-k PATTERN] [--bin DIR] [MODULE...]
 
@@ -32,7 +32,7 @@ def main(argv):
         print(__doc__)
         return 2
     data, mods = os.path.abspath(args[0]), args[1:] or MODULES
-    port = os.path.join(bindir, 'tp7ls')
+    port = os.path.join(bindir, 'fpls')
     sys.path.insert(0, os.path.join(ROOT, 'python'))
     sys.argv = [sys.argv[0], data]
     import test_tp7lsp

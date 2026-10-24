@@ -1,15 +1,15 @@
-unit tp7lsp;
+unit fplsp;
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  Classes, Contnrs, SysUtils, SyncObjs, fpjson, tp7lex, tp7parse, tp7sema, tp7fmt, tp7stub, tp7index, tp7types,
-  tp7maps, tp7os, tp7fpc, tp7chain;
+  Classes, Contnrs, SysUtils, SyncObjs, fpjson, fplex, fpparse, fpsema, fpfmt, tp7stub, fpindex, tp7types,
+  fpmaps, fpos, fpinstall, fpchain;
 
 const
-  ServerName = 'tp7ls';
+  ServerName = 'fpls';
   ServerVersion = '0.1';
   ParseErrorCode = -32700;
   InvalidRequest = -32600;
@@ -204,7 +204,7 @@ var
 implementation
 
 uses
-  jsonparser, tp7enc, tp7diff;
+  jsonparser, fpenc, fpdiff;
 
 procedure Log(const Msg: string);
 begin
@@ -4739,7 +4739,7 @@ begin
   if Toolchain.Kind = tcNone then
   begin
     if JStr(Opts, 'toolchain') <> '' then
-      ToolchainNote := Format('tp7ls: toolchain ''%s'' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free ' +
+      ToolchainNote := Format('fpls: toolchain ''%s'' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free ' +
         'Pascal (source/rtl, units) - Free Pascal assumed. ', [JStr(Opts, 'toolchain')]);
     Toolchain := DefaultToolchain;
   end;
@@ -4750,7 +4750,7 @@ begin
     FpcDir := Toolchain.Dir;
   StubDir := JStr(Opts, 'stubDir');
   if StubDir = '' then
-    StubDir := GetEnvironmentVariable('TP7LS_STUB_DIR');
+    StubDir := GetEnvironmentVariable('FPLS_STUB_DIR');
   if StubDir = '' then
     StubDir := DefaultStubDir;
   Stubs.Free;
@@ -4814,8 +4814,8 @@ begin
   Result := nil;
   if CanWatch and (Roots <> nil) then
   begin
-    M := TJSONObject.Create(['jsonrpc', '2.0', 'id', 'tp7ls-watch', 'method', 'client/registerCapability', 'params',
-      TJSONObject.Create(['registrations', TJSONArray.Create([TJSONObject.Create(['id', 'tp7ls-files', 'method',
+    M := TJSONObject.Create(['jsonrpc', '2.0', 'id', 'fpls-watch', 'method', 'client/registerCapability', 'params',
+      TJSONObject.Create(['registrations', TJSONArray.Create([TJSONObject.Create(['id', 'fpls-files', 'method',
       'workspace/didChangeWatchedFiles', 'registerOptions', TJSONObject.Create(['watchers',
       TJSONArray.Create([TJSONObject.Create(['globPattern', '**/*.{pas,PAS,tpu,TPU,inc,INC}'])])])])])])]);
     try
@@ -4834,10 +4834,10 @@ begin
     Log(Format('project index: %d units, %d sources%s', [Length(Index.UnitNames), Length(Index.Sources), Note]));
   end;
   if (Toolchain.Kind = tcTP7) and (Tpl = '') then
-    ToolchainNote := ToolchainNote + 'tp7ls: TURBO.TPL not found - identifiers of System/Crt/Dos... keep their ' +
+    ToolchainNote := ToolchainNote + 'fpls: TURBO.TPL not found - identifiers of System/Crt/Dos... keep their ' +
       'spelling. Set initializationOptions.toolchain to the folder of Turbo Pascal.'
   else if FpcProject and (FpcDir = '') then
-    ToolchainNote := ToolchainNote + 'tp7ls: Free Pascal 3.2.2 with sources not found - only syntax is checked. ' +
+    ToolchainNote := ToolchainNote + 'fpls: Free Pascal 3.2.2 with sources not found - only syntax is checked. ' +
       'Set initializationOptions.toolchain to the folder of Free Pascal or Turbo Pascal.';
   if Tpl <> '' then
     Log('TURBO.TPL: ' + Tpl);
@@ -7053,7 +7053,7 @@ begin
         if not T.Active and (T.Kind = tkIdent) and (LowerText(T.Text) = LowerText(At.Sym.Name)) then
           Inc(Skipped);
     if Skipped > 0 then
-      Notify('window/showMessage', TJSONObject.Create(['type', 2, 'message', Format('tp7ls: %d occurrence(s) of %s ' +
+      Notify('window/showMessage', TJSONObject.Create(['type', 2, 'message', Format('fpls: %d occurrence(s) of %s ' +
         'in inactive {$IFDEF} branches were not renamed', [Skipped, At.Sym.Name])]));
     Changes := TJSONObject.Create;
     for I := 0 to Occ.Count - 1 do

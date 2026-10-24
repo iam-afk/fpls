@@ -33,7 +33,7 @@ class SemanticDiagnostics(Base):
         self.assertEqual([(x['range']['start']['line'], x['range']['start']['character'], x['range']['end']['character'],
                            x['severity'], x['message']) for x in d],
                          [(3, 2, 6, 1, "unknown identifier 'Totl'"), (4, 11, 16, 1, "unknown identifier 'Count'")])
-        self.assertTrue(all(x['source'] == 'tp7ls' for x in d))
+        self.assertTrue(all(x['source'] == 'fpls' for x in d))
 
     def test_unknown_field_and_unknown_method(self):
         src = ('program a;\ntype R = record X: Integer end;\n  O = object\n    procedure Go;\n  end;\nvar V: R; P: O;\n'

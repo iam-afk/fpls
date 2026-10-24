@@ -242,7 +242,7 @@ function RenderPas(U: TUnit): string;
 implementation
 
 uses
-  Classes, Math, tp7enc;
+  Classes, Math, fpenc;
 
 const
   Sig = 'TPUQ';

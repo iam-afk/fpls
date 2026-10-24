@@ -1,9 +1,9 @@
-program tp7semacli;
+program fpsemacli;
 
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os, tp7fpc, tp7chain;
+  Classes, SysUtils, fpenc, fplex, fpparse, fpsema, fpos, fpinstall, fpchain;
 
 var
   Path, Mode, Src, Chain: string;
@@ -166,7 +166,7 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7sema FILE.PAS|UNIT [--path DIR]... [--toolchain DIR] [--dump]');
+    WriteLn('usage: fpsema FILE.PAS|UNIT [--path DIR]... [--toolchain DIR] [--dump]');
     Halt(1);
   end;
   T := CommandLineToolchain(Chain);

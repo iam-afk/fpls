@@ -36,7 +36,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7enc, tp7lex, tutil;
+  SysUtils, fpenc, fplex, tutil;
 
 function Describe(const Src: string; SignificantOnly, WithText: Boolean; Dialect: TDialect = dlTP7): string;
 var

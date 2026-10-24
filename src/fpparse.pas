@@ -1,11 +1,11 @@
-unit tp7parse;
+unit fpparse;
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  Classes, Contnrs, SysUtils, tp7lex;
+  Classes, Contnrs, SysUtils, fplex;
 
 type
   TNodeKind = (nkFile, nkProgram, nkProgramHeader, nkUnit, nkInterface, nkImplementation, nkInitSection,
@@ -140,7 +140,7 @@ function FieldListOf(T: TNode): TNode;
 implementation
 
 uses
-  tp7enc;
+  fpenc;
 
 type
   ENestingTooDeep = class(Exception);

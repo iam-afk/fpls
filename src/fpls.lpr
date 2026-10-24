@@ -1,4 +1,4 @@
-program tp7ls;
+program fpls;
 
 {$mode objfpc}{$H+}
 
@@ -6,7 +6,7 @@ uses
 {$IFDEF UNIX}
   cthreads,
 {$ENDIF}
-  Classes, SysUtils, tp7lsp;
+  Classes, SysUtils, fplsp;
 
 var
   Input_, Output_: THandleStream;

@@ -5,7 +5,7 @@ unit tstubs;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry, tp7sema, tp7stub;
+  Classes, SysUtils, fpcunit, testregistry, fpsema, tp7stub;
 
 type
   TStubTestBase = class(TTestCase)
@@ -51,7 +51,7 @@ uses
 {$IFDEF UNIX}
   BaseUnix,
 {$ENDIF}
-  Contnrs, tp7enc, tp7os, tp7parse, tpudump, tutil;
+  Contnrs, fpenc, fpos, fpparse, tpudump, tutil;
 
 procedure TStubTestBase.SetUp;
 begin
@@ -75,7 +75,7 @@ function TStubTestBase.Tpl: string;
 begin
   Result := DataFile('TURBO.TPL');
   if Result = '' then
-    Ignore('TURBO.TPL is not in TP7LS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA');
 end;
 
 function TStubTestBase.StubOf(const AUnit: string; Tpu: Boolean; out Info: TUnitInfo): TStub;
@@ -87,7 +87,7 @@ begin
   begin
     Graph := DataFile('GRAPH.TPU');
     if Graph = '' then
-      Ignore('GRAPH.TPU is not in TP7LS_DATA');
+      Ignore('GRAPH.TPU is not in FPLS_DATA');
     Prov := TProvider.Create([DirName(Graph)], Tpl);
   end
   else

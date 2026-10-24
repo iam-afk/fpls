@@ -3,7 +3,7 @@ program tp7typescli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7types, tp7os, tp7chain;
+  Classes, SysUtils, fpenc, fplex, fpparse, fpsema, tp7types, fpos, fpchain;
 
 type
   TCollect = class

@@ -5,7 +5,7 @@ unit tp7types;
 interface
 
 uses
-  Classes, Contnrs, SysUtils, tp7lex, tp7parse, tpudump, tp7sema, tp7maps;
+  Classes, Contnrs, SysUtils, fplex, fpparse, tpudump, fpsema, fpmaps;
 
 type
   TTyKind = (tyUnknown, tyVoid, tyInt, tyReal, tyBool, tyChar, tyString, tyEnum, tySet, tyArray, tyRecord, tyObject,
@@ -215,7 +215,7 @@ function ExprAt(Tree: TNode; RefOf: TRefSource; Provider: TProvider; Tok: TToken
 implementation
 
 uses
-  Math, tp7enc;
+  Math, fpenc;
 
 var
   GlobalTys: TObjectList;

@@ -5,7 +5,7 @@ unit tparse;
 interface
 
 uses
-  Contnrs, fpcunit, testregistry, tp7lex, tp7parse;
+  Contnrs, fpcunit, testregistry, fplex, fpparse;
 
 type
   TParserTestBase = class(TTestCase)
@@ -107,7 +107,7 @@ function NodeKinds(N: TNode): string;
 implementation
 
 uses
-  SysUtils, tp7enc, tutil;
+  SysUtils, fpenc, tutil;
 
 function Prog(const Body: string; const Decls: string): string;
 begin
@@ -232,7 +232,7 @@ var
   R: TParseResult;
 begin
   if DataDir = '' then
-    Ignore('TP7LS_DATA is not set');
+    Ignore('FPLS_DATA is not set');
   AssertTrue(Length(PasFiles(DataDir)) > 0);
   for Path in PasFiles(DataDir) do
   begin
@@ -248,7 +248,7 @@ var
   Uses_: string;
 begin
   if not FileExists(IncludeTrailingPathDelimiter(DataDir) + 'TEST.PAS') then
-    Ignore('TEST.PAS is not in TP7LS_DATA');
+    Ignore('TEST.PAS is not in FPLS_DATA');
   R := P(ReadSource(IncludeTrailingPathDelimiter(DataDir) + 'TEST.PAS'));
   U := R.Tree.First(nkUnit);
   AssertEquals('DeclName Interface Implementation InitSection', NodeKinds(U));

@@ -4,7 +4,7 @@
   python3 tools/fpccheck.py [--fpc CMD] [-Fu DIR]... [--mutate N] [--seed S] [--misses] FILE.pas...
 
 Every FILE is compiled (CMD -s -FU<tmp> -Fu<dir of FILE> -Fu<DIR>...; CMD defaults to $FPC or `fpc`) and parsed by
-build/tp7parse.  A file the compiler accepts must have no diagnostics of ours.  With --mutate N, N mutants of every
+build/fpparse.  A file the compiler accepts must have no diagnostics of ours.  With --mutate N, N mutants of every
 compiling FILE are made (a token deleted, duplicated, swapped with the next one, replaced by another token of the file,
 or a ';' inserted); a mutant the compiler accepts but we report errors for is a false positive.  Mutants the compiler
 rejects with a syntax error while we are silent are counted as misses (we have no semantics yet, so the other errors
@@ -89,7 +89,7 @@ def main(argv):
     if not files:
         print(__doc__)
         return 2
-    parse = os.path.join(bindir, 'tp7parse')
+    parse = os.path.join(bindir, 'fpparse')
     rnd = random.Random(seed)
     bad = fp = missed = tried = 0
     tmp = tempfile.mkdtemp(prefix='fpccheck_')

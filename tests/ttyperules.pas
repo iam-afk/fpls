@@ -48,7 +48,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os, tutil;
+  SysUtils, fpenc, fplex, fpparse, fpsema, fpos, tutil;
 
 type
   TProblemSink = class
@@ -102,7 +102,7 @@ var
 begin
   Tpl := DataFile('TURBO.TPL');
   if Tpl = '' then
-    Ignore('TURBO.TPL is not in TP7LS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA');
   Src := ReadSource(Path);
   Lines.Text := StringReplace(Src, #13#10, #10, [rfReplaceAll]);
   Dirs := [DirName(Path)];
@@ -134,7 +134,7 @@ var
 begin
   Tpl := DataFile('TURBO.TPL');
   if Tpl = '' then
-    Ignore('TURBO.TPL is not in TP7LS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA');
   Prov := TProvider.Create([], Tpl);
   Res := Parse(Src);
   B := TBinder.Create(Res, Prov);

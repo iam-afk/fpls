@@ -1,6 +1,6 @@
-# tp7 для Neovim
+# fpls для Neovim
 
-Плагин для Neovim >= 0.10: подключает language server `tp7ls` к исходникам Turbo Pascal 7 и Free Pascal (`*.pas`,
+Плагин для Neovim >= 0.10: подключает language server `fpls` к исходникам Turbo Pascal 7 и Free Pascal (`*.pas`,
 `*.pp`, `*.lpr`, `*.inc`).
 
 Что делает:
@@ -16,16 +16,16 @@
 
 ## Установка
 
-Сервер: `make` в корне репозитория собирает `build/tp7ls`. Плагин сам находит его рядом с собой (`../build/tp7ls`);
-иначе запускает `tp7ls` из `PATH`, или путь можно задать в `server`.
+Сервер: `make` в корне репозитория собирает `build/fpls`. Плагин сам находит его рядом с собой (`../build/fpls`);
+иначе запускает `fpls` из `PATH`, или путь можно задать в `server`.
 
 lazy.nvim:
 
 ```lua
 {
-  dir = '~/developer/minor/dos/tp7ls/nvim',
+  dir = '~/developer/minor/dos/fpls/nvim',
   config = function()
-    require('tp7').setup({ toolchain = 'C:/TP' })
+    require('fpls').setup({ toolchain = 'C:/TP' })
   end,
 }
 ```
@@ -33,19 +33,19 @@ lazy.nvim:
 Без менеджера плагинов — в `init.lua`:
 
 ```lua
-vim.opt.rtp:prepend('~/developer/minor/dos/tp7ls/nvim')
-require('tp7').setup({ toolchain = 'C:/TP' })
+vim.opt.rtp:prepend('~/developer/minor/dos/fpls/nvim')
+require('fpls').setup({ toolchain = 'C:/TP' })
 ```
 
 ## Настройки
 
 ```lua
-require('tp7').setup({
-  server = { '/путь/к/tp7ls' },   -- по умолчанию ../build/tp7ls рядом с плагином или tp7ls из PATH
+require('fpls').setup({
+  server = { '/путь/к/fpls' },   -- по умолчанию ../build/fpls рядом с плагином или fpls из PATH
   toolchain = 'C:/TP',            -- папка Turbo Pascal (BIN/TURBO.TPL, UNITS), TURBO.TPL или установка Free Pascal 3.2.2
                                   -- (с source/); или функция от корня проекта, которая возвращает путь или nil;
                                   -- nil — Free Pascal, сервер ищет /usr/lib/fpc/3.2.2 сам
-  stub_dir = nil,                 -- куда писать заглушки модулей из TPU; по умолчанию ~/.cache/tp7ls/stubs
+  stub_dir = nil,                 -- куда писать заглушки модулей из TPU; по умолчанию ~/.cache/fpls/stubs
   type_diagnostics = true,        -- ошибки типов; false — только имена
   inlay_hints = { parameters = true, constants = true, end_labels = 25 },   -- false — выключить все
   format_on_save = true,
@@ -55,7 +55,7 @@ require('tp7').setup({
 Разные проекты — разные компиляторы:
 
 ```lua
-require('tp7').setup({
+require('fpls').setup({
   toolchain = function(root)
     if root:find('/dos/') then
       return '~/dos/TP'

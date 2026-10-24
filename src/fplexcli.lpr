@@ -1,9 +1,9 @@
-program tp7lexcli;
+program fplexcli;
 
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7chain;
+  SysUtils, fpenc, fplex, fpchain;
 
 function Escape(const Bytes: RawByteString): string;
 var
@@ -73,7 +73,7 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7lex [--dump|--check] [--toolchain DIR] FILE.PAS');
+    WriteLn('usage: fplex [--dump|--check] [--toolchain DIR] FILE.PAS');
     Halt(1);
   end;
   T := CommandLineToolchain(Chain);

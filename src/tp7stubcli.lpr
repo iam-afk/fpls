@@ -3,7 +3,7 @@ program tp7stubcli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7os, tp7sema, tp7stub, tpudump;
+  Classes, SysUtils, fpos, fpsema, tp7stub, tpudump;
 
 var
   Output: string;

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Differential check of the Free Pascal port against the Python prototype (python/).
 
-  python3 tools/compare.py lex FILE.PAS...    tokens:  python/tp7lex.py  vs  build/tp7lex --dump FILE
+  python3 tools/compare.py lex FILE.PAS...    tokens:  python/tp7lex.py  vs  build/fplex --dump FILE
   python3 tools/compare.py parse [-D SYM]... FILE.PAS...   tree, diagnostics, inactive tokens, {$I}, roundtrip
   python3 tools/compare.py fmt [-D SYM]... [--width N] [--normalize [--path DIR]... [--tpl TPL]] FILE.PAS...   output (byte-exact), stderr and exit status
-                                              of python/tp7fmt.py  vs  build/tp7fmt FILE  (--width: format_source(width=N)
-                                              in-process vs  build/tp7fmt -w N; 0 = never wrap)
+                                              of python/tp7fmt.py  vs  build/fpfmt FILE  (--width: format_source(width=N)
+                                              in-process vs  build/fpfmt -w N; 0 = never wrap)
 
   python3 tools/compare.py sema [--path DIR]... [--tpl TURBO.TPL] FILE.PAS...   tp7sema: what every name refers to,
                                               declarations, unresolved / uncertain names, missing units, duplicates,
-                                              the normalized text (build/tp7sema --dump)
+                                              the normalized text (build/fpsema --dump)
   python3 tools/compare.py types [--path DIR]... [--tpl TURBO.TPL] FILE.PAS...   tp7types: type errors, inlay hints,
                                               types of the names, types of the expressions at operators / brackets
   python3 tools/compare.py stub [--lib TURBO.TPL] FILE.TPU...   tp7stub: the text of every unit's stub and its index
@@ -19,7 +19,7 @@
                                               compared as data), --pas and --names (byte-exact)
 
   python3 tools/compare.py lsp [--tp7 DIR] [--step N] [--rename N] FILE.PAS...   the server: the same LSP session
-                                              (python/tp7lsp.py vs build/tp7ls, workspace = the folder of the file, tp7Dir =
+                                              (python/tp7lsp.py vs build/fpls, workspace = the folder of the file, tp7Dir =
                                               DIR) compared reply by reply as data: diagnostics, outline, semantic tokens,
                                               formatting, code actions, inlay hints, workspace symbols; at every N-th token
                                               (default 1) hover, definition, declaration, typeDefinition, implementation,
@@ -435,7 +435,7 @@ def lsp_run(cmd, msgs, stubs):
     body = b''.join(b'Content-Length: %d\r\n\r\n%s' % (len(b), b) for b in (json.dumps(m).encode() for m in msgs))
     env = dict(os.environ)
     env.pop('TP7_DIR', None)                                       # the prototype reads it
-    env['TP7LS_STUB_DIR'] = stubs
+    env['TP7LS_STUB_DIR'] = env['FPLS_STUB_DIR'] = stubs
     p = subprocess.run(cmd, input=body, capture_output=True, env=env, timeout=3600)
     out, data, i = [], p.stdout, 0
     while i < len(data):
@@ -449,7 +449,7 @@ def lsp_run(cmd, msgs, stubs):
 def compare_lsp(binary, path, tp7, step, renames, stubs):
     msgs = lsp_messages(path, tp7, step, renames)
     a = lsp_run([sys.executable, os.path.join(ROOT, 'python', 'tp7lsp.py')], msgs, stubs)
-    b = lsp_run([binary], lsp_messages(path, tp7, step, renames, port=True), stubs)
+    b = [as_prototype(m) for m in lsp_run([binary], lsp_messages(path, tp7, step, renames, port=True), stubs)]
     by_id = {m['id']: m for m in msgs if 'id' in m}
     out = []
     ra = {m['id']: m for m in a if 'id' in m and 'method' not in m}
@@ -465,6 +465,12 @@ def compare_lsp(binary, path, tp7, step, renames, stubs):
     if na != nb:
         out.append('notifications\n    python: %s\n    port:   %s' % (json_short(na), json_short(nb)))
     return out, len(ra)
+
+
+def as_prototype(msg):
+    """the port's name (serverInfo, the source of diagnostics, ids of its requests) as the prototype's"""
+    import json
+    return json.loads(json.dumps(msg).replace('"fpls"', '"tp7ls"').replace('"fpls-', '"tp7ls-'))
 
 
 def shown(note):
@@ -543,7 +549,8 @@ def main(argv):
         print(__doc__)
         return 2
     mode = argv[1]
-    binary = os.path.join(bindir, {'tpu': 'tpudump', 'lsp': 'tp7ls'}.get(mode, 'tp7' + mode))
+    binary = os.path.join(bindir, {'tpu': 'tpudump', 'lsp': 'fpls', 'types': 'tp7types', 'stub': 'tp7stub'}.get(mode,
+                                                                                                    'fp' + mode))
     if not os.path.exists(binary):
         print('no %s: build the port first (make)' % binary)
         return 2
@@ -583,7 +590,7 @@ def run(mode, binary, argv, defines, width, dirs, tpl, lib, tp7, step, renames, 
             except Exception as e:
                 ref = b''
             q = subprocess.run([binary, path, *(['--lib', lib] if lib else []), '--dump'], capture_output=True)
-            got = q.stdout
+            got = q.stdout.replace(b'{ fpls stub', b'{ tp7ls stub')        # the servers' names differ
             if ref != got:
                 bad += 1
                 line, x, y = first_diff(ref, got)

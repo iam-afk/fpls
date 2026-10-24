@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Protocol tests of Free Pascal ({$mode objfpc}) files in the port (build/tp7ls).
+"""Protocol tests of Free Pascal ({$mode objfpc}) files in the port (build/fpls).
 Run: python3 tools/pyproto.py DIR test_objfpc   (the prototype knows only TP7 and fails these).
-The Free Pascal installation: $TP7LS_FPC, else /usr/lib/fpc/3.2.2 (tests that need it are skipped without it)."""
+The Free Pascal installation: $FPLS_FPC, else /usr/lib/fpc/3.2.2 (tests that need it are skipped without it)."""
 import os
 import sys
 import unittest
@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_tp7lsp import Base, uri                                         # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FPC = os.environ.get('TP7LS_FPC') or ('/usr/lib/fpc/3.2.2' if os.path.isdir('/usr/lib/fpc/3.2.2/source/rtl') else '')
+FPC = os.environ.get('FPLS_FPC') or ('/usr/lib/fpc/3.2.2' if os.path.isdir('/usr/lib/fpc/3.2.2/source/rtl') else '')
 UNIT = ('unit u;\n\n{$mode objfpc}{$H+}\n\ninterface\n\nuses\n  SysUtils;\n\ntype\n  TFoo = class(TObject)\n'
         '  private\n    FX: Integer;\n  public\n    property X: Integer read FX write FX;\n  end;\n\n'
         'implementation\n\n// ' + 'x' * 140 + '\n\nend.\n')
@@ -89,7 +89,7 @@ class ObjFpcWithFpc(FpcBase):
 
     def test_the_sources_of_the_server_have_no_errors(self):
         c = self.start_fpc()
-        for name in ('tp7lex.pas', 'tp7maps.pas', 'tp7lsp.pas'):
+        for name in ('fplex.pas', 'fpmaps.pas', 'fplsp.pas'):
             path = os.path.join(ROOT, 'src', name)
             with open(path, encoding='utf-8') as f:
                 u = c.open(path, f.read())

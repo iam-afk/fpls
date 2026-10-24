@@ -207,7 +207,7 @@ class Base(unittest.TestCase):
             c.close()
 
     def start(self, root='default', tp7='default', env=None, init=True):
-        c = Client(dict({'TP7LS_STUB_DIR': self.stubs}, **(env or {})))
+        c = Client(dict({'TP7LS_STUB_DIR': self.stubs, 'FPLS_STUB_DIR': self.stubs}, **(env or {})))
         self.clients.append(c)
         if init:
             c.initialize(self.ws if root == 'default' else root, self.tp7 if tp7 == 'default' else tp7)
@@ -228,7 +228,7 @@ class Lifecycle(Base):
         self.assertTrue(cap['documentFormattingProvider'])
         self.assertEqual(cap['textDocumentSync'], {'openClose': True, 'change': 1, 'save': {'includeText': False}})
         self.assertEqual(cap['positionEncoding'], 'utf-16')
-        self.assertEqual(r['serverInfo']['name'], 'tp7ls')
+        self.assertEqual(r['serverInfo']['name'], 'fpls')
 
     def test_requests_before_initialize_are_rejected(self):
         c = self.start(init=False)
@@ -469,7 +469,7 @@ class Diagnostics(Base):
         d = m['params']['diagnostics']
         self.assertTrue(d)
         self.assertEqual(d[0]['range']['start'], {'line': 2, 'character': 7})
-        self.assertEqual((d[0]['severity'], d[0]['source']), (1, 'tp7ls'))
+        self.assertEqual((d[0]['severity'], d[0]['source']), (1, 'fpls'))
         c.change(u, 'program t;\nvar x: integer;\nbegin\n  x := 1;\nend.\n', 8)
         m = c.wait_for('textDocument/publishDiagnostics', lambda m: m['params'].get('version') == 8)
         self.assertEqual(m['params']['diagnostics'], [])

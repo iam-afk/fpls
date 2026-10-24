@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7lex, tp7parse, tp7fmt, tp7enc, tutil;
+  SysUtils, fplex, fpparse, fpfmt, fpenc, tutil;
 
 const
   Header = 'unit u;'#10#10'{$mode objfpc}{$H+}'#10#10;

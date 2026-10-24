@@ -1,4 +1,4 @@
-unit tp7diff;
+unit fpdiff;
 
 {$mode objfpc}{$H+}
 

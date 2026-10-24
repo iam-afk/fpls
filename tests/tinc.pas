@@ -20,7 +20,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7parse;
+  SysUtils, fpenc, fplex, fpparse;
 
 function TSpliceTest.Resolve(const Name, FromPath: string; out Path, Text: string): Boolean;
 var

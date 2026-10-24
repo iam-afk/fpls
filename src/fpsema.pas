@@ -1,11 +1,11 @@
-unit tp7sema;
+unit fpsema;
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  Classes, Contnrs, SysUtils, tp7lex, tp7parse, tpudump, tp7index, tp7maps, tp7os, tp7fpc;
+  Classes, Contnrs, SysUtils, fplex, fpparse, tpudump, fpindex, fpmaps, fpos, fpinstall;
 
 type
   EBroken = class(Exception);
@@ -369,7 +369,7 @@ function UnitNameOf(N: TNode): string;
 implementation
 
 uses
-  tp7enc;
+  fpenc;
 
 var
   GlobalArena: TObjectList;

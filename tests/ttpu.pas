@@ -32,7 +32,7 @@ type
 implementation
 
 uses
-  Classes, SysUtils, RegExpr, tp7enc, tutil;
+  Classes, SysUtils, RegExpr, fpenc, tutil;
 
 function SymByName(U: TUnit; const Name: string): TSym;
 var
@@ -73,7 +73,7 @@ function TTpuTest.Path(const Name: string): string;
 begin
   Result := DataFile(Name);
   if Result = '' then
-    Ignore(Name + ' is not in TP7LS_DATA');
+    Ignore(Name + ' is not in FPLS_DATA');
 end;
 
 function TTpuTest.Load(const Name: string; Lib: Boolean): TLoader;

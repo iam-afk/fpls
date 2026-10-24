@@ -1,11 +1,11 @@
-unit tp7fpc;
+unit fpinstall;
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  Classes, Contnrs, SysUtils, tp7maps, tp7lex;
+  Classes, Contnrs, SysUtils, fpmaps, fplex;
 
 type
   TFpcInstall = class
@@ -35,7 +35,7 @@ function StrList(const A: array of string): TStringArray;
 implementation
 
 uses
-  tp7enc, tp7os;
+  fpenc, fpos;
 
 const
   OsDirs: array[0..45] of string = ('aix', 'amicommon', 'amiga', 'android', 'aros', 'atari', 'beos', 'bsd', 'darwin',

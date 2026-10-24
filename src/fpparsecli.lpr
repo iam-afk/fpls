@@ -1,9 +1,9 @@
-program tp7parsecli;
+program fpparsecli;
 
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7parse, tp7fpc, tp7os, tp7chain;
+  SysUtils, fpenc, fplex, fpparse, fpinstall, fpos, fpchain;
 
 function Escape(const Bytes: RawByteString): string;
 var
@@ -120,7 +120,7 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7parse [--dump|--check] [-D SYMBOL ...] [--toolchain DIR] FILE.PAS|UNIT');
+    WriteLn('usage: fpparse [--dump|--check] [-D SYMBOL ...] [--toolchain DIR] FILE.PAS|UNIT');
     Halt(1);
   end;
   T := CommandLineToolchain(Chain);

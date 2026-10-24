@@ -1,9 +1,9 @@
-program tp7fmtcli;
+program fpfmtcli;
 
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7fmt, tp7sema, tp7os, tp7chain;
+  Classes, SysUtils, fpenc, fplex, fpparse, fpfmt, fpsema, fpos, fpchain;
 
 var
   Defines: array of string;
@@ -63,7 +63,7 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7fmt FILE.PAS [-o OUT] [-w WIDTH] [-D SYMBOL ...] [--toolchain DIR] [--normalize [--path DIR]...]');
+    WriteLn('usage: fpfmt FILE.PAS [-o OUT] [-w WIDTH] [-D SYMBOL ...] [--toolchain DIR] [--normalize [--path DIR]...]');
     Halt(1);
   end;
   T := CommandLineToolchain(Chain);

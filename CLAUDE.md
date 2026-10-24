@@ -1,4 +1,11 @@
-# tp7ls: language server для Turbo Pascal 7 — порт на Free Pascal
+# fpls: language server для Free Pascal и Turbo Pascal 7
+
+Имя `fpls` (решение владельца, 2026-10-24; раньше `tp7ls`): так называются сервер, плагин (`require('fpls')`),
+переменные окружения (`FPLS_DATA`, `FPLS_FPC`, `FPLS_STUB_DIR`) и общие модули порта — префикс прототипа `tp7`
+заменён на `fp` (`tp7lex.py` -> `src/fplex.pas`; `tp7fpc` -> `fpinstall`). Модули только для TP7 сохраняют имена:
+`tp7types`, `tp7stub`, `tpudump` (и программы `build/tp7types`, `build/tp7stub`); `dlTP7`, `tcTP7` и т. п. —
+тоже. Прототип по-прежнему `tp7ls`: имя сервера в ответах (`serverInfo`, `source` диагностик, заголовок заглушки)
+у порта своё, `tools/compare.py` приводит его к прототипному.
 
 Прототип на Python (`python/`, см. `python/CLAUDE.md`) перенесён на Free Pascal 3.2.2 (`/usr/bin/fpc`,
 x86_64-linux). **Эталон теперь порт**, прототип заморожен (решение владельца, 2026-10-21): код `python/tp7*.py` больше
@@ -35,7 +42,7 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   проекта — нет (`MacroNames`).
 - Неразрешённые имена в FPC (`SettleUnresolved`): в файле с приблизительными условиями или макросами, а также имена из
   `MaybeNames` подключённых модулей — «неуверенные», не ошибки. Отсутствующий член класса / записи — всегда
-  «неуверенный» (helper'ы, generics). Проверка: `build/tp7sema UNIT --toolchain DIR` (модуль RTL / FCL по имени) — на всех
+  «неуверенный» (helper'ы, generics). Проверка: `build/fpsema UNIT --toolchain DIR` (модуль RTL / FCL по имени) — на всех
   модулях установки, кроме generics Delphi (`chm*`) и `{$modeswitch exceptions}` (`ipf`), неразрешённых имён нет.
   Модулю `System` (`systemh.inc` — `{$mode objfpc}`) `ObjPas` не подключается, как и в компиляторе. Члены
   перечисления под `{$SCOPEDENUMS ON}` (`TParseResult.ScopedEnums`) в область видимости не попадают.
@@ -45,17 +52,17 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   неизвестный тип подходит ко всему. Остался один кандидат — он; несколько — тот, у которого больше точных совпадений
   имени типа, если такой один; иначе вызов неоднозначен: `Binder.Overloads` (токен -> кандидаты), definition /
   declaration отдают все. Только в биндере файла (не `ExportOnly`).
-- `src/tp7fpc.pas` (`TFpcInstall`): исходники модулей установленного FPC. Пакет модуля — каталог его `.ppu` в
+- `src/fpinstall.pas` (`TFpcInstall`): исходники модулей установленного FPC. Пакет модуля — каталог его `.ppu` в
   `units/<target>/`; исходник — файл с именем модуля в `source/rtl` или `source/packages/<пакет>`, из нескольких —
   в каталоге `linux`, потом `unix`, потом общем; для процессора — `x86_64`, потом `x86`, потом общем. Так же ищутся
   `{$I}` (сначала каталог включающего файла). `%FPCVERSION%` и т. п. в `{$I}` — строковые литералы.
-- `build/tp7parse [--toolchain DIR] FILE|UNIT` разбирает исходник FPC (с `{$I}`); весь RTL / FCL установки разбирается без
+- `build/fpparse [--toolchain DIR] FILE|UNIT` разбирает исходник FPC (с `{$I}`); весь RTL / FCL установки разбирается без
   диагностик, кроме ~50 модулей: макросы препроцессора (привязки к C), generics Delphi в выражениях,
   `{$modeswitch}`, модули без исходников.
 - `tools/fpccheck.py FILE...` (`FPC="fpc -n @/etc/fpc.cfg -Sa -Ci -Cr -Co"`): что компилируется — без наших
   диагностик; `--mutate N` — испорченные копии, ложное срабатывание = компилятор принимает, мы ругаемся.
 - Тесты: `tests/tobjfpc.pas` (парсер), `tests/tfpc.pas` (`TFpcInstall` и разбор модулей, которыми пользуется порт;
-  установка FPC — `TP7LS_FPC`, иначе `/usr/lib/fpc/3.2.2`, нет — ignored), образец `tests/samples/objfpc.pas`
+  установка FPC — `FPLS_FPC`, иначе `/usr/lib/fpc/3.2.2`, нет — ignored), образец `tests/samples/objfpc.pas`
   (компилируется FPC 3.2.2); протокольный `python/test_objfpc.py` (в `tools/pyproto.py`; прототип его не проходит).
 - Этапы: 0 каркас (диалект, `tools/fpccheck.py`) — сделано; 1 синтаксис (ноль синтаксических ошибок на `src/`,
   `tests/` и используемых модулях RTL / FCL) — сделано; 2 имена (definition / references / rename по всему порту,
@@ -66,7 +73,7 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
 - Toolchain (решение владельца, 2026-10-24): один параметр — `toolchain` у сервера (`initializationOptions`), у плагина
   (строка или функция от корня проекта) и `--toolchain` у программ командной строки (кроме `tpudump` / `tp7stub`:
   у них `--lib`); `tp7Dir`, `fpcDir`, `TP7_DIR`, `--tpl`, `--fpc` убраны. Вид определяется по пути
-  (`src/tp7chain.pas`, `DetectToolchain`; в плагине — то же на Lua): TP7 — папка, где (или в её `BIN`) есть
+  (`src/fpchain.pas`, `DetectToolchain`; в плагине — то же на Lua): TP7 — папка, где (или в её `BIN`) есть
   `TURBO.TPL`, `TPC.EXE` или `TURBO.EXE`, или сам `TURBO.TPL` (модули ещё в `UNITS`, `Tp7UnitDirs`); FPC — папка
   с `source/rtl` и `units`. Без него (и с неопознанным путём — сервер сообщает `window/showMessage`, программа
   командной строки — ошибка) — FPC: `/usr/lib/fpc/3.2.2` (и `/usr/local/lib`, `/usr/lib64`), не нашлась — FPC без
@@ -86,10 +93,9 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   модель типов TP7), completion (члены с предками и helper'ами, без `private` / `protected` чужих модулей; ключевые
   слова режима; модули установки в `uses`), signature help (все перегрузки, активная — выбранная биндером),
   символы документа / проекта, семантические токены, implementation / typeDefinition, иерархия классов (неявный
-  предок `TObject`), inlay hints (имена параметров — по биндеру, `FpcInlayData`; подпись `end`); остальные
-  запросы (форматирование, code actions) — `null`. Ссылки ищутся только в файлах того же
-  семейства (FPC / TP7).
-- Форматтер FPC (`tp7fmt`, флаг `Fpc` / `FormatFpc`; TP7 не меняется — `compare.py fmt`): стиль `src/`. Отличия от
+  предок `TObject`), inlay hints (имена параметров — по биндеру, `FpcInlayData`; подпись `end`), форматирование
+  (`fpfmt`, ниже); code actions — `null`. Ссылки ищутся только в файлах того же семейства (FPC / TP7).
+- Форматтер FPC (`fpfmt`, флаг `Fpc` / `FormatFpc`; TP7 не меняется — `compare.py fmt`): стиль `src/`. Отличия от
   TP7: продолжение перенесённой строки +2 (а не +4), перенос после оператора (`+`, `and` остаются в конце строки);
   `array[` без пробела; вложенные подпрограммы с отступом +2; `case`: метка отдельной строкой, оператор (и `begin`)
   на +2, `else` на уровне `case` (простой оператор, записанный в исходнике на строке метки, там и остаётся:
@@ -115,10 +121,10 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   без него не понять почему (например, проверенный факт о формате TPU).
 
 ## Устройство
-- `src/` порт. `src/tp7ls.lpr` точка входа; модули называются по модулям Python
-  (`tp7lex.py` -> `src/tp7lex.pas`, `tpu_dump.py` -> `src/tpudump.pas`, ...). `src/tp7enc.pas` перекодировка
+- `src/` порт. `src/fpls.lpr` точка входа; модули называются по модулям Python
+  (`tp7lex.py` -> `src/fplex.pas`, `tpu_dump.py` -> `src/tpudump.pas`, ...). `src/fpenc.pas` перекодировка
   cp866 <-> UTF-8, чтение файлов, пробелы / `strip` / `upper` / `lower` / `repr` с семантикой Python. Программы командной строки —
-  `src/*cli.lpr`, собираются в `build/` без `cli` (`src/tp7lexcli.lpr` -> `build/tp7lex`).
+  `src/*cli.lpr`, собираются в `build/` без `cli` (`src/fplexcli.lpr` -> `build/fplex`).
 - `src/tpudump.pas`: словари `tdesc` прототипа — класс `TTypeDesc` с полем `Kind` (`tdNamed`, `tdArray`, ...);
   `None` у строковых полей — пустая строка (прототип пустых строк там не даёт), у чисел — `-1`, у списков — флаг
   `Has...`. Всем владеет `TLoader`. `IndexError` / `struct.error` прототипа — `ETpuIndex` / `ETpuStruct`: где
@@ -128,8 +134,8 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
 - Токены (`TToken`) и узлы (`TNode`) — классы: на один токен ссылаются дерево, `Sig`, `Leading`, `Via`, как в Python.
   Всем владеет `TParseResult` (узлы — в его списке, не в родителе), освобождается только он. Дети узла — `TKids`
   (`array of TObject`: `TNode` или `TToken`). Голый `Lex` отдаёт токены вызывающему: `FreeTokens`.
-- `src/tp7sema.pas` (+ `tp7index`, `tp7maps` — упорядоченные словари строка / указатель -> объект, как `dict`,
-  `tp7os` — `os.path` в семантике Python). Замыкания прототипа (`tfn`, `fields_fn`, `own_fn`, `ancestor_fn`,
+- `src/fpsema.pas` (+ `fpindex`, `fpmaps` — упорядоченные словари строка / указатель -> объект, как `dict`,
+  `fpos` — `os.path` в семантике Python). Замыкания прототипа (`tfn`, `fields_fn`, `own_fn`, `ancestor_fn`,
   `target_fn`, `elem_fn`) — данные в `TSym` (`TfKind` + контекст) и `TTInfo` (`Members`, `HerName`, `PtrName`,
   `ElemNode` / `Desc`), вычисляются лениво методами `GetFields` / `GetOwn` / `GetAncestor` / `GetTarget` / `Elem`.
   `BROKEN` прототипа (IndexError и пр. на сломанном дереве): обращения через `Kid` / `KN` / `KT` бросают `EBroken`,
@@ -148,16 +154,16 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   длина в байтах UTF-8 (у прототипа — в символах; совпадают, пока имена ASCII). `Render` отдаёт `TStub` вызывающему;
   `TStubStore` владеет своими заглушками. `\w` / `\b` регулярок прототипа — по символам: кириллица (U+0400..U+04FF)
   тоже буква, другие не-ASCII символы cp866 — нет.
-- `src/tp7lsp.pas` (сервер) + `src/tp7ls.lpr` (точка входа, stdio). JSON — fcl-json, но `\u`-escape входящих
+- `src/fplsp.pas` (сервер) + `src/fpls.lpr` (точка входа, stdio). JSON — fcl-json, но `\u`-escape входящих
   сообщений раскрываются в UTF-8 до разбора (fcl-json 3.2.2 портит суррогатные пары), а ответы пишет свой
-  сериализатор. `DefaultSystemCodePage := CP_UTF8` (инициализация `tp7lsp`): `UTF8String` fcl-json и наш `string`
+  сериализатор. `DefaultSystemCodePage := CP_UTF8` (инициализация `fplsp`): `UTF8String` fcl-json и наш `string`
   без перекодировок. Позиции: `positionEncoding` `utf-8`, если клиент его предлагает (`general.positionEncodings`),
   иначе `utf-16`, как в прототипе (глобальный `PositionsInBytes`). Владение: всё, что вытеснено из кешей
   (`BoundCache`, `ProvCache` — 6 провайдеров, как в прототипе), и временные разборы других файлов уходят в «кладбище»
   (`Bury` после каждого сообщения), чтобы не освободить то, на что ещё ссылается текущий запрос. Провайдер,
   вытесненный из кеша, уносит с собой привязки (`TBound`) из `BoundCache`, которые на него ссылаются. `difflib`
-  (`SequenceMatcher.get_opcodes`, `get_close_matches`) — `src/tp7diff.pas`, сверен с Python на случайных входах.
-  `\w` / `isalnum` Python — `IsWordCodePoint` (`tp7enc`, таблица из `unicodedata`).
+  (`SequenceMatcher.get_opcodes`, `get_close_matches`) — `src/fpdiff.pas`, сверен с Python на случайных входах.
+  `\w` / `isalnum` Python — `IsWordCodePoint` (`fpenc`, таблица из `unicodedata`).
 - Рекурсивный вызов функции внутри неё самой писать со скобками (`TypeSpec()`): без них FPC читает имя функции
   как её результат.
 - `for S in ['a', 'bcd']` в FPC 3.2.2 молча обрезает строки до длины первого литерала (тип выводится как короткая
@@ -165,22 +171,22 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   массивы-параметры (`Kw(['begin', 'end'])`) этим не страдают.
 - Порядок вычисления операндов и аргументов в FPC не определён: если в выражении несколько вызовов с побочным
   эффектом (`Tx` отмечает токен выведенным), разбивать на последовательные присваивания.
-- `tests/` FPCUnit: раннер `tests/tp7tests.lpr`, по модулю на каждый набор Python (`test_tp7lex.py` -> `tests/tlex.pas`).
-  Образцы для тестов: `python/samples` и папка `TP7LS_DATA` (`make test` передаёт `testdata`; имена файлов — без
+- `tests/` FPCUnit: раннер `tests/fptests.lpr`, по модулю на каждый набор Python (`test_tp7lex.py` -> `tests/tlex.pas`).
+  Образцы для тестов: `python/samples` и папка `FPLS_DATA` (`make test` передаёт `testdata`; имена файлов — без
   учёта регистра, `DataFile`); тест, которому нужен отсутствующий файл, помечается ignored (с `testdata` таких нет).
   Тесты сверх наборов Python допустимы, если закрывают дыру в спецификации.
 - `tools/compare.py` сверка: запускает прототип и командную строку порта на одних и тех же файлах и сравнивает
   (`lex`: дамп токенов; `parse [-D SYM]`: дерево, диагностики, неактивные токены, `{$I}`, восстановление текста;
   `fmt [-D SYM] [--width N]`: вывод форматтера побайтно, stderr и код возврата; `tpu [--lib TPL]`: `--json` как
-  данные, `--pas` и `--names` побайтно; форматы — в docstring скрипта). Программы `build/tp7lex`, `build/tp7parse`,
-  `build/tp7fmt` (`-w N` — ширина, 0 — без переноса, `--normalize --path`, `--toolchain`), `build/tpudump`, `build/tp7sema`
+  данные, `--pas` и `--names` побайтно; форматы — в docstring скрипта). Программы `build/fplex`, `build/fpparse`,
+  `build/fpfmt` (`-w N` — ширина, 0 — без переноса, `--normalize --path`, `--toolchain`), `build/tpudump`, `build/fpsema`
   (`--dump`); `sema [--path] [--tpl TPL]`: на что ссылается каждое имя, объявления, неразрешённые / неуверенные имена,
   ненайденные модули, повторы, нормализованный текст; `types [--path] [--tpl TPL]` (`build/tp7types --dump`): ошибки
   типов, inlay-подсказки, типы имён, тип выражения у каждого оператора / скобки / `^`; `lsp [--tp7 DIR] [--step N]
-  [--rename N]` (`build/tp7ls`): сессия LSP на файле (рабочая папка — его каталог), ответ за ответом; `stub [--lib TPL]`
+  [--rename N]` (`build/fpls`): сессия LSP на файле (рабочая папка — его каталог), ответ за ответом; `stub [--lib TPL]`
   (`build/tp7stub FILE [UNIT] [--lib TPL] --dump`): текст заглушки каждого модуля TPU / TPL и её индекс.
-- `nvim/` плагин для Neovim (`nvim/lua/tp7/init.lua`, `require('tp7').setup{...}`): то же, что `python/tp7.lua`
-  прототипа, но по умолчанию запускает `../build/tp7ls` рядом с плагином или `tp7ls` из `PATH`; опции `toolchain`,
+- `nvim/` плагин для Neovim (`nvim/lua/fpls/init.lua`, `require('fpls').setup{...}`): то же, что `python/tp7.lua`
+  прототипа, но по умолчанию запускает `../build/fpls` рядом с плагином или `fpls` из `PATH`; опции `toolchain`,
   `stub_dir`. Кодировку (cp866 + CRLF только в проекте TP7) выбирает сам до чтения файла; исходник установки FPC,
   открытый из проекта, остаётся у его клиента (`reuse_client`). Проверка — `nvim --headless` (в скрипте `-u` нужен
   `filetype on`: определение типов включается после него; `XDG_CONFIG_HOME` — пустой каталог, иначе подхватится
@@ -195,9 +201,9 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
 - `testdata/` — образцы владельца для тестов (TURBO.TPL, GRAPH.TPU, POLSK.PAS/.TPU, polsk.pas, option.pas, оба
   `*_formatted.pas`, TEST.PAS/.TPU, WINXP.PAS/.TPU). OBJECTS.TPU / VIEWS.TPU / SAMPLES*.TPU лежат в `python/samples`
   и в `testdata` класть нельзя: `test_tp7sema.test_samples` ждёт, что модуля `objects` рядом с TEST.PAS нет.
-- `make` собирает `build/tp7ls`; `make test` собирает и запускает тесты FPCUnit (при ошибке код возврата != 0);
-  `make prototest` — протокольные наборы против `build/tp7ls`; `make leaks` — тесты FPCUnit под `heaptrc`
-  (`build/tp7leaks`, падает, если есть хоть один неосвобождённый блок). Все на `testdata`, другая папка —
+- `make` собирает `build/fpls`; `make test` собирает и запускает тесты FPCUnit (при ошибке код возврата != 0);
+  `make prototest` — протокольные наборы против `build/fpls`; `make leaks` — тесты FPCUnit под `heaptrc`
+  (`build/fpleaks`, падает, если есть хоть один неосвобождённый блок). Все на `testdata`, другая папка —
   `DATA=папка`. Эти три должны проходить; их же запускает CI (`.github/workflows/ci.yml`, GitHub Actions).
 - `make pytest` (все наборы прототипа) и `make compare FILES="testdata python/samples"` (`tools/compare.py` для
   лексера, парсера и форматтера) — справочно: показывают, где порт отошёл от прототипа. Расхождение — не ошибка,
@@ -213,21 +219,21 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   добавить в `.gitattributes`. Исходники порта (`src/`, `tests/`) — обычные, UTF-8 с LF.
 
 ## Порядок порта (завершён)
-1. Лексер (`tp7lex`) — сделано. Один лексер, написанный вручную; `lex_reference` прототипа не переносится (это
+1. Лексер (`fplex`) — сделано. Один лексер, написанный вручную; `lex_reference` прототипа не переносится (это
    эталон для его ускоренного варианта на регулярках). `compare.py lex` чисто на всех исходниках этой машины
    (`testdata`, `python/samples`, `../robot`, `../vdisk`, `../BP`) и на случайных входах.
-2. Парсер (`tp7parse`, вместе с `prepare`: IFDEF, `{$I}`) — сделано. Перенесены `test_tp7parse.py` и класс
+2. Парсер (`fpparse`, вместе с `prepare`: IFDEF, `{$I}`) — сделано. Перенесены `test_tp7parse.py` и класс
    `Splice` из `test_tp7inc.py` (класс `Includes` — протокольный, переносится с сервером). `compare.py parse` чисто
    на тех же исходниках, на случайных входах (с `-D A` и без) и на испорченных настоящих программах.
    Намеренное отличие: глубина вложенности ограничена счётчиком (`MaxNesting`), а не стеком Python, поэтому
    «nesting too deep» у порта наступает позже (~500 скобок против ~200).
-3. Форматтер (`tp7fmt`) — сделано, без `normalize` (нужен `tp7sema`; тест на это помечен ignored). Перенесён
+3. Форматтер (`fpfmt`) — сделано, без `normalize` (нужен `fpsema`; тест на это помечен ignored). Перенесён
    `test_tp7fmt.py` (`tests/tfmt.pas`). `compare.py fmt` чисто на всех исходниках этой машины, на программах со
    случайными пробелами / переводами строк / комментариями / директивами, с `-D` и на ширинах 0, 20, 40, 50, 70, 120.
 4. `tpu_dump` -> `tpudump` — сделано. Перенесён `test_tpu_dump.py` (`tests/ttpu.pas`, регулярные выражения через
    `RegExpr`). `compare.py tpu` чисто на всех TPU/TPL из `testdata`, `../BP`, `../robot`, `../vdisk`, `python/samples`,
    с `--lib TURBO.TPL` и без; `FormatG15` / `RealText` сверены с Python на 65 000 / 32 000 случайных значений.
-5. `tp7sema` и `tp7index` — сделано, нормализация в форматтере включена. Перенесены `test_tp7sema.py`
+5. `fpsema` и `fpindex` — сделано, нормализация в форматтере включена. Перенесены `test_tp7sema.py`
    (`tests/tsema.pas`) и класс `Tree` из `test_tp7index.py` (`tests/tindex.pas`; `Workspace` — протокольный).
    `compare.py sema` и `fmt --normalize` чисто на всех исходниках (с TPU Turbo Vision из `../BP/UNITS` и без) и на
    4200 сломанных / случайных программах.
@@ -238,10 +244,10 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
    `LocalShadow`, `AnonymousEnum`, `StringConstants`, `SamplesUnit` из `test_tp7tpuobj.py` (`tests/ttpuobj.pas`;
    `Protocol`, `TpuWithoutSource`, `TpuObjects`, `Dependencies` — протокольные). `compare.py stub` чисто на всех
    TPU / TPL этой машины (с `--lib TURBO.TPL` и без) и на 900 испорченных TPU / TPL.
-8. Сервер (`tp7lsp`) — сделано. Протокольные наборы прототипа (`test_tp7lsp`, `test_tp7diag`, `test_tp7edit`,
+8. Сервер (`fplsp`) — сделано. Протокольные наборы прототипа (`test_tp7lsp`, `test_tp7diag`, `test_tp7edit`,
    `test_tp7oop`, классы с сервером из `test_tp7stub`, `test_tp7tpuobj`, `test_tp7inc`, `test_tp7index`,
    `test_tp7types`, `test_tp7perf`) — «чёрный ящик» через stdio: `tools/pyproto.py` (`make prototest`) запускает их
-   без изменений против `build/tp7ls`, все проходят. Решение владельца: протокольные тесты так и остаются
+   без изменений против `build/fpls`, все проходят. Решение владельца: протокольные тесты так и остаются
    (`make prototest`), в FPCUnit их не переписывать. В FPCUnit (`tests/tlsp.pas`) перенесены тесты внутренностей:
    `EditComputation` и `Queueing` / `Dependents` / `Caches` из `test_tp7perf.py`, плюс тест выбора `positionEncoding`.
    `compare.py lsp` (одна и та же сессия через оба сервера, ответы сравниваются как данные; внутренние ошибки

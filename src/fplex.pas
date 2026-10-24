@@ -1,4 +1,4 @@
-unit tp7lex;
+unit fplex;
 
 {$mode objfpc}{$H+}
 

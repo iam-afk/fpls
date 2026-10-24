@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7lex, tp7chain, tp7os, tutil;
+  SysUtils, fplex, fpchain, fpos, tutil;
 
 procedure TToolchainTest.SetUp;
 begin

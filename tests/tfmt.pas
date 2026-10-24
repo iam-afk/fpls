@@ -110,7 +110,7 @@ type
 implementation
 
 uses
-  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7fmt, tutil;
+  Classes, SysUtils, fpenc, fplex, fpparse, fpfmt, tutil;
 
 function Rd(Test: TTestCase; const Name: string): string;
 var
@@ -118,7 +118,7 @@ var
 begin
   Path := IncludeTrailingPathDelimiter(DataDir) + Name;
   if (DataDir = '') or not FileExists(Path) then
-    Test.Ignore(Name + ' is not in TP7LS_DATA');
+    Test.Ignore(Name + ' is not in FPLS_DATA');
   Result := ReadSource(Path);
 end;
 

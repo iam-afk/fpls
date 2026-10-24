@@ -5,7 +5,7 @@ unit tsemafpc;
 interface
 
 uses
-  fpcunit, testregistry, tp7lex, tp7parse, tp7sema;
+  fpcunit, testregistry, fplex, fpparse, fpsema;
 
 type
   TFpcSemaTest = class(TTestCase)
@@ -39,7 +39,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7enc, tp7os, tutil;
+  SysUtils, fpenc, fpos, tutil;
 
 const
   Header = '{$mode objfpc}{$H+}'#10;
@@ -47,7 +47,7 @@ const
 procedure TFpcSemaTest.SetUp;
 begin
   if FpcDir = '' then
-    Ignore('no Free Pascal 3.2.2 with sources (TP7LS_FPC)');
+    Ignore('no Free Pascal 3.2.2 with sources (FPLS_FPC)');
   FDir := MakeTempDir;
 end;
 

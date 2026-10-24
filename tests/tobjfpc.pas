@@ -5,7 +5,7 @@ unit tobjfpc;
 interface
 
 uses
-  fpcunit, testregistry, tp7lex, tp7parse, tparse;
+  fpcunit, testregistry, fplex, fpparse, tparse;
 
 type
   TObjFpcParserTest = class(TParserTestBase)
@@ -38,7 +38,7 @@ type
 implementation
 
 uses
-  SysUtils, tp7enc, tutil;
+  SysUtils, fpenc, tutil;
 
 const
   Header = '{$mode objfpc}{$H+}'#10;
