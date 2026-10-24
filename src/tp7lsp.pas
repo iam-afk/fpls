@@ -4642,7 +4642,7 @@ type
   end;
 
 const
-  FpcRequests: array[0..15] of string = ('textDocument_documentSymbol', 'textDocument_semanticTokens_full',
+  FpcRequests: array[0..16] of string = ('textDocument_inlayHint', 'textDocument_documentSymbol', 'textDocument_semanticTokens_full',
     'textDocument_semanticTokens_range', 'textDocument_selectionRange', 'textDocument_implementation',
     'textDocument_typeDefinition', 'textDocument_prepareTypeHierarchy', 'textDocument_definition', 'textDocument_declaration',
     'textDocument_references', 'textDocument_documentHighlight', 'textDocument_prepareRename',
@@ -5715,6 +5715,102 @@ begin
   end;
 end;
 
+function FpcInlayData(Res: TParseResult; Binder: TBinder): TInlayData;
+var
+  N, Args: TNode;
+  I, J, K: Integer;
+  Head, Tok: TToken;
+  Sym: TSym;
+  Names: TStringArray;
+  G, X, E: TObject;
+  Arg: TNodes;
+  Block, Comp: TNode;
+  Toks: TTokens;
+  Owner, Decl: TNode;
+begin
+  Result.Params := nil;
+  Result.Consts := nil;
+  Result.Ends := nil;
+  for N in Res.Tree.Walk do
+    if N.Kind = nkDesignator then
+      for I := 1 to High(N.Kids) do
+      begin
+        if not IsKind(N.Kids[I], nkArgs) then
+          Continue;
+        Args := TNode(N.Kids[I]);
+        Head := nil;
+        if (I = 1) and IsKind(N.Kids[0], nkName) and (TNode(N.Kids[0]).Kids <> nil) and
+          (TNode(N.Kids[0]).Kids[0] is TToken) then
+          Head := TToken(TNode(N.Kids[0]).Kids[0])
+        else if IsKind(N.Kids[I - 1], nkField) and (Length(TNode(N.Kids[I - 1]).Kids) > 1) and
+          (TNode(N.Kids[I - 1]).Kids[1] is TToken) then
+          Head := TToken(TNode(N.Kids[I - 1]).Kids[1]);
+        if Head = nil then
+          Continue;
+        Sym := TSym(Binder.Refs.Get(Head));
+        if (Sym = nil) or (Sym.Kind <> skRoutine) or (Sym.HeaderParams = nil) then
+          Continue;
+        Names := nil;
+        for G in Sym.HeaderParams.Kids do
+          if IsKind(G, nkParamGroup) then
+            for X in TNode(G).Kids do
+              if IsKind(X, nkDeclName) and (TNode(X).Kids <> nil) and (TNode(X).Kids[0] is TToken) then
+                PushStr(Names, TToken(TNode(X).Kids[0]).Text);
+        Arg := nil;
+        for X in Args.Kids do
+          if IsKind(X, nkArg) then
+          begin
+            SetLength(Arg, Length(Arg) + 1);
+            Arg[High(Arg)] := TNode(X);
+          end;
+        K := High(Names);
+        if High(Arg) < K then
+          K := High(Arg);
+        for J := 0 to K do
+        begin
+          if Arg[J].Kids = nil then
+            Continue;
+          E := Arg[J].Kids[0];
+          if E is TToken then
+            Tok := TToken(E)
+          else if (E is TNode) and (TNode(E).Tokens <> nil) then
+            Tok := TNode(E).Tokens[0]
+          else
+            Continue;
+          if (Tok.Via <> nil) or (Tok.FileName <> '') then
+            Continue;
+          if IsKind(E, nkDesignator) and (Length(TNode(E).Kids) = 1) and (Tok.Lower = LowerText(Names[J])) then
+            Continue;
+          SetLength(Result.Params, Length(Result.Params) + 1);
+          Result.Params[High(Result.Params)].Tok := Tok;
+          Result.Params[High(Result.Params)].Text := Names[J] + ':';
+        end;
+      end
+    else if N.Kind = nkRoutine then
+    begin
+      Block := FirstKid(N, nkBlock);
+      Comp := nil;
+      if Block <> nil then
+        Comp := FirstKid(Block, nkCompound);
+      if Comp = nil then
+        Continue;
+      Toks := Comp.Tokens;
+      if (Length(Toks) < 2) or (Toks[High(Toks)].Lower <> 'end') or (Toks[High(Toks)].Via <> nil)
+        or (Toks[High(Toks)].FileName <> '') then
+        Continue;
+      RoutineNames(N, Owner, Decl);
+      if (Decl = nil) or (Decl.Kids = nil) or not (Decl.Kids[0] is TToken) then
+        Continue;
+      K := Length(Result.Ends);
+      SetLength(Result.Ends, K + 1);
+      Result.Ends[K].Tok := Toks[High(Toks)];
+      Result.Ends[K].Name := TToken(Decl.Kids[0]).Text;
+      if Owner <> nil then
+        Result.Ends[K].Name := Compact(Owner.Tokens) + '.' + Result.Ends[K].Name;
+      Result.Ends[K].Lines := Toks[High(Toks)].Line - Toks[0].Line + 1;
+    end;
+end;
+
 function THandlerServer.OnInlayHint(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
@@ -5753,7 +5849,10 @@ begin
   Rng := JObj(P, 'range');
   First := JInt(JObj(Rng, 'start'), 'line', 0);
   Last := JInt(JObj(Rng, 'end'), 'line', 1 shl 30);
-  Data := InlayData(Bound.Res, Bound.Binder, Prov);
+  if Bound.Binder.Fpc then
+    Data := FpcInlayData(Bound.Res, Bound.Binder)
+  else
+    Data := InlayData(Bound.Res, Bound.Binder, Prov);
   Hints := nil;
   if Truthy(Inlay.Find('parameters')) then
     for I := 0 to High(Data.Params) do

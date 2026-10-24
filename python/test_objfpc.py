@@ -207,6 +207,13 @@ class ObjFpcWithFpc(FpcBase):
                                                                      self.at(u, 4, 3))['result'][0]})['result']
         self.assertEqual(names(sub), ['TFoo'])
 
+    def test_inlay_hints_name_parameters(self):
+        c, u = self.open_src()
+        r = c.request('textDocument/inlayHint', {'textDocument': {'uri': u}, 'range': {
+            'start': {'line': 0, 'character': 0}, 'end': {'line': 40, 'character': 0}}})['result']
+        params = [(h['position']['line'], h['label']) for h in r if h.get('kind') == 2]
+        self.assertEqual(params, [(25, 'A:'), (25, 'B:'), (27, 'S:'), (27, 'Value:')])
+
     def test_semantic_tokens(self):
         c, u = self.open_src()
         data = c.request('textDocument/semanticTokens/full', {'textDocument': {'uri': u}})['result']['data']
