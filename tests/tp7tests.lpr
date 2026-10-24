@@ -14,6 +14,7 @@ uses
   tsemafpc,
   tinc,
   tfmt,
+  tfmtfpc,
   ttpu,
   tsema,
   tindex,

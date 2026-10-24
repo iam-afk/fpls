@@ -225,7 +225,18 @@ class ObjFpcWithFpc(FpcBase):
         self.assertEqual(self.diags(c, u), [])
         r = c.request('textDocument/definition', self.at(u, 3, 3))['result']
         self.assertEqual(r['range']['start']['line'], 1)
-        self.assertIsNone(c.fmt(u)['result'])
+        self.assertEqual(c.formatted(u, 'program p;\nvar class_: Integer;\nbegin\n  class_ := 1;\nend.\n'),
+                         'program p;\n\nvar\n  class_: Integer;\nbegin\n  class_ := 1;\nend.\n')
+
+    def test_formatting(self):
+        c = self.start_fpc()
+        src = ('unit u;\n\n{$mode objfpc}{$H+}\n\ninterface\n\ntype\n  TFoo = class\n  private\n    FX: Integer;\n'
+               '  public\n    property X: Integer read FX;\n  end;\n\nimplementation\n\nend.\n')
+        u = c.open(os.path.join(self.ws, 'u.pas'), src)
+        self.assertEqual(c.fmt(u)['result'], [])
+        messy = src.replace('  private\n    FX: Integer;', 'private FX:integer;').replace('    property', 'property')
+        c.change(u, messy, 2)
+        self.assertEqual(c.formatted(u, messy), src)
 
 
 if __name__ == '__main__':

@@ -1695,7 +1695,7 @@ begin
   if ExportOnly or (Sym = nil) or not (Tok.Kind in [tkIdent, tkInt]) then
     Exit;
   Refs.Put(Tok, Sym);
-  if Tok.Kind = tkInt then
+  if (Tok.Kind = tkInt) or (Fpc and (Sym.Kind = skUnit)) then
     Exit;
   if Tok.Text <> Sym.Name then
   begin
@@ -4116,7 +4116,15 @@ begin
     if T.Kind = tkKW then
       T.Text := LowerCase(T.Text);
   for N in Res.Tree.Walk do
-    if N.Kind = nkDirectives then
+    if (Res.Dialect <> dlTP7) and (N.Kind in [nkDirectives, nkSection, nkHints, nkPropSpec]) then
+    begin
+      for K in N.Kids do
+        if (K is TToken) and (TToken(K).Kind = tkIdent) and ((N.Kind <> nkDirectives) or
+          InNames(TToken(K).Lower, FpcRoutineDirectives) or InNames(TToken(K).Lower, ['name', 'alias', 'index'])) and
+          ((N.Kind <> nkPropSpec) or (K = N.Kids[0])) then
+          TToken(K).Text := TToken(K).Lower;
+    end
+    else if N.Kind = nkDirectives then
     begin
       for K in N.Kids do
         if (K is TToken) and (TToken(K).Kind = tkIdent) and InNames(TToken(K).Lower, RoutineDirectives) then

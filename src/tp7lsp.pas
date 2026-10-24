@@ -4642,7 +4642,8 @@ type
   end;
 
 const
-  FpcRequests: array[0..16] of string = ('textDocument_inlayHint', 'textDocument_documentSymbol', 'textDocument_semanticTokens_full',
+  FpcRequests: array[0..18] of string = ('textDocument_formatting', 'textDocument_rangeFormatting',
+    'textDocument_inlayHint', 'textDocument_documentSymbol', 'textDocument_semanticTokens_full',
     'textDocument_semanticTokens_range', 'textDocument_selectionRange', 'textDocument_implementation',
     'textDocument_typeDefinition', 'textDocument_prepareTypeHierarchy', 'textDocument_definition', 'textDocument_declaration',
     'textDocument_references', 'textDocument_documentHighlight', 'textDocument_prepareRename',

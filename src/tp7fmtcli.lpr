@@ -3,11 +3,11 @@ program tp7fmtcli;
 {$mode objfpc}{$H+}
 
 uses
-  Classes, SysUtils, tp7enc, tp7parse, tp7fmt, tp7sema, tp7os;
+  Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7fmt, tp7sema, tp7os;
 
 var
   Defines: array of string;
-  Path, OutPath, D, Text, Tpl: string;
+  Path, OutPath, D, Text, Tpl, FpcRoot: string;
   Dirs: TStringArray;
   Normalize: Boolean;
   Prov: TProvider;
@@ -22,6 +22,7 @@ begin
   Path := '';
   OutPath := '';
   Tpl := '';
+  FpcRoot := '';
   Dirs := nil;
   Normalize := False;
   Prov := nil;
@@ -46,6 +47,11 @@ begin
       Inc(I);
       Tpl := ParamStr(I);
     end
+    else if (ParamStr(I) = '--fpc') and (I < ParamCount) then
+    begin
+      Inc(I);
+      FpcRoot := ParamStr(I);
+    end
     else if (ParamStr(I) = '-w') and (I < ParamCount) then
     begin
       Inc(I);
@@ -62,7 +68,7 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7fmt FILE.PAS [-o OUT] [-w WIDTH] [-D SYMBOL ...] [--normalize [--path DIR]... [--tpl TURBO.TPL]]');
+    WriteLn('usage: tp7fmt FILE.PAS [-o OUT] [-w WIDTH] [-D SYMBOL ...] [--normalize [--path DIR]... [--tpl TURBO.TPL] [--fpc FPCDIR]]');
     Halt(1);
   end;
   if Normalize then
@@ -70,6 +76,8 @@ begin
     if Dirs = nil then
       Dirs := [DirName(AbsPath(Path))];
     Prov := TProvider.Create(Dirs, Tpl);
+    if FpcRoot <> '' then
+      Prov.UseFpc(FpcRoot);
   end;
   Warnings := TStringList.Create;
   try
@@ -98,7 +106,10 @@ begin
     Warnings.Free;
     Prov.Free;
   end;
-  Bytes := Utf8ToCp866(Text);
+  if DetectDialect(Text) <> dlTP7 then
+    Bytes := Text
+  else
+    Bytes := Utf8ToCp866(Text);
   if OutPath <> '' then
     Output := TFileStream.Create(OutPath, fmCreate)
   else
