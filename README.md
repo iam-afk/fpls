@@ -1,7 +1,7 @@
 # tp7ls
 
-Language server (LSP) для Turbo Pascal 7.0. Только TP7: диалекты Delphi, Free Pascal и Windows-код Borland Pascal
-не поддерживаются.
+Language server (LSP) для Turbo Pascal 7.0. Диалект Delphi и Windows-код Borland Pascal не поддерживаются;
+Free Pascal 3.2.2 (`{$mode objfpc}`) — частично, в разработке (раздел ниже).
 
 ## Что умеет
 
@@ -45,11 +45,21 @@ make            # build/tp7ls
 | `tp7Dir` | `$TP7_DIR` | Папка Turbo Pascal: `TURBO.TPL` ищется в ней и в её `BIN`, модули — в `UNITS` |
 | `stubDir` | `$TP7LS_STUB_DIR`, иначе `~/.cache/tp7ls/stubs` | Куда писать заглушки модулей из TPU |
 | `typeDiagnostics` | `true` | Ошибки типов; `false` — только имена |
+| `fpcDir` | `/usr/lib/fpc/3.2.2`, если есть | Установка Free Pascal 3.2.2 с `source/` и `units/`; задана — весь проект Free Pascal |
 | `inlayHints` | `{"parameters": true, "constants": true, "endLabels": 25}` | Какие inlay hints показывать; `endLabels` — минимальная длина подпрограммы в строках (0 — не показывать) |
 
 Модули ищутся в папке файла, во всём проекте (в любой подпапке), в `UNITS` и самой папке `tp7Dir`, в `UNITS`
 рядом с `BIN`, где лежит `TURBO.TPL`. Без `TURBO.TPL` имена из System, Crt, Dos и других стандартных модулей
 неизвестны.
+
+## Free Pascal (в разработке)
+
+Файл с `{$mode objfpc}` (а также `fpc`, `delphi`) — исходник Free Pascal 3.2.2, в UTF-8. Если найдена установка FPC
+с исходниками (опция `fpcDir`, иначе `/usr/lib/fpc/3.2.2`), сервер читает модули RTL / FCL прямо из `source/` и даёт:
+синтаксические ошибки, неизвестные идентификаторы (только когда уверен), definition / declaration (в том числе
+в исходники RTL), references, подсветку вхождений, rename. Форматирования, типов, hover и автодополнения для Free
+Pascal пока нет. С заданным `fpcDir` весь проект считается Free Pascal (файлы без `{$mode}` — режим `fpc`);
+`fpcDir: ""` выключает Free Pascal совсем.
 
 ## Ограничения
 
