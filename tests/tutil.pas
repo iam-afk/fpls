@@ -1,6 +1,6 @@
 unit tutil;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -8,15 +8,25 @@ uses
   SysUtils;
 
 function DataDir: string;
+
 function FpcDir: string;
+
 function SampleDirs: TStringArray;
+
 function PortDirs: TStringArray;
+
 function PasFiles(const Dir: string): TStringArray;
+
 function Strs(const A: array of string): TStringArray;
+
 function DataFile(const Name: string): string;
+
 function MakeTempDir: string;
+
 procedure RemoveTree(const Dir: string);
+
 procedure WriteText(const Path, Text: string);
+
 procedure CopyFile(const Src, Dst: string);
 
 implementation
@@ -46,7 +56,7 @@ end;
 function PortDirs: TStringArray;
 begin
   Result := [ExpandFileName(ExtractFilePath(ParamStr(0)) + '../src'),
-    ExpandFileName(ExtractFilePath(ParamStr(0)) + '../tests')];
+      ExpandFileName(ExtractFilePath(ParamStr(0)) + '../tests')];
 end;
 
 function PasFiles(const Dir: string): TStringArray;

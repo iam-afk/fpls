@@ -1,6 +1,6 @@
 unit tfmt;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -16,7 +16,6 @@ type
     procedure TestFormattedOutputReparsesCleanlyWithTheSameTree;
     procedure TestWhitespaceMutationsDoNotChangeTheResult;
   end;
-
   TLayoutTest = class(TTestCase)
   published
     procedure TestIfElseChainAndDangling;
@@ -33,7 +32,6 @@ type
     procedure TestRoutinesAndDirectives;
     procedure TestUnitWithInitSection;
   end;
-
   TTriviaTest = class(TTestCase)
   published
     procedure TestTrailingAndOwnLineComments;
@@ -44,7 +42,6 @@ type
     procedure TestEveryCommentInEverySampleSurvives;
     procedure TestDirectiveHugsPreviousItem;
   end;
-
   TEmptyStatementsTest = class(TTestCase)
   published
     procedure TestEmptyBodyKeepsItsSemicolon;
@@ -52,14 +49,12 @@ type
     procedure TestEmptyThenBeforeElseIsLegal;
     procedure TestInactiveTextHasNoTrailingBlanks;
   end;
-
   TFmtConditionalTest = class(TTestCase)
   published
     procedure TestInactiveBranchIsVerbatim;
     procedure TestIdempotentForBothConfigurations;
     procedure TestUnbalancedBeginEndInBranches;
   end;
-
   TWrappingTest = class(TTestCase)
   published
     procedure TestCallArgumentsWrapAtCommas;
@@ -76,7 +71,6 @@ type
     procedure TestRealSampleWithANarrowWidth;
     procedure TestNoStubLineAfterAnEarlyCut;
   end;
-
   TElseIfAndVariantsTest = class(TTestCase)
   published
     procedure TestElseIfChainIsFlat;
@@ -90,7 +84,6 @@ type
     procedure TestCommentsBetweenVariantFieldsSurvive;
     procedure TestPlainRecordsStillOneFieldGroupPerLine;
   end;
-
   TFmtObjectsTest = class(TTestCase)
   published
     procedure TestLayout;
@@ -100,7 +93,6 @@ type
     procedure TestObjectInsideAnInactiveBranchIsCopied;
     procedure TestLinesStayInTheLimit;
   end;
-
   TRefusalsTest = class(TTestCase)
   published
     procedure TestSyntaxErrorsAreNotFormatted;
@@ -322,7 +314,6 @@ begin
 end;
 
 { TGoldenTest }
-
 procedure TGoldenTest.TestReferencePairsAreReproducedExactly;
 begin
   AssertEquals('polsk.pas', Rd(Self, 'polsk_formatted.pas'), Fmt(Rd(Self, 'polsk.pas')));
@@ -379,8 +370,8 @@ end;
 
 procedure TGoldenTest.TestWhitespaceMutationsDoNotChangeTheResult;
 const
-  Ws: array[0..3] of string = (' ', '  ', #9, ' ');
-  Nl: array[0..3] of string = (#10, #13#10, ' ', #10);
+  Ws: array [0..3] of string = (' ', '  ', #9, ' ');
+  Nl: array [0..3] of string = (#10, #13#10, ' ', #10);
 var
   Name, Src, Want, Mutated: string;
   K: Integer;
@@ -412,18 +403,16 @@ begin
 end;
 
 { TLayoutTest }
-
 procedure TLayoutTest.TestIfElseChainAndDangling;
 begin
-  AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2'#10'  else'#10 +
-    '    x := 3;',
-    FmtBody('if a then x:=1 else if b then x:=2 else x:=3'));
+  AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2'#10'  else'#10 + '    x := 3;',
+      FmtBody('if a then x:=1 else if b then x:=2 else x:=3'));
 end;
 
 procedure TLayoutTest.TestCompoundBodies;
 begin
   AssertEquals('  while a do'#10'  begin'#10'    x := 1;'#10'    y := 2;'#10'  end;',
-    FmtBody('while a do begin x:=1; y:=2 end'));
+      FmtBody('while a do begin x:=1; y:=2 end'));
   AssertEquals('  for i := 1 to 3 do'#10'    x := x + i;', FmtBody('for i:=1 to 3 do x:=x+i'));
   AssertEquals('  with p^ do'#10'  begin'#10'    a := 1;'#10'  end;', FmtBody('with p^ do begin a:=1 end'));
 end;
@@ -431,23 +420,23 @@ end;
 procedure TLayoutTest.TestRepeatAndCase;
 begin
   AssertEquals('  repeat'#10'    x := x + 1;'#10'  until x > 3;', FmtBody('repeat x:=x+1 until x>3'));
-  AssertEquals('  case c of'#10'    1, 2: x := 1;'#10'    3..5: begin'#10'      x := 2;'#10'    end;'#10 +
-    '    7: ;'#10'    else x := 0;'#10'  end;',
-    FmtBody('case c of 1,2:x:=1; 3..5:begin x:=2 end; 7:; else x:=0 end'));
+  AssertEquals('  case c of'#10'    1, 2: x := 1;'#10'    3..5: begin'#10'      x := 2;'#10'    end;'#10
+      + '    7: ;'#10'    else x := 0;'#10'  end;',
+      FmtBody('case c of 1,2:x:=1; 3..5:begin x:=2 end; 7:; else x:=0 end'));
 end;
 
 procedure TLayoutTest.TestCaseBranchWithStructuredStatementAndMultiElse;
 begin
-  AssertEquals('  case c of'#10'    1:'#10'      if a then'#10'        x := 1'#10'      else'#10 +
-    '        x := 2;'#10'    else'#10'      x := 0;'#10'      y := 0;'#10'  end;',
-    FmtBody('case c of 1: if a then x:=1 else x:=2; else x:=0; y:=0 end'));
+  AssertEquals('  case c of'#10'    1:'#10'      if a then'#10'        x := 1'#10'      else'#10
+      + '        x := 2;'#10'    else'#10'      x := 0;'#10'      y := 0;'#10'  end;',
+      FmtBody('case c of 1: if a then x:=1 else x:=2; else x:=0; y:=0 end'));
 end;
 
 procedure TLayoutTest.TestExpressions;
 begin
-  AssertEquals('  x := -a * 2 + b div 3;'#10'  y := not (a) or b;'#10'  s := ''a'' + #13#10''b'';'#10 +
-    '  w := @p;'#10'  z := [1, 3..5, c];'#10'  q := a[i, j].f^.n;',
-    FmtBody('x:=-a*2+b div 3; y:=not(a)or b; s:=''a''+#13#10''b''; w:=@p; z:=[1,3..5,c]; q:=a[i,j].f^.n'));
+  AssertEquals('  x := -a * 2 + b div 3;'#10'  y := not (a) or b;'#10'  s := ''a'' + #13#10''b'';'#10
+      + '  w := @p;'#10'  z := [1, 3..5, c];'#10'  q := a[i, j].f^.n;',
+      FmtBody('x:=-a*2+b div 3; y:=not(a)or b; s:=''a''+#13#10''b''; w:=@p; z:=[1,3..5,c]; q:=a[i,j].f^.n'));
   AssertEquals('  Writeln(x:8:2, y);', FmtBody('Writeln(x:8:2,y)'));
 end;
 
@@ -469,10 +458,9 @@ procedure TLayoutTest.TestLabelOnItsOwnLineTwoColumnsLeft;
 var
   Out_: string;
 begin
-  Out_ := Fmt('label'#13#10'  m;'#13#10'begin'#13#10'  goto m;'#13#10'm:'#13#10'  exit;'#13#10'end.'#13 +
-    #10);
-  AssertEquals('label'#13#10'  m;'#13#10#13#10'begin'#13#10'  goto m;'#13#10'm:'#13#10'  exit;'#13#10 +
-    'end.'#13#10, Out_);
+  Out_ := Fmt('label'#13#10'  m;'#13#10'begin'#13#10'  goto m;'#13#10'm:'#13#10'  exit;'#13#10'end.'#13 + #10);
+  AssertEquals('label'#13#10'  m;'#13#10#13#10'begin'#13#10'  goto m;'#13#10'm:'#13#10'  exit;'#13#10 + 'end.'#13#10,
+      Out_);
   AssertEquals(Out_, Fmt(Out_));
 end;
 
@@ -480,35 +468,34 @@ procedure TLayoutTest.TestLabelInNestedBlocksAndWithComments;
 var
   Out_: string;
 begin
-  Out_ := Fmt('begin'#10'  if a then begin'#10'  q: x := 1;'#10'  m: while b do y := 2;'#10'  end;'#10 +
-    '  { c } 2: { d } z := 3;'#10'end.'#10);
-  AssertEquals('begin'#10'  if a then'#10'  begin'#10'  q:'#10'    x := 1;'#10'  m:'#10'    while b do' +
-    #10'      y := 2;'#10'  end;'#10'  { c }'#10'2: { d }'#10'  z := 3;'#10'end.'#10,
-    Out_);
+  Out_ := Fmt('begin'#10'  if a then begin'#10'  q: x := 1;'#10'  m: while b do y := 2;'#10'  end;'#10
+      + '  { c } 2: { d } z := 3;'#10'end.'#10);
+  AssertEquals('begin'#10'  if a then'#10'  begin'#10'  q:'#10'    x := 1;'#10'  m:'#10'    while b do'
+      + #10'      y := 2;'#10'  end;'#10'  { c }'#10'2: { d }'#10'  z := 3;'#10'end.'#10, Out_);
   AssertEquals(Out_, Fmt(Out_));
 end;
 
 procedure TLayoutTest.TestLabelBeforeEndOrSemicolon;
 begin
   AssertEquals('begin'#10'  repeat'#10'  L:'#10'    Inc(i);'#10'  until i > 3;'#10'M:;'#10'end.'#10,
-    Fmt('begin'#10'  repeat'#10'  L: Inc(i);'#10'  until i > 3;'#10'  M: ;'#10'end.'#10));
+      Fmt('begin'#10'  repeat'#10'  L: Inc(i);'#10'  until i > 3;'#10'  M: ;'#10'end.'#10));
 end;
 
 procedure TLayoutTest.TestDeclarations;
 var
   Out_, Want: string;
 begin
-  Out_ := Fmt('program t;'#10 +
-    'type A=1..10;B=(Red,Green);C=array[1..3,B]of ^A;D=record x,y:integer;case tag:byte of 0:(p:word);1:(q:char;r:string[3]) end;' +
-    #10 + 'E=array[1..2]of record f:integer end;F=set of B;G=file of A;H=function(a:integer;var b:real):boolean;' +
-    #10 + 'const N=10;S=''it''''s'';T:array[0..2]of byte=(1,2,3);R:record x,y:integer end=(x:1;y:2);' +
-    #10'var a,b:integer;Scr:array[0..1999]of word absolute $B800:0;'#10'begin end.');
+  Out_ := Fmt('program t;'#10
+      + 'type A=1..10;B=(Red,Green);C=array[1..3,B]of ^A;D=record x,y:integer;case tag:byte of 0:(p:word);1:(q:char;r:string[3]) end;'
+      + #10 + 'E=array[1..2]of record f:integer end;F=set of B;G=file of A;H=function(a:integer;var b:real):boolean;'
+      + #10 + 'const N=10;S=''it''''s'';T:array[0..2]of byte=(1,2,3);R:record x,y:integer end=(x:1;y:2);'
+      + #10'var a,b:integer;Scr:array[0..1999]of word absolute $B800:0;'#10'begin end.');
   for Want in Strs(['  A = 1..10;', '  B = (Red, Green);', '  C = array [1..3, B] of ^A;', '  D = record',
-    '    x, y: integer;', '    case tag: byte of', '      0: (p: word);', '      1: (', '        q: char;',
-    '        r: string[3];', '      );', '  end;', '  E = array [1..2] of record', '    f: integer;', '  F = set of B;',
-    '  G = file of A;', '  H = function(a: integer; var b: real): boolean;', '  N = 10;', '  S = ''it''''s'';',
-    '  T: array [0..2] of byte = (1, 2, 3);', '  R: record', '  end = (x: 1; y: 2);', '  a, b: integer;',
-    '  Scr: array [0..1999] of word absolute $B800:0;']) do
+      '    x, y: integer;', '    case tag: byte of', '      0: (p: word);', '      1: (', '        q: char;',
+      '        r: string[3];', '      );', '  end;', '  E = array [1..2] of record', '    f: integer;',
+      '  F = set of B;', '  G = file of A;', '  H = function(a: integer; var b: real): boolean;', '  N = 10;',
+      '  S = ''it''''s'';', '  T: array [0..2] of byte = (1, 2, 3);', '  R: record', '  end = (x: 1; y: 2);',
+      '  a, b: integer;', '  Scr: array [0..1999] of word absolute $B800:0;']) do
     AssertTrue(Want, HasLine(Out_, Want));
 end;
 
@@ -516,31 +503,29 @@ procedure TLayoutTest.TestRoutinesAndDirectives;
 var
   Out_: string;
 begin
-  Out_ := Fmt('unit u;'#10'interface'#10'procedure A(x:integer;var y,z:real;const s:string);far;'#10 +
-    'function C(n:word):longint;external;'#10'implementation'#10'procedure A;'#10 +
-    ' procedure Inner;begin end;'#10'begin Inner end;'#10'procedure D;assembler;'#10'asm'#10 +
-    '   mov ax,1   ;  keep   me'#10'@@l: dec ax'#10'     jnz @@l'#10'end;'#10 +
-    'function C;external ''foo'' name ''bar'';'#10'end.');
+  Out_ := Fmt('unit u;'#10'interface'#10'procedure A(x:integer;var y,z:real;const s:string);far;'#10
+      + 'function C(n:word):longint;external;'#10'implementation'#10'procedure A;'#10
+      + ' procedure Inner;begin end;'#10'begin Inner end;'#10'procedure D;assembler;'#10'asm'#10
+      + '   mov ax,1   ;  keep   me'#10'@@l: dec ax'#10'     jnz @@l'#10'end;'#10
+      + 'function C;external ''foo'' name ''bar'';'#10'end.');
   AssertTrue(Contains(Out_, 'procedure A(x: integer; var y, z: real; const s: string); far;'));
   AssertTrue(Contains(Out_, 'function C(n: word): longint; external;'));
-  AssertTrue(Contains(Out_, 'procedure D; assembler;'#10'asm'#10'   mov ax,1   ;  keep   me'#10'@@l: dec ax'#10 +
-    '     jnz @@l'#10'end;'));
+  AssertTrue(Contains(Out_, 'procedure D; assembler;'#10'asm'#10'   mov ax,1   ;  keep   me'#10'@@l: dec ax'#10
+      + '     jnz @@l'#10'end;'));
   AssertEquals(Out_, Fmt(Out_));
 end;
 
 procedure TLayoutTest.TestUnitWithInitSection;
 begin
-  AssertEquals('unit u;'#10#10'interface'#10#10'implementation'#10#10'var'#10'  x: integer;'#10#10'begin' +
-    #10'  x := 1;'#10'end.',
-    Fmt('unit u;interface implementation var x:integer;begin x:=1 end.'));
+  AssertEquals('unit u;'#10#10'interface'#10#10'implementation'#10#10'var'#10'  x: integer;'#10#10'begin'
+      + #10'  x := 1;'#10'end.', Fmt('unit u;interface implementation var x:integer;begin x:=1 end.'));
 end;
 
 { TTriviaTest }
-
 procedure TTriviaTest.TestTrailingAndOwnLineComments;
 begin
   AssertEquals('  x := 1; { note }'#10'  { own line }'#10'  y := 2;'#10'{ before end }',
-    FmtBody('x := 1; { note }'#10'{ own line }'#10'y := 2;'#10'{ before end }'));
+      FmtBody('x := 1; { note }'#10'{ own line }'#10'y := 2;'#10'{ before end }'));
 end;
 
 procedure TTriviaTest.TestBlankLinesBetweenStatementsAreKeptOnce;
@@ -568,7 +553,7 @@ end;
 procedure TTriviaTest.TestMultilineCommentIsKeptVerbatim;
 begin
   AssertTrue(Contains(FmtBody('{ one'#10'   two'#10' three }'#10'x := 1'),
-    '  { one'#10'   two'#10' three }'#10'  x := 1;'));
+      '  { one'#10'   two'#10' three }'#10'  x := 1;'));
 end;
 
 procedure TTriviaTest.TestEveryCommentInEverySampleSurvives;
@@ -584,21 +569,20 @@ end;
 
 procedure TTriviaTest.TestDirectiveHugsPreviousItem;
 begin
-  AssertTrue(Contains(Fmt('unit u;'#10'interface'#10'implementation'#10'function F(n:word):word;external;'#10 +
-    '{$L f.obj}'#10'procedure P;begin end;'#10'end.'),
-    'function F(n: word): word; external;'#10'{$L f.obj}'#10#10'procedure P;'));
+  AssertTrue(Contains(Fmt('unit u;'#10'interface'#10'implementation'#10'function F(n:word):word;external;'#10
+      + '{$L f.obj}'#10'procedure P;begin end;'#10'end.'),
+      'function F(n: word): word; external;'#10'{$L f.obj}'#10#10'procedure P;'));
 end;
 
 { TEmptyStatementsTest }
-
 procedure TEmptyStatementsTest.TestEmptyBodyKeepsItsSemicolon;
 var
   Out_: string;
 begin
-  Out_ := Fmt('program a;'#10'begin'#10'  if x then;'#10'  while y do;'#10'  for i := 1 to 2 do;'#10 +
-    '  with q do;'#10'  if x then else;'#10'end.'#10);
-  AssertTrue(Contains(Out_, '  if x then;'#10'  while y do;'#10'  for i := 1 to 2 do;'#10'  with q do;'#10 +
-    '  if x then'#10'  else;'#10));
+  Out_ := Fmt('program a;'#10'begin'#10'  if x then;'#10'  while y do;'#10'  for i := 1 to 2 do;'#10
+      + '  with q do;'#10'  if x then else;'#10'end.'#10);
+  AssertTrue(Contains(Out_, '  if x then;'#10'  while y do;'#10'  for i := 1 to 2 do;'#10'  with q do;'#10
+      + '  if x then'#10'  else;'#10));
   AssertEquals(Out_, Fmt(Out_));
 end;
 
@@ -620,8 +604,8 @@ procedure TEmptyStatementsTest.TestInactiveTextHasNoTrailingBlanks;
 var
   Out_, L: string;
 begin
-  Out_ := Fmt('program a;'#10'var x: integer;'#10'  {$IFDEF DEBUG}'#10'  y: integer;   '#10'  {$ENDIF}' +
-    #10'begin'#10'end.'#10);
+  Out_ := Fmt('program a;'#10'var x: integer;'#10'  {$IFDEF DEBUG}'#10'  y: integer;   '#10'  {$ENDIF}'
+      + #10'begin'#10'end.'#10);
   for L in SplitNl(Out_) do
     AssertEquals(TrimRight(L), L);
   AssertTrue(Contains(Out_, '  y: integer;'#10'{$ENDIF}'#10));
@@ -629,20 +613,19 @@ begin
 end;
 
 { TFmtConditionalTest }
-
 const
-  CondSrc = 'program t;'#10'var a: integer;'#10'{$IFDEF DEBUG}'#10 +
-    'var   dbg  :  integer;   { not formatted }'#10'{$ELSE}'#10'var rel:integer;'#10'{$ENDIF}' +
-    #10'begin'#10'a:=1;'#10'end.'#10;
+  CondSrc = 'program t;'#10'var a: integer;'#10'{$IFDEF DEBUG}'#10
+      + 'var   dbg  :  integer;   { not formatted }'#10'{$ELSE}'#10'var rel:integer;'#10'{$ENDIF}'
+      + #10'begin'#10'a:=1;'#10'end.'#10;
 
 procedure TFmtConditionalTest.TestInactiveBranchIsVerbatim;
 begin
   AssertTrue(Contains(Fmt(CondSrc),
-    '  a: integer;'#10#10'{$IFDEF DEBUG}'#10'var   dbg  :  integer;   { not formatted }'#10 +
-    '{$ELSE}'#10'var'#10'  rel: integer;'#10'{$ENDIF}'#10#10'begin'));
+      '  a: integer;'#10#10'{$IFDEF DEBUG}'#10'var   dbg  :  integer;   { not formatted }'#10
+      + '{$ELSE}'#10'var'#10'  rel: integer;'#10'{$ENDIF}'#10#10'begin'));
   AssertTrue(Contains(FmtD(CondSrc, ['DEBUG']),
-    '{$IFDEF DEBUG}'#10'var'#10'  dbg: integer; { not formatted }'#10'{$ELSE}'#10 +
-    'var rel:integer;'#10'{$ENDIF}'#10#10'begin'));
+      '{$IFDEF DEBUG}'#10'var'#10'  dbg: integer; { not formatted }'#10'{$ELSE}'#10
+      + 'var rel:integer;'#10'{$ENDIF}'#10#10'begin'));
 end;
 
 procedure TFmtConditionalTest.TestIdempotentForBothConfigurations;
@@ -657,14 +640,12 @@ end;
 
 procedure TFmtConditionalTest.TestUnbalancedBeginEndInBranches;
 begin
-  AssertTrue(Contains(Fmt('program t;'#10'begin'#10'{$IFDEF A}'#10'if x then begin'#10'{$ELSE}'#10'if y then begin' +
-    #10'{$ENDIF}'#10'z:=1;'#10'end;'#10'end.'#10),
-    '{$IFDEF A}'#10'if x then begin'#10'{$ELSE}'#10'  if y then'#10'  begin'#10'{$ENDIF}'#10 +
-    '    z := 1;'));
+  AssertTrue(Contains(Fmt('program t;'#10'begin'#10'{$IFDEF A}'#10'if x then begin'#10'{$ELSE}'#10'if y then begin'
+      + #10'{$ENDIF}'#10'z:=1;'#10'end;'#10'end.'#10),
+      '{$IFDEF A}'#10'if x then begin'#10'{$ELSE}'#10'  if y then'#10'  begin'#10'{$ENDIF}'#10 + '    z := 1;'));
 end;
 
 { TWrappingTest }
-
 const
   WA = 'FirstVariable';
   WB = 'SecondVariable';
@@ -683,8 +664,8 @@ var
 begin
   W := TStringList.Create;
   try
-    Lines := SplitNl(FmtW(WProg('WriteLn(''first argument '', ' + WA + ', '' second argument '', ' + WB +
-      ', '' third argument '', ' + WC + ', '' fourth '', ' + WA + ');'), MaxWidth, W));
+    Lines := SplitNl(FmtW(WProg('WriteLn(''first argument '', ' + WA + ', '' second argument '', ' + WB
+        + ', '' third argument '', ' + WC + ', '' fourth '', ' + WA + ');'), MaxWidth, W));
     AssertEquals(0, W.Count);
   finally
     W.Free;
@@ -760,8 +741,8 @@ var
   Out_, L: string;
   Found: Boolean;
 begin
-  Out_ := Fmt(WProg(Format('case %s of'#10'1, 2, 3: PutImage(11 + (%s - 1) * 32, 11 + (%s - 1) * 32, pic[pole[%s, %s]], ' +
-    'NormalPut, 1, 2, 3);'#10'end;', [WA, WB, WC, WA, WB])));
+  Out_ := Fmt(WProg(Format('case %s of'#10'1, 2, 3: PutImage(11 + (%s - 1) * 32, 11 + (%s - 1) * 32, pic[pole[%s, %s]], '
+      + 'NormalPut, 1, 2, 3);'#10'end;', [WA, WB, WC, WA, WB])));
   AssertTrue(MaxLineLen(Out_) <= MaxWidth);
   Found := False;
   for L in SplitNl(Out_) do
@@ -792,8 +773,8 @@ procedure TWrappingTest.TestTokensAndCommentsSurviveAndItIsIdempotent;
 var
   Body, Out_, Flat: string;
 begin
-  Body := 'WriteLn(''first argument '', ' + WA + ', '' second argument '', ' + WB +
-    ', { keep me } '' third argument '', ' + WC + ', '' x '', ' + WA + '); { trailing }';
+  Body := 'WriteLn(''first argument '', ' + WA + ', '' second argument '', ' + WB
+      + ', { keep me } '' third argument '', ' + WC + ', '' x '', ' + WA + '); { trailing }';
   Out_ := Fmt(WProg(Body));
   Flat := FmtW(WProg(Body), 0);
   AssertEquals(NoSpace(Flat), NoSpace(Out_));
@@ -889,40 +870,38 @@ end;
 
 procedure TWrappingTest.TestNoStubLineAfterAnEarlyCut;
 begin
-  AssertEquals('program p;'#10#10'begin'#10'  if Ab(x) and (Second(FirstVariable, SecondVariable, ThirdVariable)'#10 +
-    '      + Third(FirstVariable, SecondVariable, ThirdVariable, FourthVariable) > 0) then'#10'    Halt;'#10'end.'#10,
-    Fmt(WProg('  if Ab(x) and (Second(FirstVariable, SecondVariable, ThirdVariable) + Third(FirstVariable, ' +
-    'SecondVariable, ThirdVariable, FourthVariable) > 0) then Halt;')));
+  AssertEquals('program p;'#10#10'begin'#10'  if Ab(x) and (Second(FirstVariable, SecondVariable, ThirdVariable)'#10
+      + '      + Third(FirstVariable, SecondVariable, ThirdVariable, FourthVariable) > 0) then'#10'    Halt;'#10'end.'#10,
+      Fmt(WProg('  if Ab(x) and (Second(FirstVariable, SecondVariable, ThirdVariable) + Third(FirstVariable, '
+      + 'SecondVariable, ThirdVariable, FourthVariable) > 0) then Halt;')));
 end;
 
 { TElseIfAndVariantsTest }
-
 const
-  Rec = 'program p;'#10 +
-    'type R = record a, b: Integer; case Tag: Byte of 0: (p: Word); 1: (q: Char; r: string[3]); 2: (x: Integer; y: Integer;); 3: (n: record u, v: Integer end); 4: (case Sub: Boolean of True: (m: Byte; k: Byte); False: ()); 5: (); end;' +
-    #10'begin'#10'end.'#10;
+  Rec = 'program p;'#10
+      + 'type R = record a, b: Integer; case Tag: Byte of 0: (p: Word); 1: (q: Char; r: string[3]); 2: (x: Integer; y: Integer;); 3: (n: record u, v: Integer end); 4: (case Sub: Boolean of True: (m: Byte; k: Byte); False: ()); 5: (); end;'
+      + #10'begin'#10'end.'#10;
 
 procedure TElseIfAndVariantsTest.TestElseIfChainIsFlat;
 begin
-  AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2'#10'  else if c then'#10 +
-    '  begin'#10'    x := 3;'#10'  end'#10'  else'#10'    x := 4;',
-    FmtBody('if a then x:=1 else if b then x:=2 else if c then begin x:=3 end else x:=4'));
+  AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2'#10'  else if c then'#10
+      + '  begin'#10'    x := 3;'#10'  end'#10'  else'#10'    x := 4;',
+      FmtBody('if a then x:=1 else if b then x:=2 else if c then begin x:=3 end else x:=4'));
 end;
 
 procedure TElseIfAndVariantsTest.TestElseIfWithoutFinalElseAndIfInsideCompoundElse;
 begin
   AssertEquals('  if a then'#10'    x := 1'#10'  else if b then'#10'    x := 2;',
-    FmtBody('if a then x:=1 else if b then x:=2'));
-  AssertEquals('  if a then'#10'    x := 1'#10'  else'#10'  begin'#10'    if b then'#10'      x := 2;'#10 +
-    '  end;',
-    FmtBody('if a then x:=1 else begin if b then x:=2 end'));
+      FmtBody('if a then x:=1 else if b then x:=2'));
+  AssertEquals('  if a then'#10'    x := 1'#10'  else'#10'  begin'#10'    if b then'#10'      x := 2;'#10 + '  end;',
+      FmtBody('if a then x:=1 else begin if b then x:=2 end'));
 end;
 
 procedure TElseIfAndVariantsTest.TestElseIfInACaseBranch;
 begin
-  AssertEquals('  case c of'#10'    1:'#10'      if a then'#10'        x := 1'#10'      else if b then' +
-    #10'        x := 2'#10'      else'#10'        x := 3;'#10'  end;',
-    FmtBody('case c of 1: if a then x:=1 else if b then x:=2 else x:=3 end'));
+  AssertEquals('  case c of'#10'    1:'#10'      if a then'#10'        x := 1'#10'      else if b then'
+      + #10'        x := 2'#10'      else'#10'        x := 3;'#10'  end;',
+      FmtBody('case c of 1: if a then x:=1 else if b then x:=2 else x:=3 end'));
 end;
 
 procedure TElseIfAndVariantsTest.TestCommentsAroundElseIfSurvive;
@@ -933,7 +912,7 @@ begin
   for C in Strs(['{ one }', '{ two }', '{ three }', '{ four }']) do
     AssertTrue(C, Contains(Out_, C));
   AssertEquals('program p;'#10#10'begin'#10 + Out_ + #10'end.'#10,
-    Fmt('program p;'#10'begin'#10 + Out_ + #10'end.'#10));
+      Fmt('program p;'#10'begin'#10 + Out_ + #10'end.'#10));
 end;
 
 procedure TElseIfAndVariantsTest.TestEveryVariantDeclarationHasItsOwnLine;
@@ -941,14 +920,13 @@ var
   Lines: TStringArray;
 begin
   Lines := SplitNl(Fmt(Rec));
-  AssertEquals('type'#10'  R = record'#10'    a, b: Integer;'#10'    case Tag: Byte of'#10 +
-    '      0: (p: Word);'#10'      1: ('#10'        q: Char;'#10'        r: string[3];'#10 +
-    '      );'#10'      2: ('#10'        x: Integer;'#10'        y: Integer;'#10'      );'#10 +
-    '      3: ('#10'        n: record'#10'          u, v: Integer;'#10'        end'#10 +
-    '      );'#10'      4: ('#10'        case Sub: Boolean of'#10'          True: ('#10 +
-    '            m: Byte;'#10'            k: Byte;'#10'          );'#10'          False: ();' +
-    #10'      );'#10'      5: ();'#10'  end;',
-    JoinNl(Lines, 2, 30));
+  AssertEquals('type'#10'  R = record'#10'    a, b: Integer;'#10'    case Tag: Byte of'#10
+      + '      0: (p: Word);'#10'      1: ('#10'        q: Char;'#10'        r: string[3];'#10
+      + '      );'#10'      2: ('#10'        x: Integer;'#10'        y: Integer;'#10'      );'#10
+      + '      3: ('#10'        n: record'#10'          u, v: Integer;'#10'        end'#10
+      + '      );'#10'      4: ('#10'        case Sub: Boolean of'#10'          True: ('#10
+      + '            m: Byte;'#10'            k: Byte;'#10'          );'#10'          False: ();'
+      + #10'      );'#10'      5: ();'#10'  end;', JoinNl(Lines, 2, 30));
 end;
 
 procedure TElseIfAndVariantsTest.TestVariantsAreStableAndKeepTheSameTokens;
@@ -965,11 +943,10 @@ end;
 
 procedure TElseIfAndVariantsTest.TestSemicolonInsideAVariantOneFieldNoneSeveralAll;
 
-  function F(const V: string): string;
-  begin
-    Result := Fmt('program p;'#10'type R = record case Byte of ' + V + ' end;'#10'begin end.'#10);
-  end;
-
+function F(const V: string): string;
+begin
+  Result := Fmt('program p;'#10'type R = record case Byte of ' + V + ' end;'#10'begin end.'#10);
+end;
 var
   V: string;
 begin
@@ -978,7 +955,7 @@ begin
   for V in Strs(['0: (a: Byte);', '0: (a: Byte;);']) do
     AssertTrue(V, Contains(F(V), '      0: (a: Byte);'#10));
   AssertTrue(Contains(F('0: (n: record u: Byte end;);'),
-    '      0: ('#10'        n: record'#10'          u: Byte;'#10'        end'#10'      );'#10));
+      '      0: ('#10'        n: record'#10'          u: Byte;'#10'        end'#10'      );'#10));
   AssertTrue(Contains(F('0: ();'), '      0: ();'#10));
 end;
 
@@ -986,9 +963,8 @@ procedure TElseIfAndVariantsTest.TestCommentOnADroppedSemicolonIsKept;
 var
   Out_: string;
 begin
-  Out_ := Fmt('program p;'#10 +
-    'type R = record case Byte of 0: (z: Word; { c } ); 1: ({ d } w: Word); end;'#10 +
-    'begin end.'#10);
+  Out_ := Fmt('program p;'#10 + 'type R = record case Byte of 0: (z: Word; { c } ); 1: ({ d } w: Word); end;'#10
+      + 'begin end.'#10);
   AssertTrue(Contains(Out_, '      0: (z: Word { c });'));
   AssertTrue(Contains(Out_, '      1: ({ d } w: Word);'));
   AssertEquals(Out_, Fmt(Out_));
@@ -998,8 +974,8 @@ procedure TElseIfAndVariantsTest.TestCommentsBetweenVariantFieldsSurvive;
 var
   Src, Out_, C: string;
 begin
-  Src := 'program p;'#10'type R = record case Byte of'#10'0: ( { first }'#10'a: Byte; { after a }' +
-    #10'{ before b }'#10'b: Byte'#10'{ last } ); end;'#10'begin end.'#10;
+  Src := 'program p;'#10'type R = record case Byte of'#10'0: ( { first }'#10'a: Byte; { after a }'
+      + #10'{ before b }'#10'b: Byte'#10'{ last } ); end;'#10'begin end.'#10;
   Out_ := Fmt(Src);
   for C in Strs(['{ first }', '{ after a }', '{ before b }', '{ last }']) do
     AssertTrue(C, Contains(Out_, C));
@@ -1010,30 +986,28 @@ end;
 procedure TElseIfAndVariantsTest.TestPlainRecordsStillOneFieldGroupPerLine;
 begin
   AssertTrue(Contains(Fmt('program p;'#10'type R = record a, b: Integer; c: Byte; end;'#10'begin end.'#10),
-    '    a, b: Integer;'#10'    c: Byte;'#10'  end;'));
+      '    a, b: Integer;'#10'    c: Byte;'#10'  end;'));
 end;
 
 { TFmtObjectsTest }
-
 const
-  ObjSrc = 'unit u;interface'#10'type'#10'  PShape=^TShape;'#10'  TShape  =  object (TBase)'#10 +
-    '    x,y:Integer;   { pos }'#10'  private'#10'   z:Byte;'#10'  public'#10#10 +
-    '    constructor Init(AX,AY:Integer);'#10'    destructor Done;virtual;   { bye }'#10 +
-    '    procedure Draw ;virtual;'#10'    function Area:Integer;far;'#10'  end;'#10 +
-    '  TPt=record a,b:Integer;procedure Move(d:Integer);end;'#10'  TE=object end;'#10 +
-    'implementation'#10'constructor TShape.Init(AX,AY:Integer);'#10'begin'#10 +
-    'inherited Init(AX,AY);'#10'  inherited;'#10'  x:=inherited Area+1;'#10 +
-    '  if x>0 then inherited Draw else inherited Done;'#10'end;'#10'end.'#10;
-  ObjWant = 'unit u;'#10#10'interface'#10#10'type'#10'  PShape = ^TShape;'#10 +
-    '  TShape = object(TBase)'#10'    x, y: Integer; { pos }'#10'  private'#10'    z: Byte;' +
-    #10'  public'#10'    constructor Init(AX, AY: Integer);'#10 +
-    '    destructor Done; virtual; { bye }'#10'    procedure Draw; virtual;'#10 +
-    '    function Area: Integer; far;'#10'  end;'#10'  TPt = record'#10'    a, b: Integer;'#10 +
-    '    procedure Move(d: Integer);'#10'  end;'#10'  TE = object'#10'  end;'#10#10 +
-    'implementation'#10#10'constructor TShape.Init(AX, AY: Integer);'#10'begin'#10 +
-    '  inherited Init(AX, AY);'#10'  inherited;'#10'  x := inherited Area + 1;'#10 +
-    '  if x > 0 then'#10'    inherited Draw'#10'  else'#10'    inherited Done;'#10'end;'#10#10 +
-    'end.'#10;
+  ObjSrc = 'unit u;interface'#10'type'#10'  PShape=^TShape;'#10'  TShape  =  object (TBase)'#10
+      + '    x,y:Integer;   { pos }'#10'  private'#10'   z:Byte;'#10'  public'#10#10
+      + '    constructor Init(AX,AY:Integer);'#10'    destructor Done;virtual;   { bye }'#10
+      + '    procedure Draw ;virtual;'#10'    function Area:Integer;far;'#10'  end;'#10
+      + '  TPt=record a,b:Integer;procedure Move(d:Integer);end;'#10'  TE=object end;'#10
+      + 'implementation'#10'constructor TShape.Init(AX,AY:Integer);'#10'begin'#10
+      + 'inherited Init(AX,AY);'#10'  inherited;'#10'  x:=inherited Area+1;'#10
+      + '  if x>0 then inherited Draw else inherited Done;'#10'end;'#10'end.'#10;
+  ObjWant = 'unit u;'#10#10'interface'#10#10'type'#10'  PShape = ^TShape;'#10
+      + '  TShape = object(TBase)'#10'    x, y: Integer; { pos }'#10'  private'#10'    z: Byte;'
+      + #10'  public'#10'    constructor Init(AX, AY: Integer);'#10
+      + '    destructor Done; virtual; { bye }'#10'    procedure Draw; virtual;'#10
+      + '    function Area: Integer; far;'#10'  end;'#10'  TPt = record'#10'    a, b: Integer;'#10
+      + '    procedure Move(d: Integer);'#10'  end;'#10'  TE = object'#10'  end;'#10#10
+      + 'implementation'#10#10'constructor TShape.Init(AX, AY: Integer);'#10'begin'#10
+      + '  inherited Init(AX, AY);'#10'  inherited;'#10'  x := inherited Area + 1;'#10
+      + '  if x > 0 then'#10'    inherited Draw'#10'  else'#10'    inherited Done;'#10'end;'#10#10 + 'end.'#10;
 
 procedure TFmtObjectsTest.TestLayout;
 begin
@@ -1047,8 +1021,8 @@ end;
 
 procedure TFmtObjectsTest.TestSectionMarkersBecomeLowerCaseWhenNormalising;
 begin
-  AssertTrue(Contains(FormatSource('program t;'#10'type T = object'#10'  x: Integer;'#10'  PRIVATE'#10'  y: Byte;'#10'end;'#10 +
-    'begin end.'#10, DefaultDefines, MaxWidth, nil, True, nil), #10'  private'#10));
+  AssertTrue(Contains(FormatSource('program t;'#10'type T = object'#10'  x: Integer;'#10'  PRIVATE'#10'  y: Byte;'#10'end;'#10
+      + 'begin end.'#10, DefaultDefines, MaxWidth, nil, True, nil), #10'  private'#10));
 end;
 
 procedure TFmtObjectsTest.TestCommentsAndTokensSurvive;
@@ -1064,8 +1038,8 @@ procedure TFmtObjectsTest.TestObjectInsideAnInactiveBranchIsCopied;
 var
   Out_: string;
 begin
-  Out_ := Fmt('program t;'#10'type'#10'  T = object'#10'    x: Integer;'#10'{$IFDEF NOPE}'#10 +
-    '    y:integer;'#10'{$ENDIF}'#10'  end;'#10'begin'#10'end.'#10);
+  Out_ := Fmt('program t;'#10'type'#10'  T = object'#10'    x: Integer;'#10'{$IFDEF NOPE}'#10
+      + '    y:integer;'#10'{$ENDIF}'#10'  end;'#10'begin'#10'end.'#10);
   AssertTrue(Contains(Out_, '{$IFDEF NOPE}'#10'    y:integer;'#10'{$ENDIF}'));
   AssertTrue(Contains(Out_, '  T = object'#10'    x: Integer;'));
 end;
@@ -1082,19 +1056,18 @@ begin
       Params := Params + '; ';
     Params := Params + 'a' + IntToStr(I) + ': Integer';
   end;
-  AssertTrue(MaxLineLen(Fmt('program t;'#10'type T = object'#10' procedure P(' + Params +
-    ');'#10' end;'#10'begin end.'#10)) <= TpLineLimit);
+  AssertTrue(MaxLineLen(Fmt('program t;'#10'type T = object'#10' procedure P(' + Params
+      + ');'#10' end;'#10'begin end.'#10)) <= TpLineLimit);
 end;
 
 { TRefusalsTest }
-
 procedure TRefusalsTest.TestSyntaxErrorsAreNotFormatted;
 var
   Bad: string;
   Raised: Boolean;
 begin
   for Bad in Strs(['program t; begin x := ; end.', 'program t; begin if then x := 1; end.',
-    'program t; begin x := 1 end']) do
+      'program t; begin x := 1 end']) do
   begin
     Raised := False;
     try
@@ -1123,5 +1096,5 @@ end;
 
 initialization
   RegisterTests([TGoldenTest, TLayoutTest, TTriviaTest, TEmptyStatementsTest, TFmtConditionalTest, TWrappingTest,
-    TElseIfAndVariantsTest, TFmtObjectsTest, TRefusalsTest]);
+      TElseIfAndVariantsTest, TFmtObjectsTest, TRefusalsTest]);
 end.

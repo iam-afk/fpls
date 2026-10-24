@@ -1,6 +1,6 @@
 unit fpindex;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -14,22 +14,17 @@ type
   TDirEntry = record
     Name, Full: string;
   end;
-
   TDirEntries = array of TDirEntry;
-
   TDirInfo = record
     Key: string;
     MTimeNs: Int64;
     Entries: TDirEntries;
   end;
-
   TPathList = record
     Key: string;
     Paths: TStringArray;
   end;
-
   TPathLists = array of TPathList;
-
   TProjectIndex = class
   private
     FDirs: array of TDirInfo;
@@ -158,16 +153,15 @@ var
   St: TStamp;
   Kept: array of TDirInfo;
 
-  function WasSeen(const X: string): Boolean;
-  var
-    Y: string;
-  begin
-    for Y in Seen do
-      if Y = X then
-        Exit(True);
-    Result := False;
-  end;
-
+function WasSeen(const X: string): Boolean;
+var
+  Y: string;
+begin
+  for Y in Seen do
+    if Y = X then
+      Exit(True);
+  Result := False;
+end;
 begin
   Now := MonotonicSeconds;
   FLock.Acquire;
@@ -271,17 +265,16 @@ var
   K, I, J: Integer;
   E: TDirEntry;
 
-  function Before(const A, B: string): Boolean;
-  var
-    XA, XB: Boolean;
-  begin
-    XA := LowerText(ExtOf(A)) <> '.pas';
-    XB := LowerText(ExtOf(B)) <> '.pas';
-    if XA <> XB then
-      Exit(not XA);
-    Result := CompareStr(LowerText(A), LowerText(B)) < 0;
-  end;
-
+function Before(const A, B: string): Boolean;
+var
+  XA, XB: Boolean;
+begin
+  XA := LowerText(ExtOf(A)) <> '.pas';
+  XB := LowerText(ExtOf(B)) <> '.pas';
+  if XA <> XB then
+    Exit(not XA);
+  Result := CompareStr(LowerText(A), LowerText(B)) < 0;
+end;
 begin
   FUnits := nil;
   FFiles := nil;
@@ -330,19 +323,18 @@ var
   I, J, TD: Integer;
   T: string;
 
-  function Before(DA: Integer; const A: string; DB: Integer; const B: string): Boolean;
-  var
-    XA, XB: Boolean;
-  begin
-    if DA <> DB then
-      Exit(DA < DB);
-    XA := LowerText(ExtOf(A)) <> '.pas';
-    XB := LowerText(ExtOf(B)) <> '.pas';
-    if XA <> XB then
-      Exit(not XA);
-    Result := CompareStr(LowerText(A), LowerText(B)) < 0;
-  end;
-
+function Before(DA: Integer; const A: string; DB: Integer; const B: string): Boolean;
+var
+  XA, XB: Boolean;
+begin
+  if DA <> DB then
+    Exit(DA < DB);
+  XA := LowerText(ExtOf(A)) <> '.pas';
+  XB := LowerText(ExtOf(B)) <> '.pas';
+  if XA <> XB then
+    Exit(not XA);
+  Result := CompareStr(LowerText(A), LowerText(B)) < 0;
+end;
 begin
   Result := Copy(Paths);
   Dist := nil;
@@ -455,7 +447,7 @@ end;
 
 function TProjectIndex.Duplicates: TPathLists;
 const
-  Exts: array[0..1] of string = ('.pas', '.tpu');
+  Exts: array [0..1] of string = ('.pas', '.tpu');
 var
   L: TPathList;
   P, Ext: string;

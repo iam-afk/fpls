@@ -1,6 +1,6 @@
 program fpsemacli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   Classes, SysUtils, fpenc, fplex, fpparse, fpsema, fpos, fpinstall, fpchain;
@@ -128,7 +128,7 @@ begin
     if S = '' then
       S := '-';
     Lines.Add(Format('renamed %d identifiers; unresolved %d; uncertain %d; units not found: %s',
-      [Rep.Renamed, Length(Rep.Unresolved), Length(Rep.Uncertain), S]));
+        [Rep.Renamed, Length(Rep.Unresolved), Length(Rep.Uncertain), S]));
     S := '';
     for I := 0 to Names.Count - 1 do
       if I < 80 then

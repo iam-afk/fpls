@@ -1,6 +1,6 @@
 unit tp7types;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -9,13 +9,11 @@ uses
 
 type
   TTyKind = (tyUnknown, tyVoid, tyInt, tyReal, tyBool, tyChar, tyString, tyEnum, tySet, tyArray, tyRecord, tyObject,
-    tyPointer, tyFile, tyProc, tyNil);
+      tyPointer, tyFile, tyProc, tyNil);
   TLazyKind = (lzNone, lzValue, lzTypeSym, lzTDesc, lzHeritage);
-
   TTy = class;
   TTypes = class;
   TTys = array of TTy;
-
   TSpec = class
   public
     Kind: string;
@@ -23,9 +21,7 @@ type
     Name: string;
     Open: Boolean;
   end;
-
   TSpecs = array of TSpec;
-
   TTy = class
   private
     FTarget, FAnc: TTy;
@@ -62,7 +58,6 @@ type
     function Ancestor: TTy;
     procedure SetTarget(T: TTy);
   end;
-
   TTypes = class
   private
     FArena: TObjectList;
@@ -87,40 +82,32 @@ type
     function SpecsOfParams(Params: TNode; Scope: TScope; Binder: TBinder): TSpecs;
     function SpecsOfSym(Sym: TSym; out Specs: TSpecs): Boolean;
   end;
-
   TR = record
     Ty: TTy;
     LValue: Boolean;
     Sym: TSym;
     Tok: TToken;
   end;
-
   TRs = array of TR;
-
   TRefSource = class
   public
     function Ref(Tok: TToken): TSym; virtual; abstract;
   end;
-
   TBinderRefs = class(TRefSource)
   public
     Binder: TBinder;
     constructor Create(ABinder: TBinder);
     function Ref(Tok: TToken): TSym; override;
   end;
-
   TReportProc = procedure(Tok: TToken; const Msg: string) of object;
   TCallProc = procedure(const Name: string; const Specs: TSpecs; const Args: TNodes) of object;
-
   TStateKind = (stValue, stRoutine, stType, stBuiltin, stUnknown);
-
   TState = record
     Kind: TStateKind;
     Ty: TTy;
     LValue: Boolean;
     Sym: TSym;
   end;
-
   TTyper = class
   private
     FDone: TPtrMap;
@@ -151,7 +138,6 @@ type
     function Expr(E: TObject; ProcVal: Boolean = False): TR;
     function Designator(D: TNode; Lhs: Boolean = False; ProcVal: Boolean = False): TR;
   end;
-
   TChecker = class
   private
     FRefs: TBinderRefs;
@@ -168,24 +154,20 @@ type
     destructor Destroy; override;
     procedure Run;
   end;
-
   TInlayParam = record
     Tok: TToken;
     Text: string;
   end;
-
   TInlayEnd = record
     Tok: TToken;
     Name: string;
     Lines: Integer;
   end;
-
   TInlayData = record
     Params: array of TInlayParam;
     Consts: array of TInlayParam;
     Ends: array of TInlayEnd;
   end;
-
   TExprAt = class
   public
     Types: TTypes;
@@ -197,19 +179,29 @@ type
 
 var
   UnknownTy, VoidTy, NilTy, ByteTy, ShortIntTy, IntegerTy, WordTy, LongintTy, RealTy, SingleTy, DoubleTy, ExtendedTy,
-    CompTy, BooleanTy, ByteBoolTy, WordBoolTy, LongBoolTy, CharTy, StringTy, PointerTy, TextTy, UntypedFileTy,
-    FloatTy: TTy;
+      CompTy, BooleanTy, ByteBoolTy, WordBoolTy, LongBoolTy, CharTy, StringTy, PointerTy, TextTy, UntypedFileTy,
+      FloatTy: TTy;
 
 function Show(T: TTy): string;
+
 function AssignError(Dst, Src: TTy): string;
+
 function VarParamError(SpecTy, Arg: TTy): string;
+
 function Derives(T, Anc: TTy): Boolean;
+
 function IsOrdinal(T: TTy): Boolean;
+
 procedure CheckTypes(Res: TParseResult; Binder: TBinder; Provider: TProvider; Report: TReportProc);
+
 function ConstTypeName(T: TTy): string;
+
 function InlayData(Res: TParseResult; Binder: TBinder; Provider: TProvider): TInlayData;
+
 procedure RoutineNamesOf(R: TNode; out OwnerName, Name: string);
+
 function TypeText(T: TTy; Depth: Integer = 0): string;
+
 function ExprAt(Tree: TNode; RefOf: TRefSource; Provider: TProvider; Tok: TToken): TExprAt;
 
 implementation
@@ -223,8 +215,8 @@ var
 
 const
   OrdinalKinds = [tyInt, tyBool, tyChar, tyEnum];
-  KindNames: array[TTyKind] of string = ('unknown', 'void', 'int', 'real', 'bool', 'char', 'string', 'enum', 'set',
-    'array', 'record', 'object', 'pointer', 'file', 'proc', 'nil');
+  KindNames: array [TTyKind] of string = ('unknown', 'void', 'int', 'real', 'bool', 'char', 'string', 'enum', 'set',
+      'array', 'record', 'object', 'pointer', 'file', 'proc', 'nil');
 
 function MakeBuiltin(Kind: TTyKind; const Name: string): TTy;
 begin
@@ -265,8 +257,7 @@ begin
     'string': Result := StringTy;
     'pointer': Result := PointerTy;
     'text': Result := TextTy;
-  else
-    Result := nil;
+    else Result := nil;
   end;
 end;
 
@@ -276,25 +267,20 @@ begin
 end;
 
 { TTy }
-
 function TTy.Target: TTy;
 var
   T: TTy;
 begin
   case TargetKind of
-    lzValue:
-      Exit(FTarget);
-    lzTypeSym:
-      begin
-        if (LazySym <> nil) and (LazySym.Kind = skType) then
-          T := Types.OfTypeSym(LazySym)
-        else
-          T := UnknownTy;
-      end;
-    lzTDesc:
-      T := Types.OfTDesc(LazyDesc, LazyHome);
-  else
-    Exit(nil);
+    lzValue: Exit(FTarget);
+    lzTypeSym: begin
+      if (LazySym <> nil) and (LazySym.Kind = skType) then
+        T := Types.OfTypeSym(LazySym)
+      else
+        T := UnknownTy;
+    end;
+    lzTDesc: T := Types.OfTDesc(LazyDesc, LazyHome);
+    else Exit(nil);
   end;
   FTarget := T;
   TargetKind := lzValue;
@@ -313,20 +299,16 @@ var
   T: TTy;
 begin
   case AncKind of
-    lzValue:
-      Exit(FAnc);
-    lzHeritage:
-      begin
-        S := LazyBinder.TypeSym(LazyNode, LazyScope);
-        if (S <> nil) and (S.Kind = skType) then
-          T := Types.OfTypeSym(S)
-        else
-          T := UnknownTy;
-      end;
-    lzTDesc:
-      T := Types.OfTDesc(AncDesc, AncHome);
-  else
-    Exit(nil);
+    lzValue: Exit(FAnc);
+    lzHeritage: begin
+      S := LazyBinder.TypeSym(LazyNode, LazyScope);
+      if (S <> nil) and (S.Kind = skType) then
+        T := Types.OfTypeSym(S)
+      else
+        T := UnknownTy;
+    end;
+    lzTDesc: T := Types.OfTDesc(AncDesc, AncHome);
+    else Exit(nil);
   end;
   FAnc := T;
   AncKind := lzValue;
@@ -334,7 +316,6 @@ begin
 end;
 
 { rules }
-
 function Show(T: TTy): string;
 var
   Tg: TTy;
@@ -354,63 +335,48 @@ begin
         Result := 'string constant'
       else
         Result := 'string';
-    tyPointer:
-      begin
-        Tg := T.Target;
-        if Tg <> nil then
-          Result := '^' + Show(Tg)
-        else
-          Result := 'Pointer';
-      end;
+    tyPointer: begin
+      Tg := T.Target;
+      if Tg <> nil then
+        Result := '^' + Show(Tg)
+      else
+        Result := 'Pointer';
+    end;
     tySet:
       if T.Elem <> nil then
         Result := 'set of ' + Show(T.Elem)
       else
         Result := 'set';
-    tyArray:
-      Result := 'array';
+    tyArray: Result := 'array';
     tyProc:
       if T.Result <> nil then
         Result := 'function'
       else
         Result := 'procedure';
-    tyEnum:
-      Result := 'enumeration';
-    tyRecord:
-      Result := 'record';
-    tyObject:
-      Result := 'object';
-    tyFile:
-      Result := 'file';
-    tyReal:
-      Result := 'Real';
-    tyChar:
-      Result := 'Char';
-    tyBool:
-      Result := 'Boolean';
-    tyNil:
-      Result := 'nil';
-  else
-    Result := KindNames[T.Kind];
+    tyEnum: Result := 'enumeration';
+    tyRecord: Result := 'record';
+    tyObject: Result := 'object';
+    tyFile: Result := 'file';
+    tyReal: Result := 'Real';
+    tyChar: Result := 'Char';
+    tyBool: Result := 'Boolean';
+    tyNil: Result := 'nil';
+    else Result := KindNames[T.Kind];
   end;
 end;
 
 function OrdinalHost(T: TTy): TTy;
 begin
   case T.Kind of
-    tyInt:
-      Result := IntHost;
-    tyBool:
-      Result := BoolHost;
-    tyChar:
-      Result := CharHost;
+    tyInt: Result := IntHost;
+    tyBool: Result := BoolHost;
+    tyChar: Result := CharHost;
     tyEnum:
       if T.Host <> nil then
         Result := T.Host
       else
         Result := T;
-  else
-    Result := nil;
+    else Result := nil;
   end;
 end;
 
@@ -453,98 +419,90 @@ begin
     Exit;
   Bad := 'cannot assign ' + Show(Src) + ' to ' + Show(Dst);
   case Dst.Kind of
-    tyInt:
-      begin
-        if Src.Kind <> tyInt then
-          Exit(Bad);
-        if Src.HasValue and Dst.HasLo and OutOfRange(Dst, Src.Value) then
-          Exit(Format('constant %d is out of range for %s (%d..%d)', [Src.Value, Show(Dst), Dst.Lo, Dst.Hi]));
-      end;
+    tyInt: begin
+      if Src.Kind <> tyInt then
+        Exit(Bad);
+      if Src.HasValue and Dst.HasLo and OutOfRange(Dst, Src.Value) then
+        Exit(Format('constant %d is out of range for %s (%d..%d)', [Src.Value, Show(Dst), Dst.Lo, Dst.Hi]));
+    end;
     tyReal:
       if not (Src.Kind in [tyInt, tyReal]) then
         Result := Bad;
     tyBool:
       if Src.Kind <> tyBool then
         Result := Bad;
-    tyChar:
-      begin
-        if Src.Kind <> tyChar then
-          Exit(Bad);
-        if Src.HasValue and Dst.HasLo and OutOfRange(Dst, Src.Value) then
-          Exit('constant is out of range for ' + Show(Dst));
-      end;
+    tyChar: begin
+      if Src.Kind <> tyChar then
+        Exit(Bad);
+      if Src.HasValue and Dst.HasLo and OutOfRange(Dst, Src.Value) then
+        Exit('constant is out of range for ' + Show(Dst));
+    end;
     tyString:
       if not ((Src.Kind in [tyString, tyChar]) or IsCharArray(Src) or (Src.Kind = tyPointer)) then
         Result := Bad;
-    tyEnum:
+    tyEnum: begin
+      if Src.Kind <> tyEnum then
+        Exit(Bad);
+      if OrdinalHost(Dst) <> OrdinalHost(Src) then
+        Result := Bad;
+    end;
+    tySet: begin
+      if Src.Kind <> tySet then
+        Exit(Bad);
+      A := Dst.Elem;
+      B := Src.Elem;
+      if (A = nil) or (B = nil) or (A.Kind = tyUnknown) or (B.Kind = tyUnknown) then
+        Exit;
+      HA := OrdinalHost(A);
+      HB := OrdinalHost(B);
+      if not ((HA = nil) or (HB = nil) or (HA = HB)) then
+        Result := Bad;
+    end;
+    tyPointer: begin
+      if Src.Kind = tyNil then
+        Exit;
+      if Src.Kind in [tyString, tyArray] then
       begin
-        if Src.Kind <> tyEnum then
-          Exit(Bad);
-        if OrdinalHost(Dst) <> OrdinalHost(Src) then
-          Result := Bad;
+        if ((Dst.Target <> nil) and (Dst.Target.Kind = tyChar)) or (Src.Kind = tyArray) then
+          Exit;
+        Exit(Bad);
       end;
-    tySet:
-      begin
-        if Src.Kind <> tySet then
-          Exit(Bad);
-        A := Dst.Elem;
-        B := Src.Elem;
-        if (A = nil) or (B = nil) or (A.Kind = tyUnknown) or (B.Kind = tyUnknown) then
-          Exit;
-        HA := OrdinalHost(A);
-        HB := OrdinalHost(B);
-        if not ((HA = nil) or (HB = nil) or (HA = HB)) then
-          Result := Bad;
-      end;
-    tyPointer:
-      begin
-        if Src.Kind = tyNil then
-          Exit;
-        if Src.Kind in [tyString, tyArray] then
-        begin
-          if ((Dst.Target <> nil) and (Dst.Target.Kind = tyChar)) or (Src.Kind = tyArray) then
-            Exit;
-          Exit(Bad);
-        end;
-        if Src.Kind <> tyPointer then
-          Exit(Bad);
-        A := Dst.Target;
-        B := Src.Target;
-        if (A = nil) or (B = nil) or (A = B) or (A.Kind = tyUnknown) or (B.Kind = tyUnknown) then
-          Exit;
-        if A.Kind <> B.Kind then
-          Exit(Bad);
-        if (A.Kind = tyObject) and (Derives(B, A) or Derives(A, B)) then
-          Exit;
-        if (A.Kind in [tyRecord, tyObject]) and (A.Sym <> nil) and (B.Sym <> nil) then
-          Exit(Bad);
-      end;
+      if Src.Kind <> tyPointer then
+        Exit(Bad);
+      A := Dst.Target;
+      B := Src.Target;
+      if (A = nil) or (B = nil) or (A = B) or (A.Kind = tyUnknown) or (B.Kind = tyUnknown) then
+        Exit;
+      if A.Kind <> B.Kind then
+        Exit(Bad);
+      if (A.Kind = tyObject) and (Derives(B, A) or Derives(A, B)) then
+        Exit;
+      if (A.Kind in [tyRecord, tyObject]) and (A.Sym <> nil) and (B.Sym <> nil) then
+        Exit(Bad);
+    end;
     tyProc:
       if not (Src.Kind in [tyNil, tyProc, tyPointer]) then
         Result := Bad;
-    tyObject:
-      begin
-        if Src.Kind <> tyObject then
-          Exit(Bad);
-        if not (Derives(Src, Dst) or (Dst.Sym = nil) or (Src.Sym = nil)) then
-          Result := Bad;
-      end;
-    tyRecord:
-      begin
-        if Src.Kind <> tyRecord then
-          Exit(Bad);
-        if not ((Dst.Sym = nil) or (Src.Sym = nil)) then
-          Result := Bad;
-      end;
-    tyArray:
-      begin
-        if (Src.Kind = tyString) and IsCharArray(Dst) then
-          Exit;
-        if Src.Kind <> tyArray then
-          Exit(Bad);
-        if not ((Dst.Sym = nil) or (Src.Sym = nil)) then
-          Result := Bad;
-      end;
+    tyObject: begin
+      if Src.Kind <> tyObject then
+        Exit(Bad);
+      if not (Derives(Src, Dst) or (Dst.Sym = nil) or (Src.Sym = nil)) then
+        Result := Bad;
+    end;
+    tyRecord: begin
+      if Src.Kind <> tyRecord then
+        Exit(Bad);
+      if not ((Dst.Sym = nil) or (Src.Sym = nil)) then
+        Result := Bad;
+    end;
+    tyArray: begin
+      if (Src.Kind = tyString) and IsCharArray(Dst) then
+        Exit;
+      if Src.Kind <> tyArray then
+        Exit(Bad);
+      if not ((Dst.Sym = nil) or (Src.Sym = nil)) then
+        Result := Bad;
+    end;
     tyFile:
       if Src.Kind <> tyFile then
         Result := Bad;
@@ -582,7 +540,6 @@ begin
 end;
 
 { TTypes }
-
 constructor TTypes.Create(AProvider: TProvider);
 begin
   Provider := AProvider;
@@ -676,37 +633,33 @@ end;
 function TTypes.OfSymUncached(Sym: TSym): TTy;
 begin
   case Sym.Kind of
-    skVar, skParam, skField:
-      begin
-        if Sym.Lib then
-          Exit(OfTDesc(Sym.TDesc, Sym.Home));
-        if Sym.Implicit and (Sym.Owner <> nil) then
-          Exit(OfTypeSym(Sym.Owner));
-        if Sym.TNode = nil then
-          Exit(UnknownTy);
-        Result := OfTNode(Sym.TNode, Sym.Scope, Sym.Binder);
-      end;
-    skConst:
-      Result := ConstTy(Sym);
+    skVar, skParam, skField: begin
+      if Sym.Lib then
+        Exit(OfTDesc(Sym.TDesc, Sym.Home));
+      if Sym.Implicit and (Sym.Owner <> nil) then
+        Exit(OfTypeSym(Sym.Owner));
+      if Sym.TNode = nil then
+        Exit(UnknownTy);
+      Result := OfTNode(Sym.TNode, Sym.Scope, Sym.Binder);
+    end;
+    skConst: Result := ConstTy(Sym);
     skEnum:
       if Sym.TNode <> nil then
         Result := OfTNode(Sym.TNode, Sym.Scope, Sym.Binder)
       else
         Result := UnknownTy;
-    skRoutine:
+    skRoutine: begin
+      if Sym.Lib then
       begin
-        if Sym.Lib then
-        begin
-          if Sym.TDesc <> nil then
-            Exit(OfTDesc(Sym.TDesc, Sym.Home));
-          Exit(VoidTy);
-        end;
-        if Sym.TNode = nil then
-          Exit(VoidTy);
-        Result := OfTNode(Sym.TNode, Sym.Scope, Sym.Binder);
+        if Sym.TDesc <> nil then
+          Exit(OfTDesc(Sym.TDesc, Sym.Home));
+        Exit(VoidTy);
       end;
-  else
-    Result := UnknownTy;
+      if Sym.TNode = nil then
+        Exit(VoidTy);
+      Result := OfTNode(Sym.TNode, Sym.Scope, Sym.Binder);
+    end;
+    else Result := UnknownTy;
   end;
 end;
 
@@ -838,106 +791,99 @@ var
   X: TObject;
 begin
   case Node.Kind of
-    nkNamedType:
+    nkNamedType: begin
+      KN(Kid(Node, 0));
+      Sym := Binder.TypeSym(Kid(Node, 0), Scope);
+      if (Sym <> nil) and (Sym.Kind = skType) then
+        Exit(OfTypeSym(Sym));
+      Result := UnknownTy;
+    end;
+    nkPackedType: Result := OfTNode(Kid(Node, 1), Scope, Binder);
+    nkStringType: begin
+      if (Length(Node.Kids) > 2) and (Node.Kids[2] is TNode) then
       begin
-        KN(Kid(Node, 0));
-        Sym := Binder.TypeSym(Kid(Node, 0), Scope);
-        if (Sym <> nil) and (Sym.Kind = skType) then
-          Exit(OfTypeSym(Sym));
-        Result := UnknownTy;
+        Result := NewTy(tyString);
+        Result.HasMaxLen := True;
+        Result.MaxLen := 255;
+        V := TypeOfExpr(Self, Scope, Node.Kids[2]);
+        if (V.Kind = tyInt) and V.HasValue then
+          Result.MaxLen := V.Value;
+        Exit;
       end;
-    nkPackedType:
-      Result := OfTNode(Kid(Node, 1), Scope, Binder);
-    nkStringType:
+      Result := StringTy;
+    end;
+    nkEnumType: begin
+      Result := NewTy(tyEnum);
+      Owner := TSym(Binder.Owners.Get(Node));
+      if Owner <> nil then
       begin
-        if (Length(Node.Kids) > 2) and (Node.Kids[2] is TNode) then
-        begin
-          Result := NewTy(tyString);
-          Result.HasMaxLen := True;
-          Result.MaxLen := 255;
-          V := TypeOfExpr(Self, Scope, Node.Kids[2]);
-          if (V.Kind = tyInt) and V.HasValue then
-            Result.MaxLen := V.Value;
-          Exit;
-        end;
-        Result := StringTy;
+        Result.Sym := Owner;
+        Result.Name := Owner.Name;
       end;
-    nkEnumType:
+    end;
+    nkSubrangeType: begin
+      Lo := TypeOfExpr(Self, Scope, Kid(Node, 0));
+      Hi := TypeOfExpr(Self, Scope, Kid(Node, 2));
+      if Lo.Kind = tyEnum then
       begin
         Result := NewTy(tyEnum);
-        Owner := TSym(Binder.Owners.Get(Node));
-        if Owner <> nil then
-        begin
-          Result.Sym := Owner;
-          Result.Name := Owner.Name;
-        end;
-      end;
-    nkSubrangeType:
+        if Lo.Host <> nil then
+          Result.Host := Lo.Host
+        else
+          Result.Host := Lo;
+      end
+      else if (Lo.Kind = tyChar) or (Hi.Kind = tyChar) then
       begin
-        Lo := TypeOfExpr(Self, Scope, Kid(Node, 0));
-        Hi := TypeOfExpr(Self, Scope, Kid(Node, 2));
-        if Lo.Kind = tyEnum then
+        Result := NewTy(tyChar);
+        Result.HasLo := Lo.HasValue;
+        Result.Lo := Lo.Value;
+        Result.HasHi := Hi.HasValue;
+        Result.Hi := Hi.Value;
+      end
+      else if Lo.Kind = tyInt then
+      begin
+        Result := NewTy(tyInt);
+        Result.HasLo := Lo.HasValue;
+        Result.Lo := Lo.Value;
+        if Hi.Kind = tyInt then
         begin
-          Result := NewTy(tyEnum);
-          if Lo.Host <> nil then
-            Result.Host := Lo.Host
-          else
-            Result.Host := Lo;
-        end
-        else if (Lo.Kind = tyChar) or (Hi.Kind = tyChar) then
-        begin
-          Result := NewTy(tyChar);
-          Result.HasLo := Lo.HasValue;
-          Result.Lo := Lo.Value;
           Result.HasHi := Hi.HasValue;
           Result.Hi := Hi.Value;
-        end
-        else if Lo.Kind = tyInt then
+        end;
+      end
+      else if Lo.Kind = tyBool then
+        Result := NewTy(tyBool)
+      else
+        Result := UnknownTy;
+    end;
+    nkArrayType: begin
+      IOf := -1;
+      for I := High(Node.Kids) downto 1 do
+        if (Node.Kids[I] is TToken) and (TToken(Node.Kids[I]).Lower = 'of') then
         begin
-          Result := NewTy(tyInt);
-          Result.HasLo := Lo.HasValue;
-          Result.Lo := Lo.Value;
-          if Hi.Kind = tyInt then
-          begin
-            Result.HasHi := Hi.HasValue;
-            Result.Hi := Hi.Value;
-          end;
-        end
-        else if Lo.Kind = tyBool then
-          Result := NewTy(tyBool)
-        else
-          Result := UnknownTy;
-      end;
-    nkArrayType:
-      begin
-        IOf := -1;
-        for I := High(Node.Kids) downto 1 do
-          if (Node.Kids[I] is TToken) and (TToken(Node.Kids[I]).Lower = 'of') then
-          begin
-            IOf := I;
-            Break;
-          end;
-        if IOf < 0 then
-          Exit(UnknownTy);
-        Idx := nil;
-        for I := 2 to IOf - 2 do
-          if Node.Kids[I] is TNode then
-          begin
-            SetLength(Idx, Length(Idx) + 1);
-            Idx[High(Idx)] := OfTNode(Node.Kids[I], Scope, Binder);
-          end;
-        Elem := OfTNode(Kid(Node, IOf + 1), Scope, Binder);
-        Result := NewTy(tyArray);
-        Result.Elem := Elem;
-        Result.Index := Idx;
-        Result.Open := Idx = nil;
-      end;
-    nkSetType:
-      begin
-        Elem := OfTNode(Kid(Node, -1), Scope, Binder);
-        Result := NewTy(tySet);
-        Result.Elem := Elem;
-      end;
+          IOf := I;
+          Break;
+        end;
+      if IOf < 0 then
+        Exit(UnknownTy);
+      Idx := nil;
+      for I := 2 to IOf - 2 do
+        if Node.Kids[I] is TNode then
+        begin
+          SetLength(Idx, Length(Idx) + 1);
+          Idx[High(Idx)] := OfTNode(Node.Kids[I], Scope, Binder);
+        end;
+      Elem := OfTNode(Kid(Node, IOf + 1), Scope, Binder);
+      Result := NewTy(tyArray);
+      Result.Elem := Elem;
+      Result.Index := Idx;
+      Result.Open := Idx = nil;
+    end;
+    nkSetType: begin
+      Elem := OfTNode(Kid(Node, -1), Scope, Binder);
+      Result := NewTy(tySet);
+      Result.Elem := Elem;
+    end;
     nkFileType:
       if Length(Node.Kids) > 2 then
       begin
@@ -947,53 +893,49 @@ begin
       end
       else
         Result := NewTy(tyFile);
-    nkPointerType:
+    nkPointerType: begin
+      Nm := Kid(Node, 1);
+      Sym := nil;
+      if Nm is TNode then
+        Sym := Binder.TypeSym(Nm, Scope);
+      if (KN(Nm).Kids <> nil) and (TNode(Nm).Kids[0] is TToken) and (TToken(TNode(Nm).Kids[0]).Lower = 'string') then
       begin
-        Nm := Kid(Node, 1);
-        Sym := nil;
-        if Nm is TNode then
-          Sym := Binder.TypeSym(Nm, Scope);
-        if (KN(Nm).Kids <> nil) and (TNode(Nm).Kids[0] is TToken) and (TToken(TNode(Nm).Kids[0]).Lower = 'string') then
-        begin
-          Result := NewTy(tyPointer);
-          Result.SetTarget(StringTy);
-          Exit;
-        end;
         Result := NewTy(tyPointer);
-        Result.TargetKind := lzTypeSym;
-        Result.LazySym := Sym;
+        Result.SetTarget(StringTy);
+        Exit;
       end;
-    nkRecordType, nkObjectType:
+      Result := NewTy(tyPointer);
+      Result.TargetKind := lzTypeSym;
+      Result.LazySym := Sym;
+    end;
+    nkRecordType, nkObjectType: begin
+      if Node.Kind = nkObjectType then
+        Result := NewTy(tyObject)
+      else
+        Result := NewTy(tyRecord);
+      Her := FirstKid(Node, nkHeritage);
+      if (Her <> nil) and (Length(Her.Kids) > 1) and (Her.Kids[1] is TNode) then
       begin
-        if Node.Kind = nkObjectType then
-          Result := NewTy(tyObject)
-        else
-          Result := NewTy(tyRecord);
-        Her := FirstKid(Node, nkHeritage);
-        if (Her <> nil) and (Length(Her.Kids) > 1) and (Her.Kids[1] is TNode) then
-        begin
-          Result.AncKind := lzHeritage;
-          Result.LazyNode := Her.Kids[1];
-          Result.LazyScope := Scope;
-          Result.LazyBinder := Binder;
-        end;
+        Result.AncKind := lzHeritage;
+        Result.LazyNode := Her.Kids[1];
+        Result.LazyScope := Scope;
+        Result.LazyBinder := Binder;
       end;
-    nkProcType:
-      begin
-        Params := FirstKid(Node, nkParams);
-        Res := nil;
-        HasColon := False;
-        for X in Node.Kids do
-          if (X is TToken) and (TToken(X).Text = ':') then
-            HasColon := True;
-        if HasColon and (Node.Kids[High(Node.Kids)] is TNode) then
-          Res := OfTNode(Node.Kids[High(Node.Kids)], Scope, Binder);
-        Result := NewTy(tyProc);
-        Result.Params := SpecsOfParams(Params, Scope, Binder);
-        Result.Result := Res;
-      end;
-  else
-    Result := UnknownTy;
+    end;
+    nkProcType: begin
+      Params := FirstKid(Node, nkParams);
+      Res := nil;
+      HasColon := False;
+      for X in Node.Kids do
+        if (X is TToken) and (TToken(X).Text = ':') then
+          HasColon := True;
+      if HasColon and (Node.Kids[High(Node.Kids)] is TNode) then
+        Res := OfTNode(Node.Kids[High(Node.Kids)], Scope, Binder);
+      Result := NewTy(tyProc);
+      Result.Params := SpecsOfParams(Params, Scope, Binder);
+      Result.Result := Res;
+    end;
+    else Result := UnknownTy;
   end;
 end;
 
@@ -1017,8 +959,8 @@ begin
       Continue;
     Kids := TNode(G).Kids;
     Kind := 'value';
-    if (Kids <> nil) and (Kids[0] is TToken) and
-      ((TToken(Kids[0]).Lower = 'var') or (TToken(Kids[0]).Lower = 'const')) then
+    if (Kids <> nil) and (Kids[0] is TToken)
+        and ((TToken(Kids[0]).Lower = 'var') or (TToken(Kids[0]).Lower = 'const')) then
       Kind := TToken(Kids[0]).Lower;
     Names := nil;
     HasType := False;
@@ -1083,121 +1025,108 @@ var
   Kind: string;
 begin
   case TD.Kind of
-    tdNamed:
+    tdNamed: begin
+      N := TD.Name;
+      UName := TD.UnitOf;
+      if UName = '' then
+        UName := Home;
+      if (UName <> '') and (LowerText(UName) = 'system') and (BuiltinByName(LowerText(N)) <> nil) then
+        Exit(BuiltinByName(LowerText(N)));
+      if N = 'string' then
+        Exit(StringTy);
+      if (N = 'file') and (LowerText(UName) = 'system') then
+        Exit(UntypedFileTy);
+      U := nil;
+      if UName <> '' then
       begin
-        N := TD.Name;
-        UName := TD.UnitOf;
-        if UName = '' then
-          UName := Home;
-        if (UName <> '') and (LowerText(UName) = 'system') and (BuiltinByName(LowerText(N)) <> nil) then
-          Exit(BuiltinByName(LowerText(N)));
-        if N = 'string' then
-          Exit(StringTy);
-        if (N = 'file') and (LowerText(UName) = 'system') then
-          Exit(UntypedFileTy);
-        U := nil;
-        if UName <> '' then
-        begin
-          if Provider = nil then
-            raise EBroken.Create('AttributeError: no provider');
-          U := Provider.Get(UName);
-        end;
-        Sym := nil;
-        if U <> nil then
-          Sym := TSym(U.Exports_.Get(LowerText(N)));
-        if (Sym <> nil) and (Sym.Kind = skType) then
-          Exit(OfTypeSym(Sym));
-        Result := UnknownTy;
+        if Provider = nil then
+          raise EBroken.Create('AttributeError: no provider');
+        U := Provider.Get(UName);
       end;
-    tdUnresolved:
+      Sym := nil;
+      if U <> nil then
+        Sym := TSym(U.Exports_.Get(LowerText(N)));
+      if (Sym <> nil) and (Sym.Kind = skType) then
+        Exit(OfTypeSym(Sym));
       Result := UnknownTy;
-    tdSubrange:
+    end;
+    tdUnresolved: Result := UnknownTy;
+    tdSubrange: begin
+      if TD.Chars then
+        Result := NewTy(tyChar)
+      else
+        Result := NewTy(tyInt);
+      Result.HasLo := True;
+      Result.HasHi := True;
+      Result.Lo := TD.Lo;
+      Result.Hi := TD.Hi;
+    end;
+    tdArray: begin
+      Idx := OfTDesc(TD.Index, Home);
+      Elem := OfTDesc(TD.Elem, Home);
+      Result := NewTy(tyArray);
+      if (Elem.Kind = tyArray) and not Elem.Open and (Elem.Sym = nil) and (Elem.Index <> nil) then
       begin
-        if TD.Chars then
-          Result := NewTy(tyChar)
-        else
-          Result := NewTy(tyInt);
-        Result.HasLo := True;
-        Result.HasHi := True;
-        Result.Lo := TD.Lo;
-        Result.Hi := TD.Hi;
-      end;
-    tdArray:
+        Result.Elem := Elem.Elem;
+        Result.Index := Concat([Idx], Elem.Index);
+      end
+      else
       begin
-        Idx := OfTDesc(TD.Index, Home);
-        Elem := OfTDesc(TD.Elem, Home);
-        Result := NewTy(tyArray);
-        if (Elem.Kind = tyArray) and not Elem.Open and (Elem.Sym = nil) and (Elem.Index <> nil) then
-        begin
-          Result.Elem := Elem.Elem;
-          Result.Index := Concat([Idx], Elem.Index);
-        end
-        else
-        begin
-          Result.Elem := Elem;
-          Result.Index := [Idx];
-        end;
-      end;
-    tdRecord:
-      Result := NewTy(tyRecord);
-    tdObject:
-      begin
-        Result := NewTy(tyObject);
-        if TD.Ancestor <> nil then
-        begin
-          Result.AncKind := lzTDesc;
-          Result.AncDesc := TD.Ancestor;
-          Result.AncHome := Home;
-        end;
-      end;
-    tdPointer:
-      begin
-        Result := NewTy(tyPointer);
-        Result.TargetKind := lzTDesc;
-        Result.LazyDesc := TD.Target;
-        Result.LazyHome := Home;
-      end;
-    tdString:
-      begin
-        Result := NewTy(tyString);
-        Result.HasMaxLen := True;
-        Result.MaxLen := TD.MaxLen;
-      end;
-    tdSet:
-      begin
-        Elem := OfTDesc(TD.Base, Home);
-        Result := NewTy(tySet);
         Result.Elem := Elem;
+        Result.Index := [Idx];
       end;
-    tdFile:
+    end;
+    tdRecord: Result := NewTy(tyRecord);
+    tdObject: begin
+      Result := NewTy(tyObject);
+      if TD.Ancestor <> nil then
       begin
-        Elem := OfTDesc(TD.Elem, Home);
-        Result := NewTy(tyFile);
-        Result.Elem := Elem;
+        Result.AncKind := lzTDesc;
+        Result.AncDesc := TD.Ancestor;
+        Result.AncHome := Home;
       end;
-    tdProc:
+    end;
+    tdPointer: begin
+      Result := NewTy(tyPointer);
+      Result.TargetKind := lzTDesc;
+      Result.LazyDesc := TD.Target;
+      Result.LazyHome := Home;
+    end;
+    tdString: begin
+      Result := NewTy(tyString);
+      Result.HasMaxLen := True;
+      Result.MaxLen := TD.MaxLen;
+    end;
+    tdSet: begin
+      Elem := OfTDesc(TD.Base, Home);
+      Result := NewTy(tySet);
+      Result.Elem := Elem;
+    end;
+    tdFile: begin
+      Elem := OfTDesc(TD.Elem, Home);
+      Result := NewTy(tyFile);
+      Result.Elem := Elem;
+    end;
+    tdProc: begin
+      Result := NewTy(tyProc);
+      for P in TD.Params do
       begin
-        Result := NewTy(tyProc);
-        for P in TD.Params do
-        begin
-          if (P.Kind = 'var') or (P.Kind = 'const') then
-            Kind := P.Kind
-          else
-            Kind := 'value';
-          if P.TypeDesc <> nil then
-            Ty := OfTDesc(P.TypeDesc, Home)
-          else
-            Ty := nil;
-          SetLength(Result.Params, Length(Result.Params) + 1);
-          Result.Params[High(Result.Params)] := NewSpec(Kind, Ty, P.Name, P.Open);
-        end;
-        if TD.Result <> nil then
-          Result.Result := OfTDesc(TD.Result, Home);
+        if (P.Kind = 'var') or (P.Kind = 'const') then
+          Kind := P.Kind
+        else
+          Kind := 'value';
+        if P.TypeDesc <> nil then
+          Ty := OfTDesc(P.TypeDesc, Home)
+        else
+          Ty := nil;
+        SetLength(Result.Params, Length(Result.Params) + 1);
+        Result.Params[High(Result.Params)] := NewSpec(Kind, Ty, P.Name, P.Open);
       end;
-    tdEnum:
-      Result := NewTy(tyEnum);
-  else
-    Result := UnknownTy;
+      if TD.Result <> nil then
+        Result.Result := OfTDesc(TD.Result, Home);
+    end;
+    tdEnum: Result := NewTy(tyEnum);
+    else Result := UnknownTy;
   end;
 end;
 
@@ -1234,7 +1163,6 @@ begin
 end;
 
 { TBinderRefs }
-
 constructor TBinderRefs.Create(ABinder: TBinder);
 begin
   Binder := ABinder;
@@ -1246,44 +1174,29 @@ begin
 end;
 
 { TTyper }
-
 function MagicResult(const Name: string): TTy;
 begin
   case Name of
-    'length', 'pos', 'hi', 'lo':
-      Result := ByteTy;
-    'copy', 'concat':
-      Result := StringTy;
-    'upcase', 'chr', 'readkey':
-      Result := CharTy;
-    'ord', 'round', 'trunc', 'filepos', 'filesize', 'memavail', 'maxavail':
-      Result := LongintTy;
-    'odd', 'eof', 'eoln', 'seekeof', 'seekeoln', 'keypressed':
-      Result := BooleanTy;
-    'sizeof', 'seg', 'ofs', 'cseg', 'dseg', 'sseg', 'sptr':
-      Result := WordTy;
-    'addr', 'ptr':
-      Result := PointerTy;
-    'sqrt', 'sin', 'cos', 'arctan', 'exp', 'ln', 'frac', 'int', 'pi':
-      Result := FloatTy;
-    'paramcount', 'ioresult':
-      Result := IntegerTy;
-  else
-    Result := nil;
+    'length', 'pos', 'hi', 'lo': Result := ByteTy;
+    'copy', 'concat': Result := StringTy;
+    'upcase', 'chr', 'readkey': Result := CharTy;
+    'ord', 'round', 'trunc', 'filepos', 'filesize', 'memavail', 'maxavail': Result := LongintTy;
+    'odd', 'eof', 'eoln', 'seekeof', 'seekeoln', 'keypressed': Result := BooleanTy;
+    'sizeof', 'seg', 'ofs', 'cseg', 'dseg', 'sseg', 'sptr': Result := WordTy;
+    'addr', 'ptr': Result := PointerTy;
+    'sqrt', 'sin', 'cos', 'arctan', 'exp', 'ln', 'frac', 'int', 'pi': Result := FloatTy;
+    'paramcount', 'ioresult': Result := IntegerTy;
+    else Result := nil;
   end;
 end;
 
 function MagicArray(const Name: string): TTy;
 begin
   case Name of
-    'mem', 'port':
-      Result := ByteTy;
-    'memw', 'portw':
-      Result := WordTy;
-    'meml':
-      Result := LongintTy;
-  else
-    Result := nil;
+    'mem', 'port': Result := ByteTy;
+    'memw', 'portw': Result := WordTy;
+    'meml': Result := LongintTy;
+    else Result := nil;
   end;
 end;
 
@@ -1383,37 +1296,30 @@ begin
     if ProcVal and (N.Kind = nkDesignator) then
       Exit(Designator(N, False, True));
     case N.Kind of
-      nkLiteral:
+      nkLiteral: begin
+        T := KT(Kid(N, 0));
+        if T.Kind = tkInt then
         begin
-          T := KT(Kid(N, 0));
-          if T.Kind = tkInt then
-          begin
-            if ParseInt64(T.Text, V) then
-              Exit(NewR(Types.IntConst(V)));
-            Exit(NewR(Types.NewTy(tyInt)));
-          end;
-          if T.Kind = tkHex then
-            Exit(NewR(Types.NewTy(tyInt)));
-          if T.Kind = tkReal then
-            Exit(NewR(FloatTy));
-          if T.Lower = 'nil' then
-            Exit(NewR(NilTy));
+          if ParseInt64(T.Text, V) then
+            Exit(NewR(Types.IntConst(V)));
+          Exit(NewR(Types.NewTy(tyInt)));
         end;
-      nkStringLit:
-        Exit(NewR(StringLit(N)));
-      nkParen:
-        begin
-          R := Expr(Kid(N, 1));
-          Exit(NewR(R.Ty));
-        end;
-      nkUnary:
-        Exit(Unary(N));
-      nkBinary:
-        Exit(Binary(N));
-      nkDesignator:
-        Exit(Designator(N));
-      nkSetCtor:
-        Exit(NewR(SetCtor(N)));
+        if T.Kind = tkHex then
+          Exit(NewR(Types.NewTy(tyInt)));
+        if T.Kind = tkReal then
+          Exit(NewR(FloatTy));
+        if T.Lower = 'nil' then
+          Exit(NewR(NilTy));
+      end;
+      nkStringLit: Exit(NewR(StringLit(N)));
+      nkParen: begin
+        R := Expr(Kid(N, 1));
+        Exit(NewR(R.Ty));
+      end;
+      nkUnary: Exit(Unary(N));
+      nkBinary: Exit(Binary(N));
+      nkDesignator: Exit(Designator(N));
+      nkSetCtor: Exit(NewR(SetCtor(N)));
     end;
   except
     on EBroken do
@@ -1567,7 +1473,7 @@ begin
     Exit(OrdinalHost(A) = OrdinalHost(B));
   if (KA = tyPointer) or (KB = tyPointer) or (KA = tyNil) or (KB = tyNil) then
     Exit(((Op = '=') or (Op = '<>')) and (KA in [tyPointer, tyNil, tyProc]) and (KB in [tyPointer, tyNil, tyProc])
-      or (KA in [tyArray, tyString]) or (KB in [tyArray, tyString]));
+        or (KA in [tyArray, tyString]) or (KB in [tyArray, tyString]));
   if (KA = tySet) and (KB = tySet) then
     Exit((Op <> '<') and (Op <> '>'));
   if (KA = tyProc) and (KB = tyProc) then
@@ -1608,11 +1514,10 @@ var
   V, Q: Int64;
   Ok: Boolean;
 
-  procedure Bad;
-  begin
-    Rep(OpTok, 'operator ''' + Op + ''' cannot be applied to ' + Show(TA) + ' and ' + Show(TB));
-  end;
-
+procedure Bad;
+begin
+  Rep(OpTok, 'operator ''' + Op + ''' cannot be applied to ' + Show(TA) + ' and ' + Show(TB));
+end;
 begin
   A := Kid(E, 0);
   OpTok := KT(Kid(E, 1));
@@ -1686,8 +1591,8 @@ begin
   begin
     if (KA = tyInt) and (KB = tyInt) then
     begin
-      if TA.HasValue and TB.HasValue and ((Op = 'div') or (Op = 'mod')) and (TB.Value <> 0)
-        and (TA.Value <> Low(Int64)) and (TB.Value <> Low(Int64)) then
+      if TA.HasValue and TB.HasValue and ((Op = 'div') or (Op = 'mod')) and (TB.Value <> 0) and (TA.Value <> Low(Int64))
+          and (TB.Value <> Low(Int64)) then
       begin
         Q := Abs(TA.Value) div Abs(TB.Value);
         if (TA.Value >= 0) <> (TB.Value >= 0) then
@@ -1764,74 +1669,68 @@ begin
   begin
     St := KN(Steps[I]);
     case State.Kind of
-      stRoutine:
+      stRoutine: begin
+        if St.Kind = nkArgs then
         begin
-          if St.Kind = nkArgs then
+          State := Call(State.Sym, St, Tok);
+          Inc(I);
+        end
+        else
+          State := Call(State.Sym, nil, Tok);
+        Continue;
+      end;
+      stType: begin
+        if St.Kind = nkArgs then
+        begin
+          Args := nil;
+          for A in St.Kids do
+            if A is TNode then
+              Args := Concat(Args, [A]);
+          HasR := False;
+          for A in Args do
           begin
-            State := Call(State.Sym, St, Tok);
-            Inc(I);
-          end
-          else
-            State := Call(State.Sym, nil, Tok);
+            if TNode(A).Kids <> nil then
+              R := Expr(TNode(A).Kids[0])
+            else
+              R := NewR(UnknownTy);
+            HasR := True;
+          end;
+          Ty := Types.OfTypeSym(State.Sym);
+          State := ValueState(Ty, HasR and (Length(Args) = 1) and R.LValue);
+          Inc(I);
           Continue;
         end;
-      stType:
-        begin
-          if St.Kind = nkArgs then
-          begin
-            Args := nil;
-            for A in St.Kids do
-              if A is TNode then
-                Args := Concat(Args, [A]);
-            HasR := False;
-            for A in Args do
-            begin
-              if TNode(A).Kids <> nil then
-                R := Expr(TNode(A).Kids[0])
-              else
-                R := NewR(UnknownTy);
-              HasR := True;
-            end;
-            Ty := Types.OfTypeSym(State.Sym);
-            State := ValueState(Ty, HasR and (Length(Args) = 1) and R.LValue);
-            Inc(I);
-            Continue;
-          end;
-          Exit(Inner(TailKids(Steps, I)));
-        end;
-      stBuiltin:
-        begin
-          if (St.Kind = nkIndex) and (MagicArray(LowerText(State.Sym.Name)) <> nil) then
-          begin
-            IndexExprs(St);
-            State := ValueState(MagicArray(LowerText(State.Sym.Name)), True);
-            Inc(I);
-            Continue;
-          end;
-          if St.Kind = nkArgs then
-          begin
-            State := Magic(State.Sym, St);
-            Inc(I);
-            Continue;
-          end;
-          State := Magic(State.Sym, nil);
-          Continue;
-        end;
-      stUnknown:
         Exit(Inner(TailKids(Steps, I)));
+      end;
+      stBuiltin: begin
+        if (St.Kind = nkIndex) and (MagicArray(LowerText(State.Sym.Name)) <> nil) then
+        begin
+          IndexExprs(St);
+          State := ValueState(MagicArray(LowerText(State.Sym.Name)), True);
+          Inc(I);
+          Continue;
+        end;
+        if St.Kind = nkArgs then
+        begin
+          State := Magic(State.Sym, St);
+          Inc(I);
+          Continue;
+        end;
+        State := Magic(State.Sym, nil);
+        Continue;
+      end;
+      stUnknown: Exit(Inner(TailKids(Steps, I)));
     end;
     Ty := State.Ty;
     case St.Kind of
-      nkField:
-        begin
-          S2 := RefOf.Ref(KT(Kid(St, 1)));
-          if S2 = nil then
-            Exit(Inner(TailKids(Steps, I + 1)));
-          Tok := KT(Kid(St, 1));
-          State := Start(S2);
-        end;
-      nkIndex:
-        State := ValueState(IndexOf_(Ty, St), True);
+      nkField: begin
+        S2 := RefOf.Ref(KT(Kid(St, 1)));
+        if S2 = nil then
+          Exit(Inner(TailKids(Steps, I + 1)));
+        Tok := KT(Kid(St, 1));
+        State := Start(S2);
+      end;
+      nkIndex: State := ValueState(IndexOf_(Ty, St), True);
       nkDeref:
         if Ty.Kind = tyPointer then
         begin
@@ -1848,8 +1747,7 @@ begin
         end
         else
           State := ValueState(UnknownTy, True);
-      nkArgs:
-        State := CallValue(Ty, St, Tok);
+      nkArgs: State := CallValue(Ty, St, Tok);
     end;
     Inc(I);
   end;
@@ -1918,23 +1816,16 @@ var
   Typed: Boolean;
 begin
   case Sym.Kind of
-    skVar, skParam, skField:
-      Result := ValueState(Types.OfSym(Sym), True);
-    skConst:
-      begin
-        Typed := (Sym.Lib and Sym.TypedConst) or (not Sym.Lib and (Sym.TNode <> nil));
-        Result := ValueState(Types.OfSym(Sym), Typed);
-      end;
-    skEnum:
-      Result := ValueState(Types.OfSym(Sym), False);
-    skRoutine:
-      Result := SymState(stRoutine, Sym);
-    skType:
-      Result := SymState(stType, Sym);
-    skBuiltin:
-      Result := SymState(stBuiltin, Sym);
-  else
-    Result := SymState(stUnknown, nil);
+    skVar, skParam, skField: Result := ValueState(Types.OfSym(Sym), True);
+    skConst: begin
+      Typed := (Sym.Lib and Sym.TypedConst) or (not Sym.Lib and (Sym.TNode <> nil));
+      Result := ValueState(Types.OfSym(Sym), Typed);
+    end;
+    skEnum: Result := ValueState(Types.OfSym(Sym), False);
+    skRoutine: Result := SymState(stRoutine, Sym);
+    skType: Result := SymState(stType, Sym);
+    skBuiltin: Result := SymState(stBuiltin, Sym);
+    else Result := SymState(stUnknown, nil);
   end;
 end;
 
@@ -1948,55 +1839,51 @@ begin
   Rs := IndexExprs(St);
   N := Max(Length(Rs), 1);
   case Ty.Kind of
-    tyUnknown:
-      Exit(UnknownTy);
-    tyString:
-      begin
-        if N > 1 then
-          Rep(St, 'a string has only one index');
+    tyUnknown: Exit(UnknownTy);
+    tyString: begin
+      if N > 1 then
+        Rep(St, 'a string has only one index');
+      Exit(CharTy);
+    end;
+    tyPointer: begin
+      Tg := Ty.Target;
+      if (Tg <> nil) and (Tg.Kind = tyChar) then
         Exit(CharTy);
-      end;
-    tyPointer:
+      Exit(UnknownTy);
+    end;
+    tyArray: begin
+      Idx := Ty.Index;
+      if Ty.Open then
+        Idx := [IntegerTy];
+      Used := 0;
+      if Ty.Elem <> nil then
+        Elem := Ty.Elem
+      else
+        Elem := UnknownTy;
+      for J := 0 to High(Rs) do
+        if J < Length(Idx) then
+          IndexCheck(Idx[J], Rs[J], St);
+      while Used < N do
       begin
-        Tg := Ty.Target;
-        if (Tg <> nil) and (Tg.Kind = tyChar) then
-          Exit(CharTy);
-        Exit(UnknownTy);
+        if Used >= Length(Idx) then
+        begin
+          if N - Used > 0 then
+            Exit(IndexMore(Elem, Copy(Rs, Used, MaxInt), St));
+          Break;
+        end;
+        Inc(Used);
       end;
-    tyArray:
+      if N < Length(Idx) then
       begin
-        Idx := Ty.Index;
-        if Ty.Open then
-          Idx := [IntegerTy];
-        Used := 0;
-        if Ty.Elem <> nil then
-          Elem := Ty.Elem
-        else
-          Elem := UnknownTy;
-        for J := 0 to High(Rs) do
-          if J < Length(Idx) then
-            IndexCheck(Idx[J], Rs[J], St);
-        while Used < N do
-        begin
-          if Used >= Length(Idx) then
-          begin
-            if N - Used > 0 then
-              Exit(IndexMore(Elem, Copy(Rs, Used, MaxInt), St));
-            Break;
-          end;
-          Inc(Used);
-        end;
-        if N < Length(Idx) then
-        begin
-          Result := Types.NewTy(tyArray);
-          Result.Elem := Elem;
-          Result.Index := Copy(Idx, N, MaxInt);
-          Exit;
-        end;
-        Exit(Elem);
+        Result := Types.NewTy(tyArray);
+        Result.Elem := Elem;
+        Result.Index := Copy(Idx, N, MaxInt);
+        Exit;
       end;
-    tyInt, tyReal, tyBool, tyChar, tyEnum, tyRecord, tyObject, tySet, tyProc:
-      Rep(Kid(St, 0), Show(Ty) + ' cannot be indexed');
+      Exit(Elem);
+    end;
+    tyInt, tyReal, tyBool, tyChar, tyEnum, tyRecord, tyObject, tySet,
+        tyProc: Rep(Kid(St, 0), Show(Ty) + ' cannot be indexed');
   end;
   Result := UnknownTy;
 end;
@@ -2036,7 +1923,7 @@ begin
     if OrdinalHost(Want) <> OrdinalHost(T) then
       Rep(St, 'index of type ' + Show(T) + ' does not fit ' + Show(Want))
     else if (Want.Kind = tyInt) and T.HasValue and Want.HasLo and Want.HasHi
-      and not ((Want.Lo <= T.Value) and (T.Value <= Want.Hi)) then
+        and not ((Want.Lo <= T.Value) and (T.Value <= Want.Hi)) then
       Rep(St, Format('index %d is out of range %d..%d', [T.Value, Want.Lo, Want.Hi]));
   end
   else if (T.Kind in [tyReal, tyString, tyRecord, tySet, tyPointer]) and (Want.Kind in OrdinalKinds) then
@@ -2191,8 +2078,8 @@ begin
     Exit(False);
   E := A.Kids[0];
   Result := (E is TNode) and (TNode(E).Kind in [nkLiteral, nkStringLit, nkBinary, nkUnary, nkSetCtor])
-    and not ((TNode(E).Kind = nkUnary) and (TNode(E).Kids <> nil) and (TNode(E).Kids[0] is TToken)
-    and (TToken(TNode(E).Kids[0]).Text = '@'));
+      and not ((TNode(E).Kind = nkUnary) and (TNode(E).Kids <> nil) and (TNode(E).Kids[0] is TToken)
+      and (TToken(TNode(E).Kids[0]).Text = '@'));
 end;
 
 procedure TTyper.CheckArg(const Name: string; I: Integer; Sp: TSpec; const R: TR; A: TNode);
@@ -2244,7 +2131,6 @@ begin
 end;
 
 { TChecker }
-
 constructor TChecker.Create(ARes: TParseResult; ABinder: TBinder; AProvider: TProvider; AReport: TReportProc);
 begin
   Res := ARes;
@@ -2268,18 +2154,12 @@ var
 begin
   for N in Res.Tree.Walk do
     case N.Kind of
-      nkAssign:
-        StAssign(N);
-      nkProcCall:
-        T.Designator(KN(Kid(N, 0)));
-      nkIf, nkWhile:
-        Condition(Kid(N, 1));
-      nkRepeat:
-        Condition(Kid(N, -1));
-      nkFor:
-        StFor(N);
-      nkCase:
-        StCase(N);
+      nkAssign: StAssign(N);
+      nkProcCall: T.Designator(KN(Kid(N, 0)));
+      nkIf, nkWhile: Condition(Kid(N, 1));
+      nkRepeat: Condition(Kid(N, -1));
+      nkFor: StFor(N);
+      nkCase: StCase(N);
     end;
 end;
 
@@ -2395,29 +2275,25 @@ begin
 end;
 
 { hints and hover }
-
 function ConstTypeName(T: TTy): string;
 begin
   case T.Kind of
-    tyInt:
-      begin
-        if not T.HasValue then
-          Exit(T.Name);
-        if (T.Value >= -32768) and (T.Value <= 32767) then
-          Exit('Integer');
-        if (T.Value >= 0) and (T.Value <= 65535) then
-          Exit('Word');
-        Exit('Longint');
-      end;
-    tyChar:
-      Exit('Char');
+    tyInt: begin
+      if not T.HasValue then
+        Exit(T.Name);
+      if (T.Value >= -32768) and (T.Value <= 32767) then
+        Exit('Integer');
+      if (T.Value >= 0) and (T.Value <= 65535) then
+        Exit('Word');
+      Exit('Longint');
+    end;
+    tyChar: Exit('Char');
     tyString:
       if T.HasStrLit and (T.StrLit <> 0) then
         Exit(Format('string[%d]', [T.StrLit]))
       else
         Exit('string');
-    tyUnknown, tyVoid, tyNil:
-      Exit('');
+    tyUnknown, tyVoid, tyNil: Exit('');
   end;
   if T.Name <> '' then
     Result := T.Name
@@ -2496,7 +2372,7 @@ begin
     begin
       Sym := TSym(Binder.Decls.At(I));
       if (Sym.Kind <> skConst) or (Sym.TNode <> nil) or (Sym.Tok = nil) or Seen.Has(Sym) or (Sym.Tok.Via <> nil)
-        or (Sym.Tok.FileName <> '') or (Pointer(Sym.Tok) <> Binder.Decls.KeyAt(I)) then
+          or (Sym.Tok.FileName <> '') or (Pointer(Sym.Tok) <> Binder.Decls.KeyAt(I)) then
         Continue;
       Seen.Put(Sym, Sym);
       Name := ConstTypeName(Ch.Types.OfSym(Sym));
@@ -2519,7 +2395,7 @@ begin
         Continue;
       Toks := Comp.Tokens;
       if (Length(Toks) < 2) or (Toks[High(Toks)].Lower <> 'end') or (Toks[High(Toks)].Via <> nil)
-        or (Toks[High(Toks)].FileName <> '') then
+          or (Toks[High(Toks)].FileName <> '') then
         Continue;
       RoutineNamesOf(N, Owner, Name);
       SetLength(Result.Ends, Length(Result.Ends) + 1);
@@ -2555,63 +2431,60 @@ begin
     tyString:
       if not T.HasStrLit and T.HasMaxLen and (T.MaxLen <> 255) then
         Exit(Format('string[%d]', [T.MaxLen]));
-    tyPointer:
-      begin
-        Tg := T.Target;
-        if (Tg <> nil) and (Tg.Kind <> tyUnknown) then
-          Exit('^' + TypeText(Tg, Depth + 1));
-        Exit('Pointer');
-      end;
+    tyPointer: begin
+      Tg := T.Target;
+      if (Tg <> nil) and (Tg.Kind <> tyUnknown) then
+        Exit('^' + TypeText(Tg, Depth + 1));
+      Exit('Pointer');
+    end;
     tySet:
       if (T.Elem <> nil) and (T.Elem.Kind <> tyUnknown) then
         Exit('set of ' + TypeText(T.Elem, Depth + 1));
     tyFile:
       if (T.Elem <> nil) and (T.Elem.Kind <> tyUnknown) then
         Exit('file of ' + TypeText(T.Elem, Depth + 1));
-    tyArray:
-      begin
-        if (T.Elem <> nil) and (T.Elem.Kind <> tyUnknown) then
-          Elem := TypeText(T.Elem, Depth + 1)
-        else
-          Elem := '?';
-        if T.Open or (T.Index = nil) then
-          Exit('array of ' + Elem);
-        AllKnown := True;
-        for X in T.Index do
-          if X.Kind = tyUnknown then
-            AllKnown := False;
-        if AllKnown then
-        begin
-          Parts := nil;
-          for X in T.Index do
-            Parts := Concat(Parts, [TypeText(X, Depth + 1)]);
-          Exit('array [' + string.Join(', ', Parts) + '] of ' + Elem);
-        end;
+    tyArray: begin
+      if (T.Elem <> nil) and (T.Elem.Kind <> tyUnknown) then
+        Elem := TypeText(T.Elem, Depth + 1)
+      else
+        Elem := '?';
+      if T.Open or (T.Index = nil) then
         Exit('array of ' + Elem);
-      end;
-    tyProc:
+      AllKnown := True;
+      for X in T.Index do
+        if X.Kind = tyUnknown then
+          AllKnown := False;
+      if AllKnown then
       begin
         Parts := nil;
-        for P in T.Params do
-        begin
-          if P.Kind = 'var' then
-            Kw := 'var '
-          else if P.Kind = 'const' then
-            Kw := 'const '
-          else
-            Kw := '';
-          if P.Ty <> nil then
-            Parts := Concat(Parts, [Kw + TypeText(P.Ty, Depth + 1)])
-          else
-            Parts := Concat(Parts, [Kw + 'untyped']);
-        end;
-        Ps := string.Join('; ', Parts);
-        if Ps <> '' then
-          Ps := '(' + Ps + ')';
-        if T.Result <> nil then
-          Exit('function' + Ps + ': ' + TypeText(T.Result, Depth + 1));
-        Exit('procedure' + Ps);
+        for X in T.Index do
+          Parts := Concat(Parts, [TypeText(X, Depth + 1)]);
+        Exit('array [' + string.Join(', ', Parts) + '] of ' + Elem);
       end;
+      Exit('array of ' + Elem);
+    end;
+    tyProc: begin
+      Parts := nil;
+      for P in T.Params do
+      begin
+        if P.Kind = 'var' then
+          Kw := 'var '
+        else if P.Kind = 'const' then
+          Kw := 'const '
+        else
+          Kw := '';
+        if P.Ty <> nil then
+          Parts := Concat(Parts, [Kw + TypeText(P.Ty, Depth + 1)])
+        else
+          Parts := Concat(Parts, [Kw + 'untyped']);
+      end;
+      Ps := string.Join('; ', Parts);
+      if Ps <> '' then
+        Ps := '(' + Ps + ')';
+      if T.Result <> nil then
+        Exit('function' + Ps + ': ' + TypeText(T.Result, Depth + 1));
+      Exit('procedure' + Ps);
+    end;
   end;
   Result := Show(T);
 end;
@@ -2665,8 +2538,8 @@ begin
     Text := Tok.Lower;
     Owned := False;
     if ((Hit.Kind = nkBinary) and (Length(Hit.Kids) > 2) and (Hit.Kids[1] = Tok))
-      or ((Hit.Kind = nkUnary) and (Hit.Kids[0] = Tok))
-      or ((Hit.Kind in [nkParen, nkSetCtor]) and IsExprBracket(Text)) then
+        or ((Hit.Kind = nkUnary) and (Hit.Kids[0] = Tok))
+        or ((Hit.Kind in [nkParen, nkSetCtor]) and IsExprBracket(Text)) then
       Node := Hit
     else if ((Hit.Kind in [nkIndex, nkArgs]) and IsExprBracket(Text)) or (Hit.Kind = nkDeref) then
     begin

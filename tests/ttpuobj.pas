@@ -1,6 +1,6 @@
 unit ttpuobj;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -14,22 +14,18 @@ type
     function StubText(const Dirs: array of string; const AUnit: string): string;
     procedure AssertHas(const Text: string; const Parts: array of string);
   end;
-
   TLocalShadowTest = class(TTpuObjTestBase)
   published
     procedure TestDependenciesComeFromTheDirOfTheUnitThatUsesThem;
   end;
-
   TAnonymousEnumTest = class(TTpuObjTestBase)
   published
     procedure TestInlineEnumerationKeepsItsMembers;
   end;
-
   TStringConstantsTest = class(TTpuObjTestBase)
   published
     procedure TestStringConstantsArePascalLiterals;
   end;
-
   TSamplesUnitTest = class(TTpuObjTestBase)
   private
     Tmp: string;
@@ -147,19 +143,19 @@ end;
 procedure TSamplesUnitTest.TestConstants;
 begin
   AssertHas(Text, ['  cChar = ''A'';', '  cCtl = #13;', '  cBoolT = True;', '  cReal = 3.14159;',
-    '  cSetDigit = [''0''..''9''];', '  cSetSmall = [1, 3, 5..7];', '  cColor = clGreen;', '  cDay = dFri;']);
+      '  cSetDigit = [''0''..''9''];', '  cSetSmall = [1, 3, 5..7];', '  cColor = clGreen;', '  cDay = dFri;']);
 end;
 
 procedure TSamplesUnitTest.TestTypedConstantsKeepTheirValues;
 begin
   AssertHas(Text, ['  kInt: Integer = 5;', '  kStr: string[10] = ''abc'';',
-    '  kTable2: array [0..1, 0..2] of Integer = ((1, 2, 3), (4, 5, 6));']);
+      '  kTable2: array [0..1, 0..2] of Integer = ((1, 2, 3), (4, 5, 6));']);
 end;
 
 procedure TSamplesUnitTest.TestTypes;
 begin
   AssertHas(Text, ['TColors = set of TColor;', 'TLetter = ''A''..''Z'';', 'TFileU = file;', 'TFileB = file of Byte;',
-    'TProcVar = procedure(var A1: Integer; A2: Word);', 'TMatrix = array [1..3, 1..3] of Real;']);
+      'TProcVar = procedure(var A1: Integer; A2: Word);', 'TMatrix = array [1..3, 1..3] of Real;']);
 end;
 
 procedure TSamplesUnitTest.TestAbsoluteVariablesAndDirectives;
@@ -170,7 +166,7 @@ end;
 procedure TSamplesUnitTest.TestParameters;
 begin
   AssertHas(Text, ['procedure POpen(const A: array of Integer; var B: array of Char);',
-    'procedure PUntyped(var Buf; Size: Word);']);
+      'procedure PUntyped(var Buf; Size: Word);']);
 end;
 
 procedure TSamplesUnitTest.TestPrivateSectionsAreShownInTheStubButHiddenFromUsers;

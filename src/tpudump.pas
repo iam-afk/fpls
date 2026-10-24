@@ -1,6 +1,6 @@
 unit tpudump;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -11,10 +11,8 @@ type
   ETpuError = class(Exception);
   ETpuIndex = class(ETpuError);
   ETpuStruct = class(ETpuError);
-
   TTypeKind = (tdNamed, tdUnresolved, tdArray, tdRecord, tdObject, tdPointer, tdString, tdSubrange, tdSet, tdFile,
-    tdProc, tdPrimitive, tdEnum, tdOther);
-
+      tdProc, tdPrimitive, tdEnum, tdOther);
   TTypeDesc = class;
   TParam = class;
   TFieldInfo = class;
@@ -22,12 +20,10 @@ type
   TParams = array of TParam;
   TFieldInfos = array of TFieldInfo;
   TMethodInfos = array of TMethodInfo;
-
   TEnumMembers = class
   public
     Names: TStringArray;
   end;
-
   TTypeDesc = class
   public
     Kind: TTypeKind;
@@ -46,7 +42,6 @@ type
     Code: string;
     Members: TEnumMembers;
   end;
-
   TFieldInfo = class
   public
     Name: string;
@@ -56,7 +51,6 @@ type
     Private_: Boolean;
     Seq: Integer;
   end;
-
   TMethodInfo = class
   public
     Name, Kind: string;
@@ -67,7 +61,6 @@ type
     Private_: Boolean;
     Seq: Integer;
   end;
-
   TParam = class
   public
     Kind: string;
@@ -76,7 +69,6 @@ type
     Open: Boolean;
     TypeDesc: TTypeDesc;
   end;
-
   TSymField = class
   public
     Name: string;
@@ -87,11 +79,8 @@ type
     Private_: Boolean;
     Seq: Integer;
   end;
-
   TSymFields = array of TSymField;
-
   TValueKind = (vkNone, vkInt, vkStr);
-
   TSym = class
   public
     Kind: string;
@@ -127,25 +116,20 @@ type
     SetBits: TBytes;
     HasSet: Boolean;
   end;
-
   TSyms = array of TSym;
-
   TUnit = class
   public
     Name: string;
     Used: TStringArray;
     Symbols: TSyms;
   end;
-
   TRec = record
     Tag: string;
     TagByte: Byte;
     Name: string;
     Next, Body, Off: Integer;
   end;
-
   TRecs = array of TRec;
-
   TImage = class
   private
     FRecs: TRecs;
@@ -160,16 +144,12 @@ type
     function Text(O, N: Integer): string;
     function Records: TRecs;
   end;
-
   TImages = array of TImage;
-
   TIntName = record
     Key: Integer;
     Name: string;
   end;
-
   TIntNames = array of TIntName;
-
   TUnitSlot = record
     Key: string;
     Img: TImage;
@@ -178,18 +158,15 @@ type
     Ids: TIntNames;
     U: TUnit;
   end;
-
   TEnumList = record
     Key: string;
     Ofs: Integer;
     Members: TEnumMembers;
   end;
-
   TEnumNamed = record
     Key, Name: string;
     Members: TStringArray;
   end;
-
   TLoader = class
   private
     FArena: TObjectList;
@@ -203,14 +180,14 @@ type
     function FindEnumNamed(const Key, Name: string; out Members: TStringArray): Boolean;
     function Fields(const Key: string; Im: TImage; Desc, Depth: Integer): TFieldInfos;
     procedure Members(const Key: string; Im: TImage; Desc, Depth: Integer; out AFields: TFieldInfos;
-      out AMethods: TMethodInfos);
+        out AMethods: TMethodInfos);
     function Param(const Key: string; Im: TImage; P: Integer): TParam;
     function Signature(const Key: string; Im: TImage; Rec, B: Integer; out Params: TParams): TTypeDesc;
     function ParamNames(Im: TImage; Rec, Ptr, N: Integer; out Names: TStringArray): Boolean;
     function StructOf(const Key: string; T: TTypeDesc; Ofs, Uid: Integer): TTypeDesc;
     function SizeOfType(const Key: string; T: TTypeDesc; Ofs, Uid: Integer): Integer;
     function ValueText(const Key: string; Im: TImage; T: TTypeDesc; Ofs, Uid, Pos: Integer; Depth: Integer;
-      out Text: string): Boolean;
+        out Text: string): Boolean;
     function SetBaseNames(const Key: string; Base: TTypeDesc; out Names: TStringArray; out IsChar: Boolean): Boolean;
     function Ref(const AUnit: string; Im: TImage; O: Integer): TTypeDesc;
     function Decode(const Key: string): TUnit;
@@ -227,16 +204,27 @@ type
   end;
 
 function SplitImages(const Blob: TBytes): TImages;
+
 function ReadImages(const Path: string): TImages;
+
 procedure FreeImages(var Images: TImages);
+
 function RealText(const Raw: TBytes; const Name: string): string;
+
 function CharText(Code: Integer): string;
+
 function PasLiteral(const Text: string): string;
+
 function SetText(const Bits: TBytes; const Names: TStringArray; HasNames, IsChar: Boolean): string;
+
 function FormatG15(V: Double): string;
+
 function TStr(T: TTypeDesc): string;
+
 function ParamText(const Params: TParams; const Prefix: string = 'P'): string;
+
 function MethodText(M: TMethodInfo): string;
+
 function RenderPas(U: TUnit): string;
 
 implementation
@@ -246,12 +234,12 @@ uses
 
 const
   Sig = 'TPUQ';
-  ScalarNames: array[0..10] of string = ('Byte', 'Shortint', 'Integer', 'Word', 'Longint', 'Char', 'Boolean',
-    'Bytebool', 'Wordbool', 'Longbool', 'Comp');
-  ScalarSizes: array[0..10] of Integer = (1, 1, 2, 2, 4, 1, 1, 1, 2, 4, 8);
-  ScalarSigned: array[0..10] of Boolean = (False, True, True, False, True, False, False, False, False, False, True);
-  RealNames: array[0..3] of string = ('Real', 'Single', 'Double', 'Extended');
-  RealSizes: array[0..3] of Integer = (6, 4, 8, 10);
+  ScalarNames: array [0..10] of string = ('Byte', 'Shortint', 'Integer', 'Word', 'Longint', 'Char', 'Boolean',
+      'Bytebool', 'Wordbool', 'Longbool', 'Comp');
+  ScalarSizes: array [0..10] of Integer = (1, 1, 2, 2, 4, 1, 1, 1, 2, 4, 8);
+  ScalarSigned: array [0..10] of Boolean = (False, True, True, False, True, False, False, False, False, False, True);
+  RealNames: array [0..3] of string = ('Real', 'Single', 'Double', 'Extended');
+  RealSizes: array [0..3] of Integer = (6, 4, 8, 10);
 
 function ScalarIndex(const N: string): Integer;
 begin
@@ -311,7 +299,6 @@ begin
 end;
 
 { exact %.15g }
-
 type
   TBig = array of LongWord;
 
@@ -542,7 +529,6 @@ begin
 end;
 
 { texts }
-
 function ScaledQWord(Mant: QWord; Exp: Integer): Double;
 var
   Shift: Integer;
@@ -655,19 +641,18 @@ var
   Parts: TStringArray;
   I, J, K: Integer;
 
-  function One(X: Integer): string;
+function One(X: Integer): string;
+begin
+  if HasNames then
   begin
-    if HasNames then
-    begin
-      if X < Length(Names) then
-        Exit(Names[X]);
-      Exit(IntToStr(X));
-    end;
-    if IsChar then
-      Exit(CharText(X));
-    Result := IntToStr(X);
+    if X < Length(Names) then
+      Exit(Names[X]);
+    Exit(IntToStr(X));
   end;
-
+  if IsChar then
+    Exit(CharText(X));
+  Result := IntToStr(X);
+end;
 begin
   On_ := nil;
   for I := 0 to Length(Bits) * 8 - 1 do
@@ -736,68 +721,58 @@ var
   Ps, Res, Anc: string;
 begin
   case T.Kind of
-    tdNamed:
-      Result := T.Name;
-    tdUnresolved:
-      Result := '?' + T.UnitOf + '@' + HexLower(T.Ofs);
-    tdString:
-      Result := 'string[' + IntToStr(T.MaxLen) + ']';
-    tdArray:
+    tdNamed: Result := T.Name;
+    tdUnresolved: Result := '?' + T.UnitOf + '@' + HexLower(T.Ofs);
+    tdString: Result := 'string[' + IntToStr(T.MaxLen) + ']';
+    tdArray: begin
+      Idx := nil;
+      PushStr(Idx, TStr(T.Index));
+      E := T.Elem;
+      while E.Kind = tdArray do
       begin
-        Idx := nil;
-        PushStr(Idx, TStr(T.Index));
-        E := T.Elem;
-        while E.Kind = tdArray do
-        begin
-          PushStr(Idx, TStr(E.Index));
-          E := E.Elem;
-        end;
-        Result := 'array[' + JoinStr(Idx, ', ') + '] of ' + TStr(E);
+        PushStr(Idx, TStr(E.Index));
+        E := E.Elem;
       end;
-    tdSet:
-      Result := 'set of ' + TStr(T.Base);
-    tdFile:
-      Result := 'file of ' + TStr(T.Elem);
-    tdProc:
-      begin
-        Ps := ParamText(T.Params, 'A');
-        if T.Result <> nil then
-          Res := TStr(T.Result)
-        else
-          Res := '';
-        if Res <> '' then
-          Result := 'function'
-        else
-          Result := 'procedure';
-        if Ps <> '' then
-          Result := Result + '(' + Ps + ')';
-        if Res <> '' then
-          Result := Result + ': ' + Res;
-      end;
-    tdPointer:
-      Result := '^' + TStr(T.Target);
+      Result := 'array[' + JoinStr(Idx, ', ') + '] of ' + TStr(E);
+    end;
+    tdSet: Result := 'set of ' + TStr(T.Base);
+    tdFile: Result := 'file of ' + TStr(T.Elem);
+    tdProc: begin
+      Ps := ParamText(T.Params, 'A');
+      if T.Result <> nil then
+        Res := TStr(T.Result)
+      else
+        Res := '';
+      if Res <> '' then
+        Result := 'function'
+      else
+        Result := 'procedure';
+      if Ps <> '' then
+        Result := Result + '(' + Ps + ')';
+      if Res <> '' then
+        Result := Result + ': ' + Res;
+    end;
+    tdPointer: Result := '^' + TStr(T.Target);
     tdSubrange:
       if T.Chars then
         Result := CharText(T.Lo) + '..' + CharText(T.Hi)
       else
         Result := IntToStr(T.Lo) + '..' + IntToStr(T.Hi);
-    tdPrimitive:
-      Result := 'primitive' + HexLower(T.CodeNum);
-    tdRecord, tdObject:
+    tdPrimitive: Result := 'primitive' + HexLower(T.CodeNum);
+    tdRecord, tdObject: begin
+      Parts := nil;
+      for F in T.Fields do
+        PushStr(Parts, F.Name + ': ' + TStr(F.TypeDesc) + ';');
+      if T.Kind = tdRecord then
+        Result := 'record ' + JoinStr(Parts, ' ') + ' end'
+      else
       begin
-        Parts := nil;
-        for F in T.Fields do
-          PushStr(Parts, F.Name + ': ' + TStr(F.TypeDesc) + ';');
-        if T.Kind = tdRecord then
-          Result := 'record ' + JoinStr(Parts, ' ') + ' end'
-        else
-        begin
-          Anc := '';
-          if T.Ancestor <> nil then
-            Anc := '(' + TStr(T.Ancestor) + ')';
-          Result := 'object' + Anc + ' ' + JoinStr(Parts, ' ') + ' end';
-        end;
+        Anc := '';
+        if T.Ancestor <> nil then
+          Anc := '(' + TStr(T.Ancestor) + ')';
+        Result := 'object' + Anc + ' ' + JoinStr(Parts, ' ') + ' end';
       end;
+    end;
     tdEnum:
       if (T.Members <> nil) and (T.Members.Names <> nil) then
         Result := '(' + JoinStr(T.Members.Names, ', ') + ')'
@@ -805,8 +780,7 @@ begin
         Result := 'Byte'
       else
         Result := 'Word';
-  else
-    Result := '?other';
+    else Result := '?other';
   end;
 end;
 
@@ -836,12 +810,9 @@ end;
 function ValueStr(S: TSym): string;
 begin
   case S.ValueKind of
-    vkInt:
-      Result := IntToStr(S.IntValue);
-    vkStr:
-      Result := S.StrValue;
-  else
-    Result := 'None';
+    vkInt: Result := IntToStr(S.IntValue);
+    vkStr: Result := S.StrValue;
+    else Result := 'None';
   end;
 end;
 
@@ -854,21 +825,20 @@ var
   Ps, Anc: string;
   Any: Boolean;
 
-  procedure Add(const X: string);
-  begin
-    PushStr(L, X);
-  end;
+procedure Add(const X: string);
+begin
+  PushStr(L, X);
+end;
 
-  function IsEnumName(const N: string): Boolean;
-  var
-    X: string;
-  begin
-    for X in EnumNames do
-      if X = N then
-        Exit(True);
-    Result := False;
-  end;
-
+function IsEnumName(const N: string): Boolean;
+var
+  X: string;
+begin
+  for X in EnumNames do
+    if X = N then
+      Exit(True);
+  Result := False;
+end;
 begin
   L := nil;
   Add('unit ' + U.Name + ';');
@@ -964,11 +934,10 @@ begin
 end;
 
 { TImage }
-
 constructor TImage.Create(const AData: TBytes);
 begin
   if (Length(AData) < 4) or (AData[0] <> Ord('T')) or (AData[1] <> Ord('P')) or (AData[2] <> Ord('U'))
-    or (AData[3] <> Ord('Q')) then
+      or (AData[3] <> Ord('Q')) then
     raise ETpuError.Create('not a TPU image');
   D := AData;
 end;
@@ -992,7 +961,7 @@ begin
   if (O < 0) or (O + 4 > Length(D)) then
     raise ETpuStruct.Create('unpack_from requires a buffer of at least 4 bytes');
   Result := LongInt(LongWord(D[O]) or (LongWord(D[O + 1]) shl 8) or (LongWord(D[O + 2]) shl 16)
-    or (LongWord(D[O + 3]) shl 24));
+      or (LongWord(D[O + 3]) shl 24));
 end;
 
 function TImage.Bytes(O, N: Integer): TBytes;
@@ -1141,7 +1110,6 @@ begin
 end;
 
 { TLoader }
-
 function FindName(const Map: TIntNames; Key: Integer; out Name: string): Boolean;
 var
   X: TIntName;
@@ -1307,11 +1275,10 @@ var
   Code: Byte;
   Anc, RefOfs: Integer;
 
-  function Sub(O: Integer): TTypeDesc;
-  begin
-    Result := TDesc(Key, Im.W(O), Im.W(O + 2), Depth + 1);
-  end;
-
+function Sub(O: Integer): TTypeDesc;
+begin
+  Result := TDesc(Key, Im.W(O), Im.W(O + 2), Depth + 1);
+end;
 begin
   K := Slot(AUnit);
   if (K < 0) or not FindName(FSlots[K].Ids, Uid, UName) then
@@ -1324,16 +1291,15 @@ begin
   Key := LowerText(UName);
   if Key = 'system' then
     case Ofs of
-      $BA, $82, $8A:
-        begin
-          Result := NewDesc(tdNamed);
-          if Ofs = $BA then
-            Result.Name := 'string'
-          else
-            Result.Name := 'file';
-          Result.UnitOf := 'System';
-          Exit;
-        end;
+      $BA, $82, $8A: begin
+        Result := NewDesc(tdNamed);
+        if Ofs = $BA then
+          Result.Name := 'string'
+        else
+          Result.Name := 'file';
+        Result.UnitOf := 'System';
+        Exit;
+      end;
     end;
   K := Slot(Key);
   if K < 0 then
@@ -1360,106 +1326,94 @@ begin
   Code := Im.B(Ofs);
   Size := Im.W(Ofs + 2);
   case Code of
-    1:
+    1: begin
+      Result := NewDesc(tdArray);
+      Result.Size := Size;
+      Result.Elem := Sub(Ofs + 8);
+      Result.Index := Sub(Ofs + 12);
+    end;
+    2: begin
+      Result := NewDesc(tdRecord);
+      Result.Size := Size;
+      Result.Fields := Fields(Key, Im, Ofs, Depth);
+    end;
+    3: begin
+      Result := NewDesc(tdObject);
+      Result.Size := Size;
+      Members(Key, Im, Ofs, Depth, Result.Fields, Result.Methods);
+      Anc := Im.W(Ofs + 12);
+      if Anc <> 0 then
+        Result.Ancestor := TDesc(Key, Anc, Im.W(Ofs + 14), Depth + 1);
+    end;
+    8: begin
+      Result := NewDesc(tdPointer);
+      Result.Target := Sub(Ofs + 8);
+    end;
+    9: begin
+      Result := NewDesc(tdString);
+      Result.MaxLen := Size - 1;
+    end;
+    $0C: begin
+      Result := NewDesc(tdSubrange);
+      Result.Size := Size;
+      Result.Lo := Im.I32(Ofs + 8);
+      Result.Hi := Im.I32(Ofs + 12);
+    end;
+    7: begin
+      Result := NewDesc(tdSet);
+      Result.Size := Size;
+      Result.Base := Sub(Ofs + 8);
+    end;
+    4: begin
+      Result := NewDesc(tdFile);
+      Result.Size := Size;
+      Result.Elem := Sub(Ofs + 8);
+    end;
+    6: begin
+      Result := NewDesc(tdProc);
+      Result.Size := Size;
+      N := Im.W(Ofs + 12);
+      RefOfs := Im.W(Ofs + 8);
+      if RefOfs <> 0 then
+        Result.Result := Sub(Ofs + 8);
+      for I := 0 to N - 1 do
       begin
-        Result := NewDesc(tdArray);
-        Result.Size := Size;
-        Result.Elem := Sub(Ofs + 8);
-        Result.Index := Sub(Ofs + 12);
+        SetLength(Result.Params, Length(Result.Params) + 1);
+        Result.Params[High(Result.Params)] := Param(Key, Im, Ofs + 14 + 5 * I);
       end;
-    2:
-      begin
-        Result := NewDesc(tdRecord);
-        Result.Size := Size;
-        Result.Fields := Fields(Key, Im, Ofs, Depth);
-      end;
-    3:
-      begin
-        Result := NewDesc(tdObject);
-        Result.Size := Size;
-        Members(Key, Im, Ofs, Depth, Result.Fields, Result.Methods);
-        Anc := Im.W(Ofs + 12);
-        if Anc <> 0 then
-          Result.Ancestor := TDesc(Key, Anc, Im.W(Ofs + 14), Depth + 1);
-      end;
-    8:
-      begin
-        Result := NewDesc(tdPointer);
-        Result.Target := Sub(Ofs + 8);
-      end;
-    9:
-      begin
-        Result := NewDesc(tdString);
-        Result.MaxLen := Size - 1;
-      end;
-    $0C:
+    end;
+    $0E: begin
+      if (Im.I32(Ofs + 8) <> 0) or (Im.I32(Ofs + 12) <> 255) then
       begin
         Result := NewDesc(tdSubrange);
         Result.Size := Size;
         Result.Lo := Im.I32(Ofs + 8);
         Result.Hi := Im.I32(Ofs + 12);
-      end;
-    7:
-      begin
-        Result := NewDesc(tdSet);
-        Result.Size := Size;
-        Result.Base := Sub(Ofs + 8);
-      end;
-    4:
-      begin
-        Result := NewDesc(tdFile);
-        Result.Size := Size;
-        Result.Elem := Sub(Ofs + 8);
-      end;
-    6:
-      begin
-        Result := NewDesc(tdProc);
-        Result.Size := Size;
-        N := Im.W(Ofs + 12);
-        RefOfs := Im.W(Ofs + 8);
-        if RefOfs <> 0 then
-          Result.Result := Sub(Ofs + 8);
-        for I := 0 to N - 1 do
-        begin
-          SetLength(Result.Params, Length(Result.Params) + 1);
-          Result.Params[High(Result.Params)] := Param(Key, Im, Ofs + 14 + 5 * I);
-        end;
-      end;
-    $0E:
-      begin
-        if (Im.I32(Ofs + 8) <> 0) or (Im.I32(Ofs + 12) <> 255) then
-        begin
-          Result := NewDesc(tdSubrange);
-          Result.Size := Size;
-          Result.Lo := Im.I32(Ofs + 8);
-          Result.Hi := Im.I32(Ofs + 12);
-          Result.Chars := True;
-        end
-        else
-        begin
-          Result := NewDesc(tdPrimitive);
-          Result.CodeNum := Code;
-          Result.Size := Size;
-        end;
-      end;
-    $0F:
-      begin
-        Result := NewDesc(tdEnum);
-        Result.Members := EnumList(Key, Ofs);
-        Result.Size := Size;
-        Result.UnitOf := Key;
-        Result.Ofs := Ofs;
-      end;
-    $05, $0A, $0B, $0D:
+        Result.Chars := True;
+      end
+      else
       begin
         Result := NewDesc(tdPrimitive);
         Result.CodeNum := Code;
         Result.Size := Size;
       end;
-  else
-    Result := NewDesc(tdOther);
-    Result.Code := HexLower(Im.W(Ofs));
-    Result.Size := Size;
+    end;
+    $0F: begin
+      Result := NewDesc(tdEnum);
+      Result.Members := EnumList(Key, Ofs);
+      Result.Size := Size;
+      Result.UnitOf := Key;
+      Result.Ofs := Ofs;
+    end;
+    $05, $0A, $0B, $0D: begin
+      Result := NewDesc(tdPrimitive);
+      Result.CodeNum := Code;
+      Result.Size := Size;
+    end;
+    else
+      Result := NewDesc(tdOther);
+      Result.Code := HexLower(Im.W(Ofs));
+      Result.Size := Size;
   end;
 end;
 
@@ -1469,16 +1423,15 @@ var
   Seen: array of Integer;
   Fi: TFieldInfo;
 
-  function WasSeen(X: Integer): Boolean;
-  var
-    Y: Integer;
-  begin
-    for Y in Seen do
-      if Y = X then
-        Exit(True);
-    Result := False;
-  end;
-
+function WasSeen(X: Integer): Boolean;
+var
+  Y: Integer;
+begin
+  for Y in Seen do
+    if Y = X then
+      Exit(True);
+  Result := False;
+end;
 begin
   Result := nil;
   Seen := nil;
@@ -1500,7 +1453,7 @@ begin
 end;
 
 procedure TLoader.Members(const Key: string; Im: TImage; Desc, Depth: Integer; out AFields: TFieldInfos;
-  out AMethods: TMethodInfos);
+    out AMethods: TMethodInfos);
 var
   F, Ln, B, Seq: Integer;
   Seen: array of Integer;
@@ -1512,16 +1465,15 @@ var
   Ret: TTypeDesc;
   Params: TParams;
 
-  function WasSeen(X: Integer): Boolean;
-  var
-    Y: Integer;
-  begin
-    for Y in Seen do
-      if Y = X then
-        Exit(True);
-    Result := False;
-  end;
-
+function WasSeen(X: Integer): Boolean;
+var
+  Y: Integer;
+begin
+  for Y in Seen do
+    if Y = X then
+      Exit(True);
+  Result := False;
+end;
 begin
   AFields := nil;
   AMethods := nil;
@@ -1557,15 +1509,13 @@ begin
     M := TMethodInfo(Keep(TMethodInfo.Create));
     M.Name := Name;
     case Flags and $F0 of
-      $30:
-        M.Kind := 'constructor';
-      $50:
-        M.Kind := 'destructor';
-    else
-      if Ret <> nil then
-        M.Kind := 'function'
+      $30: M.Kind := 'constructor';
+      $50: M.Kind := 'destructor';
       else
-        M.Kind := 'procedure';
+        if Ret <> nil then
+          M.Kind := 'function'
+        else
+          M.Kind := 'procedure';
     end;
     Inc(Seq);
     M.Vmt := Im.W(B + 8);
@@ -1587,14 +1537,10 @@ begin
   Kb := Im.B(P + 4);
   Result := TParam(Keep(TParam.Create));
   case Kb and $47 of
-    $02:
-      Result.Kind := 'value';
-    $06:
-      Result.Kind := 'var';
-    $42:
-      Result.Kind := 'const';
-  else
-    Result.Kind := 'kind' + HexLower(Kb);
+    $02: Result.Kind := 'value';
+    $06: Result.Kind := 'var';
+    $42: Result.Kind := 'const';
+    else Result.Kind := 'kind' + HexLower(Kb);
   end;
   Result.TypeDesc := Ref(Key, Im, P);
   Result.TypeName := TStr(Result.TypeDesc);
@@ -1629,16 +1575,15 @@ var
   Found: array of Integer;
   Count, J, K, T: Integer;
 
-  function Known(X: Integer): Boolean;
-  var
-    Y: Integer;
-  begin
-    for Y in Found do
-      if Y = X then
-        Exit(True);
-    Result := False;
-  end;
-
+function Known(X: Integer): Boolean;
+var
+  Y: Integer;
+begin
+  for Y in Found do
+    if Y = X then
+      Exit(True);
+  Result := False;
+end;
 begin
   Names := nil;
   Result := False;
@@ -1736,14 +1681,10 @@ begin
   end;
   St := StructOf(Key, T, Ofs, Uid);
   case St.Kind of
-    tdString:
-      Result := St.MaxLen + 1;
-    tdPointer:
-      Result := 4;
-    tdArray, tdRecord, tdObject, tdSubrange, tdSet, tdFile, tdProc, tdPrimitive, tdEnum, tdOther:
-      Result := St.Size;
-  else
-    Result := -1;
+    tdString: Result := St.MaxLen + 1;
+    tdPointer: Result := 4;
+    tdArray, tdRecord, tdObject, tdSubrange, tdSet, tdFile, tdProc, tdPrimitive, tdEnum, tdOther: Result := St.Size;
+    else Result := -1;
   end;
 end;
 
@@ -1758,7 +1699,7 @@ begin
 end;
 
 function TLoader.ValueText(const Key: string; Im: TImage; T: TTypeDesc; Ofs, Uid, Pos: Integer; Depth: Integer;
-  out Text: string): Boolean;
+    out Text: string): Boolean;
 var
   N, V, Part: string;
   SI, Size, ESize, Count, I: Integer;
@@ -1815,86 +1756,79 @@ begin
       Exit(False);
     St := StructOf(Key, T, Ofs, Uid);
     case St.Kind of
-      tdString:
+      tdString: begin
+        Text := PasLiteral(Im.Text(Pos + 1, Im.B(Pos)));
+        Exit(True);
+      end;
+      tdPointer: begin
+        if AllZero(Im.Bytes(Pos, 4)) then
         begin
-          Text := PasLiteral(Im.Text(Pos + 1, Im.B(Pos)));
+          Text := 'nil';
           Exit(True);
         end;
-      tdPointer:
-        begin
-          if AllZero(Im.Bytes(Pos, 4)) then
-          begin
-            Text := 'nil';
-            Exit(True);
-          end;
+        Exit(False);
+      end;
+      tdSubrange: begin
+        Size := St.Size;
+        if Size <= 0 then
+          Size := 2;
+        Val := BytesToInt(Im.Bytes(Pos, Size), St.Lo < 0);
+        if St.Chars then
+          Text := CharText(Val)
+        else
+          Text := IntToStr(Val);
+        Exit(True);
+      end;
+      tdEnum: begin
+        Size := St.Size;
+        if Size <= 0 then
+          Size := 1;
+        Val := BytesToInt(Im.Bytes(Pos, Size), False);
+        Names := nil;
+        if (St.Members <> nil) and (St.Members.Names <> nil) then
+          Names := St.Members.Names
+        else if T.Kind = tdNamed then
+          FindEnumNamed(LowerText(T.UnitOf), T.Name, Names);
+        if (Names <> nil) and (Val < Length(Names)) then
+          Text := Names[Val]
+        else
+          Text := IntToStr(Val);
+        Exit(True);
+      end;
+      tdSet: begin
+        HasNames := SetBaseNames(Key, St.Base, Names, IsChar);
+        Text := SetText(Im.Bytes(Pos, St.Size), Names, HasNames, IsChar);
+        Exit(True);
+      end;
+      tdArray: begin
+        ESize := SizeOfType(Key, St.Elem, 0, 0);
+        if ESize <= 0 then
           Exit(False);
-        end;
-      tdSubrange:
+        Count := St.Size div ESize;
+        Vals := nil;
+        for I := 0 to Min(Count, 64) - 1 do
         begin
-          Size := St.Size;
-          if Size <= 0 then
-            Size := 2;
-          Val := BytesToInt(Im.Bytes(Pos, Size), St.Lo < 0);
-          if St.Chars then
-            Text := CharText(Val)
-          else
-            Text := IntToStr(Val);
-          Exit(True);
-        end;
-      tdEnum:
-        begin
-          Size := St.Size;
-          if Size <= 0 then
-            Size := 1;
-          Val := BytesToInt(Im.Bytes(Pos, Size), False);
-          Names := nil;
-          if (St.Members <> nil) and (St.Members.Names <> nil) then
-            Names := St.Members.Names
-          else if T.Kind = tdNamed then
-            FindEnumNamed(LowerText(T.UnitOf), T.Name, Names);
-          if (Names <> nil) and (Val < Length(Names)) then
-            Text := Names[Val]
-          else
-            Text := IntToStr(Val);
-          Exit(True);
-        end;
-      tdSet:
-        begin
-          HasNames := SetBaseNames(Key, St.Base, Names, IsChar);
-          Text := SetText(Im.Bytes(Pos, St.Size), Names, HasNames, IsChar);
-          Exit(True);
-        end;
-      tdArray:
-        begin
-          ESize := SizeOfType(Key, St.Elem, 0, 0);
-          if ESize <= 0 then
+          if not ValueText(Key, Im, St.Elem, 0, 0, Pos + I * ESize, Depth + 1, V) then
             Exit(False);
-          Count := St.Size div ESize;
-          Vals := nil;
-          for I := 0 to Min(Count, 64) - 1 do
-          begin
-            if not ValueText(Key, Im, St.Elem, 0, 0, Pos + I * ESize, Depth + 1, V) then
-              Exit(False);
-            PushStr(Vals, V);
-          end;
-          Text := '(' + JoinStr(Vals, ', ');
-          if Count > 64 then
-            Text := Text + ', ...';
-          Text := Text + ')';
-          Exit(True);
+          PushStr(Vals, V);
         end;
-      tdRecord:
+        Text := '(' + JoinStr(Vals, ', ');
+        if Count > 64 then
+          Text := Text + ', ...';
+        Text := Text + ')';
+        Exit(True);
+      end;
+      tdRecord: begin
+        Parts := nil;
+        for F in St.Fields do
         begin
-          Parts := nil;
-          for F in St.Fields do
-          begin
-            if not ValueText(Key, Im, F.TypeDesc, 0, 0, Pos + F.Offset, Depth + 1, Part) then
-              Exit(False);
-            PushStr(Parts, F.Name + ': ' + Part);
-          end;
-          Text := '(' + JoinStr(Parts, '; ') + ')';
-          Exit(True);
+          if not ValueText(Key, Im, F.TypeDesc, 0, 0, Pos + F.Offset, Depth + 1, Part) then
+            Exit(False);
+          PushStr(Parts, F.Name + ': ' + Part);
         end;
+        Text := '(' + JoinStr(Parts, '; ') + ')';
+        Exit(True);
+      end;
     end;
   except
     on ETpuError do
@@ -1904,7 +1838,7 @@ begin
 end;
 
 function TLoader.SetBaseNames(const Key: string; Base: TTypeDesc; out Names: TStringArray;
-  out IsChar: Boolean): Boolean;
+    out IsChar: Boolean): Boolean;
 begin
   Names := nil;
   IsChar := False;
@@ -1953,33 +1887,31 @@ var
   Txt: string;
   Mem: TEnumMembers;
 
-  procedure SortSyms(var A: TSyms; ByValue: Boolean);
-  var
-    P, Q: Integer;
-    T: TSym;
+procedure SortSyms(var A: TSyms; ByValue: Boolean);
+var
+  P, Q: Integer;
+  T: TSym;
 
-    function Less(L, M: TSym): Boolean;
-    begin
-      if ByValue then
-        Result := L.IntValue < M.IntValue
-      else
-        Result := L.Offset < M.Offset;
-    end;
-
+function Less(L, M: TSym): Boolean;
+begin
+  if ByValue then
+    Result := L.IntValue < M.IntValue
+  else
+    Result := L.Offset < M.Offset;
+end;
+begin
+  for P := 1 to High(A) do
   begin
-    for P := 1 to High(A) do
+    T := A[P];
+    Q := P - 1;
+    while (Q >= 0) and Less(T, A[Q]) do
     begin
-      T := A[P];
-      Q := P - 1;
-      while (Q >= 0) and Less(T, A[Q]) do
-      begin
-        A[Q + 1] := A[Q];
-        Dec(Q);
-      end;
-      A[Q + 1] := T;
+      A[Q + 1] := A[Q];
+      Dec(Q);
     end;
+    A[Q + 1] := T;
   end;
-
+end;
 begin
   K := Slot(Key);
   Im := FSlots[K].Img;
@@ -2154,10 +2086,8 @@ begin
     Result.Params := Params;
     Result.HasParams := True;
     case Im.B(B) of
-      $02:
-        Result.Directive := 'inline';
-      $04:
-        Result.Directive := 'interrupt';
+      $02: Result.Directive := 'inline';
+      $04: Result.Directive := 'interrupt';
     end;
   end
   else if R.Tag = 'Q' then
@@ -2167,19 +2097,17 @@ begin
     Result.TypeName := TStr(T);
     Result.TypeDesc := T;
     case Im.B(B) of
-      1:
-        begin
-          Result.TypedConst := True;
-          Result.DataOfs := Im.W(B + 7);
-          Result.DataUid := Im.W(B + 9);
-          Result.DataPos := Im.W(B + 1);
-        end;
-      3:
-        begin
-          Result.HasAbsolute := True;
-          Result.AbsSeg := Im.W(B + 3);
-          Result.AbsOfs := Im.W(B + 1);
-        end;
+      1: begin
+        Result.TypedConst := True;
+        Result.DataOfs := Im.W(B + 7);
+        Result.DataUid := Im.W(B + 9);
+        Result.DataPos := Im.W(B + 1);
+      end;
+      3: begin
+        Result.HasAbsolute := True;
+        Result.AbsSeg := Im.W(B + 3);
+        Result.AbsOfs := Im.W(B + 1);
+      end;
     end;
   end
   else if R.Tag = 'O' then
@@ -2230,32 +2158,19 @@ begin
     T := TDesc(Key, Im.W(B), Im.W(B + 2), 0, False);
     Result.Kind := 'type';
     case T.Kind of
-      tdNamed, tdUnresolved:
-        Result.Shape := 'other';
-      tdArray:
-        Result.Shape := 'array';
-      tdRecord:
-        Result.Shape := 'record';
-      tdObject:
-        Result.Shape := 'object';
-      tdPointer:
-        Result.Shape := 'pointer';
-      tdString:
-        Result.Shape := 'string';
-      tdSubrange:
-        Result.Shape := 'subrange';
-      tdSet:
-        Result.Shape := 'set';
-      tdFile:
-        Result.Shape := 'file';
-      tdProc:
-        Result.Shape := 'proc';
-      tdPrimitive:
-        Result.Shape := 'primitive';
-      tdEnum:
-        Result.Shape := 'enum';
-      tdOther:
-        Result.Shape := 'other';
+      tdNamed, tdUnresolved: Result.Shape := 'other';
+      tdArray: Result.Shape := 'array';
+      tdRecord: Result.Shape := 'record';
+      tdObject: Result.Shape := 'object';
+      tdPointer: Result.Shape := 'pointer';
+      tdString: Result.Shape := 'string';
+      tdSubrange: Result.Shape := 'subrange';
+      tdSet: Result.Shape := 'set';
+      tdFile: Result.Shape := 'file';
+      tdProc: Result.Shape := 'proc';
+      tdPrimitive: Result.Shape := 'primitive';
+      tdEnum: Result.Shape := 'enum';
+      tdOther: Result.Shape := 'other';
     end;
     Result.Size := Im.W(Im.W(B) + 2);
     Result.TypeDesc := T;
@@ -2294,16 +2209,11 @@ begin
   begin
     Result.Kind := 'builtin';
     case R.Tag[1] of
-      'V':
-        Result.Note := 'procedure';
-      'W':
-        Result.Note := 'function';
-      'X':
-        Result.Note := 'procedure (New)';
-      'Y':
-        Result.Note := 'port array';
-      'Z':
-        Result.Note := 'memory array';
+      'V': Result.Note := 'procedure';
+      'W': Result.Note := 'function';
+      'X': Result.Note := 'procedure (New)';
+      'Y': Result.Note := 'port array';
+      'Z': Result.Note := 'memory array';
     end;
   end
   else

@@ -1,6 +1,6 @@
 program tp7stubcli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   Classes, SysUtils, fpos, fpsema, tp7stub, tpudump;
@@ -40,6 +40,7 @@ var
   Loader: TLoader;
   St: TStub;
   Std: THandleStream;
+
 begin
   if ParamCount < 1 then
   begin

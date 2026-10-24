@@ -1,6 +1,6 @@
 program fpfmtcli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   Classes, SysUtils, fpenc, fplex, fpparse, fpfmt, fpsema, fpos, fpchain;
@@ -16,6 +16,7 @@ var
   I, Width: Integer;
   Warnings: TStringList;
   Output: TStream;
+
 begin
   Defines := nil;
   for D in DefaultDefines do

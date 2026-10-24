@@ -1,6 +1,6 @@
 unit fpdiff;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -9,22 +9,16 @@ uses
 
 type
   TOpTag = (opEqual, opReplace, opDelete, opInsert);
-
   TOpcode = record
     Tag: TOpTag;
     I1, I2, J1, J2: Integer;
   end;
-
   TOpcodes = array of TOpcode;
-
   TMatch = record
     A, B, Size: Integer;
   end;
-
   TMatches = array of TMatch;
-
   TIntSeq = array of Integer;
-
   TSequenceMatcher = class
   private
     FA, FB: TIntSeq;
@@ -51,7 +45,6 @@ type
     function QuickRatio: Double;
     function RealQuickRatio: Double;
   end;
-
   TInterner = class
   private
     FKeys: array of string;
@@ -65,12 +58,15 @@ type
   end;
 
 function LineOpcodes(const A, B: TStringArray; AutoJunk: Boolean = False): TOpcodes;
+
 function GetCloseMatches(const Word: string; const Possibilities: TStringArray; N: Integer = 3;
-  Cutoff: Double = 0.6): TStringArray;
+    Cutoff: Double = 0.6): TStringArray;
 
 implementation
+{$PUSH}
+{$Q-}
+{$R-}
 
-{$PUSH}{$Q-}{$R-}
 function StrHash(const S: string): LongWord;
 var
   C: Char;
@@ -300,8 +296,8 @@ begin
   begin
     X := Blocks[I];
     J := I - 1;
-    while (J >= 0) and ((Blocks[J].A > X.A) or ((Blocks[J].A = X.A) and ((Blocks[J].B > X.B) or
-      ((Blocks[J].B = X.B) and (Blocks[J].Size > X.Size))))) do
+    while (J >= 0) and ((Blocks[J].A > X.A)
+        or ((Blocks[J].A = X.A) and ((Blocks[J].B > X.B) or ((Blocks[J].B = X.B) and (Blocks[J].Size > X.Size))))) do
     begin
       Blocks[J + 1] := Blocks[J];
       Dec(J);
@@ -350,16 +346,15 @@ var
   Tag: TOpTag;
   HasTag: Boolean;
 
-  procedure Add(T: TOpTag; I1, I2, J1, J2: Integer);
-  begin
-    SetLength(Result, Length(Result) + 1);
-    Result[High(Result)].Tag := T;
-    Result[High(Result)].I1 := I1;
-    Result[High(Result)].I2 := I2;
-    Result[High(Result)].J1 := J1;
-    Result[High(Result)].J2 := J2;
-  end;
-
+procedure Add(T: TOpTag; I1, I2, J1, J2: Integer);
+begin
+  SetLength(Result, Length(Result) + 1);
+  Result[High(Result)].Tag := T;
+  Result[High(Result)].I1 := I1;
+  Result[High(Result)].I2 := I2;
+  Result[High(Result)].J1 := J1;
+  Result[High(Result)].J2 := J2;
+end;
 begin
   Result := nil;
   I := 0;
@@ -499,7 +494,7 @@ begin
 end;
 
 function GetCloseMatches(const Word: string; const Possibilities: TStringArray; N: Integer;
-  Cutoff: Double): TStringArray;
+    Cutoff: Double): TStringArray;
 type
   TScored = record
     Score: Double;

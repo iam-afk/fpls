@@ -1,6 +1,6 @@
 unit tlex;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -107,9 +107,9 @@ end;
 
 procedure TLexerTest.TestRoundtripRandomGarbage;
 const
-  Alphabet: array[0..40] of string = ('{', '}', '(', ')', '*', '''', '#', '$', '@', '.', ':', ';', ',', '^', '<',
-    '>', '=', '+', '-', '/', ' ', #9, #13, #10, #26, 'a', 'Z', '0', '9', '_', '"', '!', '?', '\', '%', '&', '~',
-    '`', '|', 'ё', 'Ж');
+  Alphabet: array [0..40] of string = ('{', '}', '(', ')', '*', '''', '#', '$', '@', '.', ':', ';', ',', '^', '<', '>',
+      '=', '+', '-', '/', ' ', #9, #13, #10, #26, 'a', 'Z', '0', '9', '_', '"', '!', '?', '\', '%', '&', '~', '`', '|',
+      'ё', 'Ж');
 var
   K, J: Integer;
   S: string;
@@ -157,8 +157,7 @@ begin
   AssertEquals('STRING(''it''''s'')', Kinds('''it''''s'''));
   AssertEquals('STRING('''')', Kinds(''''''));
   AssertEquals('CHARCODE(#39)', Kinds('#39'));
-  AssertEquals('STRING(''a'') CHARCODE(#13) CHARCODE(#10) STRING(''b'') CHARCODE(#$41)',
-    Kinds('''a''#13#10''b''#$41'));
+  AssertEquals('STRING(''a'') CHARCODE(#13) CHARCODE(#10) STRING(''b'') CHARCODE(#$41)', Kinds('''a''#13#10''b''#$41'));
   AssertEquals('STRING(''ПРОГРАММА'')', Kinds('''ПРОГРАММА'''));
   AssertEquals('IDENT WS SYM WS ERROR', Copy(KindsOnly('x := ''abc'#10'z'), 1, 21));
 end;
@@ -166,7 +165,7 @@ end;
 procedure TLexerTest.TestSymbols;
 begin
   AssertEquals('SYM(:=) SYM(<=) SYM(>=) SYM(<>) SYM(..) SYM(^) SYM(@) SYM((.) SYM(.)) SYM(:) SYM(;)',
-    Kinds(':= <= >= <> .. ^ @ (. .) : ;'));
+      Kinds(':= <= >= <> .. ^ @ (. .) : ;'));
   AssertEquals('IDENT(a) SYM(:=) IDENT(b)', Kinds('a:=b'));
   AssertEquals('SYM(() IDENT(a) SYM())', Kinds('(a)'));
   AssertEquals('ERROR((*))', Kinds('(*)'));
@@ -176,7 +175,7 @@ procedure TLexerTest.TestKeywordsCaseInsensitiveAndDirectivesAreIdents;
 begin
   AssertEquals('KW KW KW KW KW', SignificantKinds('BEGIN Begin end String STRING'));
   AssertEquals('IDENT IDENT IDENT IDENT IDENT IDENT IDENT',
-    SignificantKinds('far near forward external absolute virtual interrupt'));
+      SignificantKinds('far near forward external absolute virtual interrupt'));
   AssertEquals('IDENT(Nextchar)', Kinds('Nextchar'));
 end;
 
@@ -242,9 +241,9 @@ end;
 
 procedure TLexerTest.TestObjFpcRoundtripRandomGarbage;
 const
-  Alphabet: array[0..44] of string = ('{', '}', '(', ')', '*', '''', '#', '$', '@', '.', ':', ';', ',', '^', '<',
-    '>', '=', '+', '-', '/', ' ', #9, #13, #10, #26, 'a', 'Z', '0', '9', '_', '"', '!', '?', '\', '%', '&', '~',
-    '`', '|', 'ё', 'Ж', '1', '7', '//', '(*');
+  Alphabet: array [0..44] of string = ('{', '}', '(', ')', '*', '''', '#', '$', '@', '.', ':', ';', ',', '^', '<', '>',
+      '=', '+', '-', '/', ' ', #9, #13, #10, #26, 'a', 'Z', '0', '9', '_', '"', '!', '?', '\', '%', '&', '~', '`', '|',
+      'ё', 'Ж', '1', '7', '//', '(*');
 var
   K, J: Integer;
   S: string;
@@ -262,11 +261,11 @@ end;
 procedure TLexerTest.TestObjFpcKeywords;
 begin
   AssertEquals('KW(class) KW(try) KW(Except) KW(otherwise) KW(operator) KW(property) KW(is) KW(as)',
-    FpcKinds('class try Except otherwise operator property is as'));
+      FpcKinds('class try Except otherwise operator property is as'));
   AssertEquals('IDENT IDENT IDENT IDENT IDENT IDENT IDENT IDENT',
-    SignificantKinds('class try except otherwise operator property is as'));
+      SignificantKinds('class try except otherwise operator property is as'));
   AssertEquals('IDENT(inline) IDENT(absolute) IDENT(Self) IDENT(Result) IDENT(out) IDENT(on) IDENT(exit)',
-    FpcKinds('inline absolute Self Result out on exit'));
+      FpcKinds('inline absolute Self Result out on exit'));
   AssertEquals('KW(inline)', Kinds('inline'));
 end;
 
@@ -293,7 +292,7 @@ end;
 procedure TLexerTest.TestObjFpcSymbols;
 begin
   AssertEquals('SYM(**) SYM(><) SYM(+=) SYM(-=) SYM(*=) SYM(/=) SYM(>=) SYM(:=) SYM(..)',
-    FpcKinds('** >< += -= *= /= >= := ..'));
+      FpcKinds('** >< += -= *= /= >= := ..'));
   AssertEquals('SYM(*) SYM(*) SYM(>) SYM(<) SYM(+) SYM(=)', Kinds('** >< +='));
   AssertEquals('IDENT(a) SYM(/) IDENT(b) SYM(*) SYM(-) INT(1)', FpcKinds('a/b*-1'));
 end;
@@ -303,8 +302,8 @@ var
   Src: string;
 begin
   for Src in Strs(['{$mode objfpc}', 'unit u;'#10'{$MODE ObjFPC}{$H+}', 'unit u; interface {$mode  objfpc}',
-    '// c'#10'{ c { nested } }'#10'{$Mode objfpc}'#10'unit a.b;', #$EF#$BB#$BF'{$mode objfpc}',
-    'program p(input, output); (*$mode objfpc*)']) do
+      '// c'#10'{ c { nested } }'#10'{$Mode objfpc}'#10'unit a.b;', #$EF#$BB#$BF'{$mode objfpc}',
+      'program p(input, output); (*$mode objfpc*)']) do
     AssertTrue(Src, DetectDialect(Src) = dlObjFpc);
   AssertTrue(DetectDialect('{$mode delphi}') = dlDelphi);
   AssertTrue(DetectDialect('{$MODE DelphiUnicode}') = dlDelphi);
@@ -313,17 +312,17 @@ begin
   AssertTrue(DetectDialect('unit u;', dlFpc) = dlFpc);
   AssertTrue(DetectDialect('unit u; {$mode objfpc}', dlFpc) = dlObjFpc);
   for Src in Strs(['', 'program p;', '{$mode objfpc fpc}', '{$mode foo}', '{ $mode objfpc}',
-    'program p; uses crt; {$mode objfpc}', 'program p; var x: integer; {$mode objfpc}',
-    '''{$mode objfpc}''', '{$modeswitch objfpc}']) do
+      'program p; uses crt; {$mode objfpc}', 'program p; var x: integer; {$mode objfpc}', '''{$mode objfpc}''',
+      '{$modeswitch objfpc}']) do
     AssertTrue(Src, DetectDialect(Src) = dlTP7);
 end;
 
 procedure TLexerTest.TestFpcAndDelphiModes;
 begin
   AssertEquals('IDENT IDENT IDENT IDENT KW KW KW KW',
-    Describe('class try is as operator property initialization otherwise', True, False, dlFpc));
-  AssertEquals('KW KW KW KW IDENT KW KW KW', Describe('class try is as operator property initialization otherwise',
-    True, False, dlDelphi));
+      Describe('class try is as operator property initialization otherwise', True, False, dlFpc));
+  AssertEquals('KW KW KW KW IDENT KW KW KW',
+      Describe('class try is as operator property initialization otherwise', True, False, dlDelphi));
   AssertEquals('COMMENT EOF', Describe('{ { } }', False, False, dlFpc));
   AssertEquals('COMMENT WS ERROR EOF', Describe('{ { } }', False, False, dlDelphi));
   AssertEquals('COMMENT EOF', Describe('// x', False, False, dlDelphi));
@@ -332,5 +331,4 @@ end;
 
 initialization
   RegisterTest(TLexerTest);
-
 end.

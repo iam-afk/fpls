@@ -1,6 +1,6 @@
 unit ttyperules;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -19,7 +19,6 @@ type
     function ProblemLines: TStringList;
     function NamedInt(Lo, Hi: Int64): TTy;
   end;
-
   TRulesTest = class(TTypesTestBase)
   published
     procedure TestAssignmentCompatibility;
@@ -28,13 +27,11 @@ type
     procedure TestSetsAreNotOrderedByLessThan;
     procedure TestPointersToDifferentKindsDoNotMix;
   end;
-
   TResultsTest = class(TTypesTestBase)
   published
     procedure TestIntegerOperationsGiveTheCommonType;
     procedure TestTypeText;
   end;
-
   TFilesTest = class(TTypesTestBase)
   published
     procedure TestValidCodeIsNotReported;
@@ -157,21 +154,19 @@ begin
 end;
 
 { TRulesTest }
-
 procedure TRulesTest.TestAssignmentCompatibility;
 var
   C65: TTy;
 
-  procedure Ok(D, S: TTy);
-  begin
-    AssertEquals(Show(D) + ' := ' + Show(S), '', AssignError(D, S));
-  end;
+procedure Ok(D, S: TTy);
+begin
+  AssertEquals(Show(D) + ' := ' + Show(S), '', AssignError(D, S));
+end;
 
-  procedure Bad(D, S: TTy);
-  begin
-    AssertTrue(Show(D) + ' := ' + Show(S), AssignError(D, S) <> '');
-  end;
-
+procedure Bad(D, S: TTy);
+begin
+  AssertTrue(Show(D) + ' := ' + Show(S), AssignError(D, S) <> '');
+end;
 begin
   C65 := Ts.NewTy(tyChar);
   C65.HasValue := True;
@@ -232,12 +227,11 @@ begin
 end;
 
 { TResultsTest }
-
 procedure TResultsTest.TestIntegerOperationsGiveTheCommonType;
 var
   T: TTy;
   I: Integer;
-  A, B: array[0..3] of TTy;
+  A, B: array [0..3] of TTy;
 begin
   AssertSame(IntegerTy, Ts.CommonInt(IntegerTy, ByteTy));
   AssertSame(LongintTy, Ts.CommonInt(IntegerTy, WordTy));
@@ -289,7 +283,6 @@ begin
 end;
 
 { TFilesTest }
-
 procedure TFilesTest.TestValidCodeIsNotReported;
 begin
   Collect(JoinPath(SamplesDir, 'TYPES_GOOD.PAS'), []);
@@ -344,9 +337,9 @@ var
 begin
   Collect(JoinPath(SamplesDir, 'TYPES_BAD.PAS'), []);
   for Frag in Strs(['cannot assign string constant to Integer', 'constant 300 is out of range for Byte (0..255)',
-    'cannot assign to the constant ''Max''', 'Boolean expression expected, found Integer',
-    'too many arguments in the call of ''Take''', 'not enough arguments in the call of',
-    'a variable is required for a var parameter', 'must be ordinal', 'operator ''+'' cannot be applied']) do
+      'cannot assign to the constant ''Max''', 'Boolean expression expected, found Integer',
+      'too many arguments in the call of ''Take''', 'not enough arguments in the call of',
+      'a variable is required for a var parameter', 'must be ordinal', 'operator ''+'' cannot be applied']) do
     AssertTrue(Frag, Pos(Frag, Problems.Text) > 0);
 end;
 
@@ -358,16 +351,15 @@ end;
 
 procedure TFilesTest.TestCallsOfRoutinesThatComeFromATpu;
 
-  function At(Line: Integer): string;
-  var
-    P: string;
-  begin
-    Result := '';
-    for P in Problems do
-      if LineOf(P) = Line then
-        Result := Result + Copy(P, Pos(#9, P) + 1, MaxInt) + '|';
-  end;
-
+function At(Line: Integer): string;
+var
+  P: string;
+begin
+  Result := '';
+  for P in Problems do
+    if LineOf(P) = Line then
+      Result := Result + Copy(P, Pos(#9, P) + 1, MaxInt) + '|';
+end;
 var
   P: string;
   N: Integer;

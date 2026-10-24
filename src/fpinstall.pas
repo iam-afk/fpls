@@ -1,6 +1,6 @@
 unit fpinstall;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -30,6 +30,7 @@ type
   end;
 
 function ReadFpcSource(const Path: string): string;
+
 function StrList(const A: array of string): TStringArray;
 
 implementation
@@ -38,15 +39,15 @@ uses
   fpenc, fpos;
 
 const
-  OsDirs: array[0..45] of string = ('aix', 'amicommon', 'amiga', 'android', 'aros', 'atari', 'beos', 'bsd', 'darwin',
-    'dragonfly', 'dummy', 'embedded', 'emx', 'freebsd', 'freertos', 'gba', 'go32v2', 'haiku', 'iphonesim', 'java',
-    'linux', 'macos', 'macosx', 'morphos', 'msdos', 'nativent', 'nds', 'netbsd', 'netware', 'netwlibc', 'openbsd',
-    'os2', 'os2commn', 'palmos', 'qnx', 'solaris', 'symbian', 'unix', 'wasi', 'watcom', 'wii', 'win', 'win16', 'win32',
-    'win64', 'wince');
-  CpuDirs: array[0..18] of string = ('aarch64', 'arm', 'avr', 'i386', 'i8086', 'jvm', 'm68k', 'mips', 'mipsel',
-    'powerpc', 'powerpc64', 'riscv32', 'riscv64', 'sparc', 'sparc64', 'wasm32', 'x86', 'x86_64', 'xtensa');
-  UnixOses: array[0..10] of string = ('aix', 'android', 'beos', 'darwin', 'dragonfly', 'freebsd', 'haiku', 'linux',
-    'netbsd', 'openbsd', 'solaris');
+  OsDirs: array [0..45] of string = ('aix', 'amicommon', 'amiga', 'android', 'aros', 'atari', 'beos', 'bsd', 'darwin',
+      'dragonfly', 'dummy', 'embedded', 'emx', 'freebsd', 'freertos', 'gba', 'go32v2', 'haiku', 'iphonesim', 'java',
+      'linux', 'macos', 'macosx', 'morphos', 'msdos', 'nativent', 'nds', 'netbsd', 'netware', 'netwlibc', 'openbsd',
+      'os2', 'os2commn', 'palmos', 'qnx', 'solaris', 'symbian', 'unix', 'wasi', 'watcom', 'wii', 'win', 'win16',
+      'win32', 'win64', 'wince');
+  CpuDirs: array [0..18] of string = ('aarch64', 'arm', 'avr', 'i386', 'i8086', 'jvm', 'm68k', 'mips', 'mipsel',
+      'powerpc', 'powerpc64', 'riscv32', 'riscv64', 'sparc', 'sparc64', 'wasm32', 'x86', 'x86_64', 'xtensa');
+  UnixOses: array [0..10] of string = ('aix', 'android', 'beos', 'darwin', 'dragonfly', 'freebsd', 'haiku', 'linux',
+      'netbsd', 'openbsd', 'solaris');
   NotHere = 1000;
 
 type
@@ -182,45 +183,44 @@ function TFpcInstall.Tree(const Package: string): TStrMap;
 var
   Base: string;
 
-  procedure Walk(const Dir, Rel: string);
-  var
-    Names: TStringArray;
-    Name, Full, RelName: string;
-    Old, P: TPath;
-    R: Integer;
+procedure Walk(const Dir, Rel: string);
+var
+  Names: TStringArray;
+  Name, Full, RelName: string;
+  Old, P: TPath;
+  R: Integer;
+begin
+  if not ListDir(Dir, Names) then
+    Exit;
+  SortStrings(Names);
+  for Name in Names do
   begin
-    if not ListDir(Dir, Names) then
-      Exit;
-    SortStrings(Names);
-    for Name in Names do
+    Full := JoinPath(Dir, Name);
+    if Rel = '' then
+      RelName := Name
+    else
+      RelName := Rel + '/' + Name;
+    if IsDir(Full) then
     begin
-      Full := JoinPath(Dir, Name);
-      if Rel = '' then
-        RelName := Name
-      else
-        RelName := Rel + '/' + Name;
-      if IsDir(Full) then
-      begin
-        if not IsLink(Full) then
-          Walk(Full, RelName);
-        Continue;
-      end;
-      R := Rank(RelName);
-      if R = NotHere then
-        Continue;
-      R := R * 100 + Length(RelName.Split(['/']));
-      Old := TPath(Result.Get(LowerCase(Name)));
-      if (Old = nil) or (R < Old.Rank) then
-      begin
-        P := TPath.Create;
-        P.Value := Full;
-        P.Rank := R;
-        FArena.Add(P);
-        Result.Put(LowerCase(Name), P);
-      end;
+      if not IsLink(Full) then
+        Walk(Full, RelName);
+      Continue;
+    end;
+    R := Rank(RelName);
+    if R = NotHere then
+      Continue;
+    R := R * 100 + Length(RelName.Split(['/']));
+    Old := TPath(Result.Get(LowerCase(Name)));
+    if (Old = nil) or (R < Old.Rank) then
+    begin
+      P := TPath.Create;
+      P.Value := Full;
+      P.Rank := R;
+      FArena.Add(P);
+      Result.Put(LowerCase(Name), P);
     end;
   end;
-
+end;
 begin
   if FTrees = nil then
     FTrees := TStrMap.Create;

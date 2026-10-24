@@ -1,6 +1,6 @@
 unit fplex;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -9,13 +9,10 @@ uses
 
 type
   TDialect = (dlTP7, dlFpc, dlObjFpc, dlDelphi);
-
   TTokenKind = (tkWS, tkNL, tkComment, tkDirective, tkCtrlZ, tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal,
-    tkString, tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
-
+      tkString, tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
   TToken = class;
   TTokens = array of TToken;
-
   TToken = class
   public
     Kind: TTokenKind;
@@ -31,7 +28,6 @@ type
     constructor Create(AKind: TTokenKind; const AText: string; APos: SizeInt; ALine: Integer; ACol: SizeInt);
     function Lower: string;
   end;
-
   TLexer = class
   private
     Src: string;
@@ -64,20 +60,30 @@ type
   end;
 
 const
-  TokenKindNames: array[TTokenKind] of string = ('WS', 'NL', 'COMMENT', 'DIRECTIVE', 'CTRLZ', 'IDENT', 'KW', 'INT',
-    'HEX', 'BIN', 'OCT', 'REAL', 'STRING', 'CHARCODE', 'SYM', 'ASMLABEL', 'ERROR', 'EOF');
+  TokenKindNames: array [TTokenKind] of string = ('WS', 'NL', 'COMMENT', 'DIRECTIVE', 'CTRLZ', 'IDENT', 'KW', 'INT',
+      'HEX', 'BIN', 'OCT', 'REAL', 'STRING', 'CHARCODE', 'SYM', 'ASMLABEL', 'ERROR', 'EOF');
   Trivia = [tkWS, tkNL, tkComment, tkDirective, tkCtrlZ];
 
 function IsReserved(const Name: string; Dialect: TDialect = dlTP7): Boolean;
+
 function ReservedWords(Dialect: TDialect): TStringArray;
+
 procedure FreeTokens(var Tokens: TTokens);
+
 function Lex(const Src: string; Dialect: TDialect = dlTP7; HeaderOnly: Boolean = False): TTokens;
+
 function ModeDirective(const Directive: string; out Mode: TDialect): Boolean;
+
 function ContinuesHeader(T: TToken): Boolean;
+
 function DetectDialect(const Tokens: TTokens; Default: TDialect = dlTP7): TDialect;
+
 function DetectDialect(const Src: string; Default: TDialect = dlTP7): TDialect;
+
 function Significant(const Tokens: TTokens): TTokens;
+
 function JoinText(const Tokens: TTokens): string;
+
 function RoundtripOk(const Src: string; Dialect: TDialect = dlTP7): Boolean;
 
 implementation
@@ -86,24 +92,22 @@ uses
   StrUtils;
 
 const
-  Reserved: array[0..48] of string = (
-    'and', 'array', 'asm', 'begin', 'case', 'const', 'constructor', 'destructor', 'div', 'do', 'downto', 'else',
-    'end', 'file', 'for', 'function', 'goto', 'if', 'implementation', 'in', 'inherited', 'inline', 'interface',
-    'label', 'mod', 'nil', 'not', 'object', 'of', 'or', 'packed', 'procedure', 'program', 'record', 'repeat', 'set',
-    'shl', 'shr', 'string', 'then', 'to', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with', 'xor');
-
+  Reserved: array [0..48] of string = ('and', 'array', 'asm', 'begin', 'case', 'const', 'constructor', 'destructor',
+      'div', 'do', 'downto', 'else', 'end', 'file', 'for', 'function', 'goto', 'if', 'implementation', 'in',
+      'inherited', 'inline', 'interface', 'label', 'mod', 'nil', 'not', 'object', 'of', 'or', 'packed', 'procedure',
+      'program', 'record', 'repeat', 'set', 'shl', 'shr', 'string', 'then', 'to', 'type', 'unit', 'until', 'uses',
+      'var', 'while', 'with', 'xor');
   { compiler/tokens.pas of FPC 3.2.2: keywords whose mode set meets objfpcmodeswitches (globals.pas) }
-  ObjFpcReserved: array[0..66] of string = (
-    'and', 'array', 'as', 'asm', 'begin', 'bitpacked', 'case', 'class', 'const', 'constructor', 'cppclass',
-    'destructor', 'dispinterface', 'div', 'do', 'downto', 'else', 'end', 'except', 'exports', 'file', 'finalization',
-    'finally', 'for', 'function', 'goto', 'if', 'implementation', 'in', 'inherited', 'initialization', 'interface',
-    'is', 'label', 'library', 'mod', 'nil', 'not', 'object', 'of', 'operator', 'or', 'otherwise', 'packed',
-    'procedure', 'program', 'property', 'raise', 'record', 'repeat', 'resourcestring', 'set', 'shl', 'shr', 'string',
-    'then', 'threadvar', 'to', 'try', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with', 'xor');
+  ObjFpcReserved: array [0..66] of string = ('and', 'array', 'as', 'asm', 'begin', 'bitpacked', 'case', 'class',
+      'const', 'constructor', 'cppclass', 'destructor', 'dispinterface', 'div', 'do', 'downto', 'else', 'end', 'except',
+      'exports', 'file', 'finalization', 'finally', 'for', 'function', 'goto', 'if', 'implementation', 'in',
+      'inherited', 'initialization', 'interface', 'is', 'label', 'library', 'mod', 'nil', 'not', 'object', 'of',
+      'operator', 'or', 'otherwise', 'packed', 'procedure', 'program', 'property', 'raise', 'record', 'repeat',
+      'resourcestring', 'set', 'shl', 'shr', 'string', 'then', 'threadvar', 'to', 'try', 'type', 'unit', 'until',
+      'uses', 'var', 'while', 'with', 'xor');
   { the same for fpcmodeswitches (no m_class, m_except) and delphimodeswitches (no m_fpc) }
-  NotInFpcMode: array[0..7] of string = ('as', 'class', 'dispinterface', 'except', 'finally', 'is', 'raise', 'try');
-  NotInDelphiMode: array[0..1] of string = ('cppclass', 'operator');
-
+  NotInFpcMode: array [0..7] of string = ('as', 'class', 'dispinterface', 'except', 'finally', 'is', 'raise', 'try');
+  NotInDelphiMode: array [0..1] of string = ('cppclass', 'operator');
   Blanks = [' ', #9, #11, #12];
   Digits = ['0'..'9'];
   HexDigits = ['0'..'9', 'A'..'F', 'a'..'f'];
@@ -178,14 +182,10 @@ var
 begin
   Key := LowerCase(Name);
   case Dialect of
-    dlTP7:
-      Result := Find(Reserved, Key);
-    dlFpc:
-      Result := Find(ObjFpcReserved, Key) and not Find(NotInFpcMode, Key);
-    dlDelphi:
-      Result := Find(ObjFpcReserved, Key) and not Find(NotInDelphiMode, Key);
-  else
-    Result := Find(ObjFpcReserved, Key);
+    dlTP7: Result := Find(Reserved, Key);
+    dlFpc: Result := Find(ObjFpcReserved, Key) and not Find(NotInFpcMode, Key);
+    dlDelphi: Result := Find(ObjFpcReserved, Key) and not Find(NotInDelphiMode, Key);
+    else Result := Find(ObjFpcReserved, Key);
   end;
 end;
 
@@ -419,14 +419,10 @@ begin
         Add(tkBin, Skip(I + 1, ['0', '1']))
       else
         Add(tkError, I + 1);
-    '&':
-      AddAmpersand;
-    '*':
-      AddSym('*=');
-    '+', '-':
-      AddSym('=');
-    '>':
-      AddSym('=<');
+    '&': AddAmpersand;
+    '*': AddSym('*=');
+    '+', '-': AddSym('=');
+    '>': AddSym('=<');
   end;
 end;
 
@@ -449,23 +445,17 @@ begin
     AddObjFpc
   else
     case Src[I] of
-      ' ', #9, #11, #12:
-        Add(tkWS, Skip(I, Blanks));
-      #13, #10:
-        AddNewline;
-      '{':
-        AddComment('{', '}');
+      ' ', #9, #11, #12: Add(tkWS, Skip(I, Blanks));
+      #13, #10: AddNewline;
+      '{': AddComment('{', '}');
       '(':
         if IsAt(I + 1, ['*']) then
           AddComment('(*', '*)')
         else
           AddSym('.');
-      '''':
-        AddString;
-      '#':
-        AddCharCode;
-      '0'..'9':
-        AddNumber;
+      '''': AddString;
+      '#': AddCharCode;
+      '0'..'9': AddNumber;
       '$':
         if IsAt(I + 1, HexDigits) then
           Add(tkHex, Skip(I + 1, HexDigits))
@@ -476,20 +466,13 @@ begin
           Add(tkAsmLabel, Skip(I + 2, IdentChars))
         else
           Add(tkSym, I + 1);
-      'A'..'Z', 'a'..'z', '_':
-        AddIdent;
-      ':', '>':
-        AddSym('=');
-      '<':
-        AddSym('=>');
-      '.':
-        AddSym('.)');
-      '+', '-', '*', '/', '=', '[', ']', ',', ')', ';', '^':
-        Add(tkSym, I + 1);
-      #26:
-        AddCtrlZ;
-    else
-      AddOther;
+      'A'..'Z', 'a'..'z', '_': AddIdent;
+      ':', '>': AddSym('=');
+      '<': AddSym('=>');
+      '.': AddSym('.)');
+      '+', '-', '*', '/', '=', '[', ']', ',', ')', ';', '^': Add(tkSym, I + 1);
+      #26: AddCtrlZ;
+      else AddOther;
     end;
   Result := Tok;
 end;
@@ -528,8 +511,8 @@ end;
 
 function InHeader(const Kw: string): Boolean;
 begin
-  Result := (LowerCase(Kw) = 'program') or (LowerCase(Kw) = 'unit') or (LowerCase(Kw) = 'library') or
-    (LowerCase(Kw) = 'interface');
+  Result := (LowerCase(Kw) = 'program') or (LowerCase(Kw) = 'unit') or (LowerCase(Kw) = 'library')
+      or (LowerCase(Kw) = 'interface');
 end;
 
 function ModeDirective(const Directive: string; out Mode: TDialect): Boolean;
@@ -546,28 +529,20 @@ begin
   if not Result then
     Exit;
   case Words[1] of
-    'objfpc':
-      Mode := dlObjFpc;
-    'delphi', 'delphiunicode':
-      Mode := dlDelphi;
-    'fpc', 'tp', 'macpas', 'iso', 'extendedpascal':
-      Mode := dlFpc;
-  else
-    Result := False;
+    'objfpc': Mode := dlObjFpc;
+    'delphi', 'delphiunicode': Mode := dlDelphi;
+    'fpc', 'tp', 'macpas', 'iso', 'extendedpascal': Mode := dlFpc;
+    else Result := False;
   end;
 end;
 
 function ContinuesHeader(T: TToken): Boolean;
 begin
   case T.Kind of
-    tkKW:
-      Result := InHeader(T.Text);
-    tkIdent, tkWS, tkNL, tkComment, tkDirective:
-      Result := True;
-    tkSym:
-      Result := (T.Text = '.') or (T.Text = ';') or (T.Text = ',') or (T.Text = '(') or (T.Text = ')');
-  else
-    Result := False;
+    tkKW: Result := InHeader(T.Text);
+    tkIdent, tkWS, tkNL, tkComment, tkDirective: Result := True;
+    tkSym: Result := (T.Text = '.') or (T.Text = ';') or (T.Text = ',') or (T.Text = '(') or (T.Text = ')');
+    else Result := False;
   end;
 end;
 
@@ -589,7 +564,7 @@ var
 begin
   for I := 1 to Length(Src) - 4 do
     if (Src[I] = '$') and (Src[I + 1] in ['M', 'm']) and (Src[I + 2] in ['O', 'o']) and (Src[I + 3] in ['D', 'd'])
-      and (Src[I + 4] in ['E', 'e']) then
+        and (Src[I + 4] in ['E', 'e']) then
       Exit(True);
   Result := False;
 end;

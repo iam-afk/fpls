@@ -1,6 +1,6 @@
 program fplexcli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   SysUtils, fpenc, fplex, fpchain;
@@ -53,6 +53,7 @@ var
   T: TToolchain;
   Tokens: TTokens;
   I: Integer;
+
 begin
   Mode := '--check';
   Path := '';

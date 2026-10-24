@@ -1,6 +1,6 @@
 program fpparsecli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   SysUtils, fpenc, fplex, fpparse, fpinstall, fpos, fpchain;
@@ -37,7 +37,7 @@ begin
     begin
       T := TToken(K);
       WriteLn(StringOfChar(' ', 2 * Depth + 2), TokenKindNames[T.Kind], ' ', Position(Src, T), ' ',
-        Escape(Utf8ToCp866(T.Text)));
+          Escape(Utf8ToCp866(T.Text)));
     end;
 end;
 
@@ -91,6 +91,7 @@ var
   I: Integer;
   R: TParseResult;
   Fpc: TFpcInstall;
+
 begin
   Chain := '';
   Fpc := nil;

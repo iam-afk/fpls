@@ -1,6 +1,6 @@
 unit ttpu;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -165,14 +165,14 @@ var
 begin
   U := UnitOf('TURBO.TPL', 'dos');
   AssertEquals('AX BX CX DX BP SI DI DS ES Flags AL AH BL BH CL CH DL DH',
-    FieldNames(SymByName(U, 'Registers').Fields));
+      FieldNames(SymByName(U, 'Registers').Fields));
   Types := TStringList.Create;
   try
     for F in SymByName(U, 'SearchRec').Fields do
       Types.Add(F.Name + '=' + F.TypeName);
     Types.Sort;
     AssertEquals('Attr=Byte|Fill=array[1..21] of Byte|Name=string[12]|Size=Longint|Time=Longint',
-      StringReplace(Trim(Types.Text), LineEnding, '|', [rfReplaceAll]));
+        StringReplace(Trim(Types.Text), LineEnding, '|', [rfReplaceAll]));
   finally
     Types.Free;
   end;
@@ -202,7 +202,7 @@ var
 begin
   U := UnitOf('TURBO.TPL', 'system');
   for N in Strs(['WriteLn', 'ReadLn', 'Inc', 'Dec', 'Exit', 'Halt', 'SizeOf', 'FillChar', 'Integer', 'Boolean', 'True',
-    'False', 'Bytebool', 'Longbool', 'Wordbool', 'OpenString', 'IOResult', 'Assign', 'Pos', 'HeapError']) do
+      'False', 'Bytebool', 'Longbool', 'Wordbool', 'OpenString', 'IOResult', 'Assign', 'Pos', 'HeapError']) do
     AssertNotNull(N, SymByName(U, N));
   for N in Strs(['Writeln', 'TRUE', 'FALSE', 'Readln']) do
     AssertNull(N, SymByName(U, N));
@@ -231,7 +231,7 @@ begin
           Found.Add(F.Name);
       end;
     for N in Strs(['Abs', 'Addr', 'Append', 'ParamStr', 'GetEnv', 'KeyPressed', 'ReadKey', 'Lst', 'FindFirst',
-      'GetIntVec', 'Delay', 'NoSound', 'OvrInit', 'DirectVideo', 'Flags']) do
+        'GetIntVec', 'Delay', 'NoSound', 'OvrInit', 'DirectVideo', 'Flags']) do
     begin
       AssertTrue(N, Pos(N, Blob) > 0);
       AssertTrue(N, Found.IndexOf(N) >= 0);
@@ -275,8 +275,8 @@ begin
   for F in SymByName(U, 'tZnach').Fields do
     if (F.Name = 'i') or (F.Name = 'p') or (F.Name = 'ip') or (F.Name = '') then
       AssertEquals(F.Name, 2, F.Offset);
-  AssertEquals('next typ where what NotPrep op1 op2 then_ else_ Operation whereW whatW NotPrepW op1W op2W ' +
-    'operationW bodyW ForI Body Name TypAss WhatAssign', FieldNames(SymByName(U, 'tNode').Fields));
+  AssertEquals('next typ where what NotPrep op1 op2 then_ else_ Operation whereW whatW NotPrepW op1W op2W '
+      + 'operationW bodyW ForI Body Name TypAss WhatAssign', FieldNames(SymByName(U, 'tNode').Fields));
   Arr := SymByName(U, 'tMainVar').TypeDesc;
   AssertTrue(Arr.Kind = tdArray);
   Names := '';

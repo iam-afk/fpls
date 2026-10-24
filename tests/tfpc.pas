@@ -1,6 +1,6 @@
 unit tfpc;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -63,7 +63,7 @@ var
   Path, Text: string;
 begin
   AssertEquals('rtl/objpas/sysutils/sysutilh.inc',
-    Rel(FInst.IncludeFile('sysutilh.inc', FInst.UnitSource('sysutils'))));
+      Rel(FInst.IncludeFile('sysutilh.inc', FInst.UnitSource('sysutils'))));
   AssertEquals('rtl/x86_64/math.inc', Rel(FInst.IncludeFile('math.inc', FInst.UnitSource('system'))));
   AssertEquals('rtl/inc/systemh.inc', Rel(FInst.IncludeFile('systemh', FInst.UnitSource('system'))));
   AssertEquals('rtl/linux/x86_64/syscallh.inc', Rel(FInst.IncludeFile('syscallh.inc', FInst.UnitSource('unix'))));
@@ -84,9 +84,9 @@ end;
 
 procedure TFpcInstallTest.TestUnitsOfThePortParseCleanly;
 const
-  Units: array[0..21] of string = ('system', 'objpas', 'sysutils', 'classes', 'contnrs', 'fpcunit', 'testregistry',
-    'consoletestrunner', 'fpjson', 'jsonparser', 'regexpr', 'baseunix', 'unix', 'unixtype', 'syncobjs', 'math',
-    'strutils', 'sha1', 'cthreads', 'rtlconsts', 'typinfo', 'types');
+  Units: array [0..21] of string = ('system', 'objpas', 'sysutils', 'classes', 'contnrs', 'fpcunit', 'testregistry',
+      'consoletestrunner', 'fpjson', 'jsonparser', 'regexpr', 'baseunix', 'unix', 'unixtype', 'syncobjs', 'math',
+      'strutils', 'sha1', 'cthreads', 'rtlconsts', 'typinfo', 'types');
 var
   U, Path: string;
   R: TParseResult;

@@ -1,6 +1,6 @@
 program tp7typescli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   Classes, SysUtils, fpenc, fplex, fpparse, fpsema, tp7types, fpos, fpchain;
@@ -58,6 +58,7 @@ var
   Sym: TSym;
   Ty: TTy;
   At: TExprAt;
+
 begin
   Path := '';
   Chain := '';
@@ -162,8 +163,8 @@ begin
     Text := TypeText(At.Ty);
     if (At.Ty.Kind = tyInt) and At.Ty.HasValue then
       Text := ConstTypeName(At.Ty) + ' = ' + IntToStr(At.Ty.Value);
-    C.Lines.Add('EXPR ' + Pos_(T) + ' ' + Escape(T.Text) + ' ' + Pos_(At.Tokens[0]) + '-' +
-      Pos_(At.Tokens[High(At.Tokens)]) + ': ' + Escape(Text) + BoolToStr(At.Ty = FloatTy, ' float', ''));
+    C.Lines.Add('EXPR ' + Pos_(T) + ' ' + Escape(T.Text) + ' ' + Pos_(At.Tokens[0]) + '-'
+        + Pos_(At.Tokens[High(At.Tokens)]) + ': ' + Escape(Text) + BoolToStr(At.Ty = FloatTy, ' float', ''));
     At.Free;
   end;
   Refs.Free;

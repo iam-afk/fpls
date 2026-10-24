@@ -1,6 +1,6 @@
 unit tchain;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -56,7 +56,7 @@ begin
   AssertEquals(JoinPath(D, 'tp'), T.Dir);
   AssertEquals(Tpl, T.Tpl);
   AssertEquals(JoinPath(D, 'tp/units') + ' ' + JoinPath(D, 'tp') + ' ' + JoinPath(D, 'tp/units'),
-    string.Join(' ', Tp7UnitDirs(T)));
+      string.Join(' ', Tp7UnitDirs(T)));
   AssertTrue(ToolchainDialect(T) = dlTP7);
 end;
 
@@ -115,5 +115,4 @@ end;
 
 initialization
   RegisterTest(TToolchainTest);
-
 end.

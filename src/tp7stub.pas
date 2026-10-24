@@ -1,6 +1,6 @@
 unit tp7stub;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -18,7 +18,6 @@ type
     Kind, Owner, Name: string;
     Line, Col, Len: Integer;
   end;
-
   TStub = class
   private
     FEntries: TObjectList;
@@ -37,7 +36,6 @@ type
     function Block(const Kind, Name: string; const Owner: string = ''): TStringArray;
     function Declaration(const Kind, Name: string; const Owner: string = ''): string;
   end;
-
   TStubStore = class
   private
     FArena: TObjectList;
@@ -53,7 +51,9 @@ type
   end;
 
 function BuiltinSig(const Name: string; out Sig: string): Boolean;
+
 function Render(U: TUnit; const Origin: string = ''): TStub;
+
 function DefaultStubDir: string;
 
 implementation
@@ -70,107 +70,87 @@ type
   end;
 
 const
-  BuiltinSigs: array[0..99] of TSigPair = (
-    (Name: 'Abs'; Sig: 'function Abs(X: integer or real type): same type'),
-    (Name: 'Addr'; Sig: 'function Addr(var X): Pointer'),
-    (Name: 'Append'; Sig: 'procedure Append(var F: Text)'),
-    (Name: 'ArcTan'; Sig: 'function ArcTan(X: Real): Real'),
-    (Name: 'Assign'; Sig: 'procedure Assign(var F; Name: string)'),
-    (Name: 'Assigned'; Sig: 'function Assigned(P: Pointer): Boolean'),
-    (Name: 'BlockRead'; Sig: 'procedure BlockRead(var F: file; var Buf; Count: Word [; var Result: Word])'),
-    (Name: 'BlockWrite'; Sig: 'procedure BlockWrite(var F: file; var Buf; Count: Word [; var Result: Word])'),
-    (Name: 'Break'; Sig: 'procedure Break'),
-    (Name: 'ChDir'; Sig: 'procedure ChDir(S: string)'),
-    (Name: 'Chr'; Sig: 'function Chr(X: Byte): Char'),
-    (Name: 'Close'; Sig: 'procedure Close(var F)'),
-    (Name: 'Concat'; Sig: 'function Concat(S1, S2 [, ..., Sn]: string): string'),
-    (Name: 'Continue'; Sig: 'procedure Continue'),
-    (Name: 'Copy'; Sig: 'function Copy(S: string; Index, Count: Integer): string'),
-    (Name: 'Cos'; Sig: 'function Cos(X: Real): Real'),
-    (Name: 'CSeg'; Sig: 'function CSeg: Word'),
-    (Name: 'Dec'; Sig: 'procedure Dec(var X: ordinal type [; N: Longint])'),
-    (Name: 'Delete'; Sig: 'procedure Delete(var S: string; Index, Count: Integer)'),
-    (Name: 'Dispose'; Sig: 'procedure Dispose(var P: pointer [, Destructor(...)])'),
-    (Name: 'DSeg'; Sig: 'function DSeg: Word'),
-    (Name: 'Eof'; Sig: 'function Eof([var F]): Boolean'),
-    (Name: 'Eoln'; Sig: 'function Eoln([var F: Text]): Boolean'),
-    (Name: 'Erase'; Sig: 'procedure Erase(var F)'),
-    (Name: 'Exclude'; Sig: 'procedure Exclude(var S: set; E: element)'),
-    (Name: 'Exit'; Sig: 'procedure Exit'),
-    (Name: 'Exp'; Sig: 'function Exp(X: Real): Real'),
-    (Name: 'Fail'; Sig: 'procedure Fail'),
-    (Name: 'FilePos'; Sig: 'function FilePos(var F): Longint'),
-    (Name: 'FileSize'; Sig: 'function FileSize(var F): Longint'),
-    (Name: 'FillChar'; Sig: 'procedure FillChar(var X; Count: Word; Value: Byte or Char)'),
-    (Name: 'Flush'; Sig: 'procedure Flush(var F: Text)'),
-    (Name: 'Frac'; Sig: 'function Frac(X: Real): Real'),
-    (Name: 'FreeMem'; Sig: 'procedure FreeMem(var P: Pointer; Size: Word)'),
-    (Name: 'GetDir'; Sig: 'procedure GetDir(D: Byte; var S: string)'),
-    (Name: 'GetMem'; Sig: 'procedure GetMem(var P: Pointer; Size: Word)'),
-    (Name: 'Halt'; Sig: 'procedure Halt([Code: Word])'),
-    (Name: 'Hi'; Sig: 'function Hi(X: Integer or Word): Byte'),
-    (Name: 'High'; Sig: 'function High(X: ordinal type or array): ordinal value'),
-    (Name: 'Inc'; Sig: 'procedure Inc(var X: ordinal type [; N: Longint])'),
-    (Name: 'Include'; Sig: 'procedure Include(var S: set; E: element)'),
-    (Name: 'Insert'; Sig: 'procedure Insert(Source: string; var S: string; Index: Integer)'),
-    (Name: 'Int'; Sig: 'function Int(X: Real): Real'),
-    (Name: 'IOResult'; Sig: 'function IOResult: Word'),
-    (Name: 'Length'; Sig: 'function Length(S: string): Integer'),
-    (Name: 'Ln'; Sig: 'function Ln(X: Real): Real'),
-    (Name: 'Lo'; Sig: 'function Lo(X: Integer or Word): Byte'),
-    (Name: 'Low'; Sig: 'function Low(X: ordinal type or array): ordinal value'),
-    (Name: 'Mark'; Sig: 'procedure Mark(var P: Pointer)'),
-    (Name: 'MaxAvail'; Sig: 'function MaxAvail: Longint'),
-    (Name: 'Mem'; Sig: 'Mem: array of Byte           { Mem[Segment:Offset] }'),
-    (Name: 'MemAvail'; Sig: 'function MemAvail: Longint'),
-    (Name: 'MemL'; Sig: 'MemL: array of Longint        { MemL[Segment:Offset] }'),
-    (Name: 'MemW'; Sig: 'MemW: array of Word           { MemW[Segment:Offset] }'),
-    (Name: 'MkDir'; Sig: 'procedure MkDir(S: string)'),
-    (Name: 'Move'; Sig: 'procedure Move(var Source, Dest; Count: Word)'),
-    (Name: 'New'; Sig: 'procedure New(var P: pointer [, Constructor(...)])'),
-    (Name: 'Odd'; Sig: 'function Odd(X: Longint): Boolean'),
-    (Name: 'Ofs'; Sig: 'function Ofs(var X): Word'),
-    (Name: 'Ord'; Sig: 'function Ord(X: ordinal type): Longint'),
-    (Name: 'ParamCount'; Sig: 'function ParamCount: Word'),
-    (Name: 'ParamStr'; Sig: 'function ParamStr(Index: Word): string'),
-    (Name: 'Pi'; Sig: 'function Pi: Real'),
-    (Name: 'Port'; Sig: 'Port: array of Byte           { Port[Number] }'),
-    (Name: 'PortW'; Sig: 'PortW: array of Word          { PortW[Number] }'),
-    (Name: 'Pos'; Sig: 'function Pos(Substr, S: string): Byte'),
-    (Name: 'Pred'; Sig: 'function Pred(X: ordinal type): same type'),
-    (Name: 'Ptr'; Sig: 'function Ptr(Seg, Ofs: Word): Pointer'),
-    (Name: 'Random'; Sig: 'function Random[(Range: Word)]: Word or Real'),
-    (Name: 'Randomize'; Sig: 'procedure Randomize'),
-    (Name: 'Read'; Sig: 'procedure Read([var F: Text;] V1 [, V2, ..., Vn])'),
-    (Name: 'ReadLn'; Sig: 'procedure ReadLn([var F: Text;] [V1 [, V2, ..., Vn]])'),
-    (Name: 'Release'; Sig: 'procedure Release(var P: Pointer)'),
-    (Name: 'Rename'; Sig: 'procedure Rename(var F; NewName: string)'),
-    (Name: 'Reset'; Sig: 'procedure Reset(var F [; RecSize: Word])'),
-    (Name: 'Rewrite'; Sig: 'procedure Rewrite(var F [; RecSize: Word])'),
-    (Name: 'RmDir'; Sig: 'procedure RmDir(S: string)'),
-    (Name: 'Round'; Sig: 'function Round(X: Real): Longint'),
-    (Name: 'RunError'; Sig: 'procedure RunError([Code: Word])'),
-    (Name: 'Seek'; Sig: 'procedure Seek(var F; N: Longint)'),
-    (Name: 'SeekEof'; Sig: 'function SeekEof([var F: Text]): Boolean'),
-    (Name: 'SeekEoln'; Sig: 'function SeekEoln([var F: Text]): Boolean'),
-    (Name: 'Seg'; Sig: 'function Seg(var X): Word'),
-    (Name: 'SetTextBuf'; Sig: 'procedure SetTextBuf(var F: Text; var Buf [; Size: Word])'),
-    (Name: 'Sin'; Sig: 'function Sin(X: Real): Real'),
-    (Name: 'SizeOf'; Sig: 'function SizeOf(X): Word'),
-    (Name: 'SPtr'; Sig: 'function SPtr: Word'),
-    (Name: 'Sqr'; Sig: 'function Sqr(X: integer or real type): same type'),
-    (Name: 'Sqrt'; Sig: 'function Sqrt(X: Real): Real'),
-    (Name: 'SSeg'; Sig: 'function SSeg: Word'),
-    (Name: 'Str'; Sig: 'procedure Str(X [: Width [: Decimals]]; var S: string)'),
-    (Name: 'Succ'; Sig: 'function Succ(X: ordinal type): same type'),
-    (Name: 'Swap'; Sig: 'function Swap(X: Integer or Word): same type'),
-    (Name: 'Trunc'; Sig: 'function Trunc(X: Real): Longint'),
-    (Name: 'Truncate'; Sig: 'procedure Truncate(var F)'),
-    (Name: 'TypeOf'; Sig: 'function TypeOf(X: object type): Pointer'),
-    (Name: 'UpCase'; Sig: 'function UpCase(Ch: Char): Char'),
-    (Name: 'Val'; Sig: 'procedure Val(S: string; var V; var Code: Integer)'),
-    (Name: 'Write'; Sig: 'procedure Write([var F: Text;] P1 [, P2, ..., Pn])'),
-    (Name: 'WriteLn'; Sig: 'procedure WriteLn([var F: Text;] [P1 [, P2, ..., Pn]])'));
+  BuiltinSigs: array [0..99] of TSigPair = ((Name: 'Abs'; Sig: 'function Abs(X: integer or real type): same type'),
+      (Name: 'Addr'; Sig: 'function Addr(var X): Pointer'), (Name: 'Append'; Sig: 'procedure Append(var F: Text)'),
+      (Name: 'ArcTan'; Sig: 'function ArcTan(X: Real): Real'),
+      (Name: 'Assign'; Sig: 'procedure Assign(var F; Name: string)'),
+      (Name: 'Assigned'; Sig: 'function Assigned(P: Pointer): Boolean'),
+      (Name: 'BlockRead'; Sig: 'procedure BlockRead(var F: file; var Buf; Count: Word [; var Result: Word])'),
+      (Name: 'BlockWrite'; Sig: 'procedure BlockWrite(var F: file; var Buf; Count: Word [; var Result: Word])'),
+      (Name: 'Break'; Sig: 'procedure Break'), (Name: 'ChDir'; Sig: 'procedure ChDir(S: string)'),
+      (Name: 'Chr'; Sig: 'function Chr(X: Byte): Char'), (Name: 'Close'; Sig: 'procedure Close(var F)'),
+      (Name: 'Concat'; Sig: 'function Concat(S1, S2 [, ..., Sn]: string): string'),
+      (Name: 'Continue'; Sig: 'procedure Continue'),
+      (Name: 'Copy'; Sig: 'function Copy(S: string; Index, Count: Integer): string'),
+      (Name: 'Cos'; Sig: 'function Cos(X: Real): Real'), (Name: 'CSeg'; Sig: 'function CSeg: Word'),
+      (Name: 'Dec'; Sig: 'procedure Dec(var X: ordinal type [; N: Longint])'),
+      (Name: 'Delete'; Sig: 'procedure Delete(var S: string; Index, Count: Integer)'),
+      (Name: 'Dispose'; Sig: 'procedure Dispose(var P: pointer [, Destructor(...)])'),
+      (Name: 'DSeg'; Sig: 'function DSeg: Word'), (Name: 'Eof'; Sig: 'function Eof([var F]): Boolean'),
+      (Name: 'Eoln'; Sig: 'function Eoln([var F: Text]): Boolean'), (Name: 'Erase'; Sig: 'procedure Erase(var F)'),
+      (Name: 'Exclude'; Sig: 'procedure Exclude(var S: set; E: element)'), (Name: 'Exit'; Sig: 'procedure Exit'),
+      (Name: 'Exp'; Sig: 'function Exp(X: Real): Real'), (Name: 'Fail'; Sig: 'procedure Fail'),
+      (Name: 'FilePos'; Sig: 'function FilePos(var F): Longint'),
+      (Name: 'FileSize'; Sig: 'function FileSize(var F): Longint'),
+      (Name: 'FillChar'; Sig: 'procedure FillChar(var X; Count: Word; Value: Byte or Char)'),
+      (Name: 'Flush'; Sig: 'procedure Flush(var F: Text)'), (Name: 'Frac'; Sig: 'function Frac(X: Real): Real'),
+      (Name: 'FreeMem'; Sig: 'procedure FreeMem(var P: Pointer; Size: Word)'),
+      (Name: 'GetDir'; Sig: 'procedure GetDir(D: Byte; var S: string)'),
+      (Name: 'GetMem'; Sig: 'procedure GetMem(var P: Pointer; Size: Word)'),
+      (Name: 'Halt'; Sig: 'procedure Halt([Code: Word])'), (Name: 'Hi'; Sig: 'function Hi(X: Integer or Word): Byte'),
+      (Name: 'High'; Sig: 'function High(X: ordinal type or array): ordinal value'),
+      (Name: 'Inc'; Sig: 'procedure Inc(var X: ordinal type [; N: Longint])'),
+      (Name: 'Include'; Sig: 'procedure Include(var S: set; E: element)'),
+      (Name: 'Insert'; Sig: 'procedure Insert(Source: string; var S: string; Index: Integer)'),
+      (Name: 'Int'; Sig: 'function Int(X: Real): Real'), (Name: 'IOResult'; Sig: 'function IOResult: Word'),
+      (Name: 'Length'; Sig: 'function Length(S: string): Integer'), (Name: 'Ln'; Sig: 'function Ln(X: Real): Real'),
+      (Name: 'Lo'; Sig: 'function Lo(X: Integer or Word): Byte'),
+      (Name: 'Low'; Sig: 'function Low(X: ordinal type or array): ordinal value'),
+      (Name: 'Mark'; Sig: 'procedure Mark(var P: Pointer)'), (Name: 'MaxAvail'; Sig: 'function MaxAvail: Longint'),
+      (Name: 'Mem'; Sig: 'Mem: array of Byte           { Mem[Segment:Offset] }'),
+      (Name: 'MemAvail'; Sig: 'function MemAvail: Longint'),
+      (Name: 'MemL'; Sig: 'MemL: array of Longint        { MemL[Segment:Offset] }'),
+      (Name: 'MemW'; Sig: 'MemW: array of Word           { MemW[Segment:Offset] }'),
+      (Name: 'MkDir'; Sig: 'procedure MkDir(S: string)'),
+      (Name: 'Move'; Sig: 'procedure Move(var Source, Dest; Count: Word)'),
+      (Name: 'New'; Sig: 'procedure New(var P: pointer [, Constructor(...)])'),
+      (Name: 'Odd'; Sig: 'function Odd(X: Longint): Boolean'), (Name: 'Ofs'; Sig: 'function Ofs(var X): Word'),
+      (Name: 'Ord'; Sig: 'function Ord(X: ordinal type): Longint'),
+      (Name: 'ParamCount'; Sig: 'function ParamCount: Word'),
+      (Name: 'ParamStr'; Sig: 'function ParamStr(Index: Word): string'), (Name: 'Pi'; Sig: 'function Pi: Real'),
+      (Name: 'Port'; Sig: 'Port: array of Byte           { Port[Number] }'),
+      (Name: 'PortW'; Sig: 'PortW: array of Word          { PortW[Number] }'),
+      (Name: 'Pos'; Sig: 'function Pos(Substr, S: string): Byte'),
+      (Name: 'Pred'; Sig: 'function Pred(X: ordinal type): same type'),
+      (Name: 'Ptr'; Sig: 'function Ptr(Seg, Ofs: Word): Pointer'),
+      (Name: 'Random'; Sig: 'function Random[(Range: Word)]: Word or Real'),
+      (Name: 'Randomize'; Sig: 'procedure Randomize'),
+      (Name: 'Read'; Sig: 'procedure Read([var F: Text;] V1 [, V2, ..., Vn])'),
+      (Name: 'ReadLn'; Sig: 'procedure ReadLn([var F: Text;] [V1 [, V2, ..., Vn]])'),
+      (Name: 'Release'; Sig: 'procedure Release(var P: Pointer)'),
+      (Name: 'Rename'; Sig: 'procedure Rename(var F; NewName: string)'),
+      (Name: 'Reset'; Sig: 'procedure Reset(var F [; RecSize: Word])'),
+      (Name: 'Rewrite'; Sig: 'procedure Rewrite(var F [; RecSize: Word])'),
+      (Name: 'RmDir'; Sig: 'procedure RmDir(S: string)'), (Name: 'Round'; Sig: 'function Round(X: Real): Longint'),
+      (Name: 'RunError'; Sig: 'procedure RunError([Code: Word])'),
+      (Name: 'Seek'; Sig: 'procedure Seek(var F; N: Longint)'),
+      (Name: 'SeekEof'; Sig: 'function SeekEof([var F: Text]): Boolean'),
+      (Name: 'SeekEoln'; Sig: 'function SeekEoln([var F: Text]): Boolean'),
+      (Name: 'Seg'; Sig: 'function Seg(var X): Word'),
+      (Name: 'SetTextBuf'; Sig: 'procedure SetTextBuf(var F: Text; var Buf [; Size: Word])'),
+      (Name: 'Sin'; Sig: 'function Sin(X: Real): Real'), (Name: 'SizeOf'; Sig: 'function SizeOf(X): Word'),
+      (Name: 'SPtr'; Sig: 'function SPtr: Word'),
+      (Name: 'Sqr'; Sig: 'function Sqr(X: integer or real type): same type'),
+      (Name: 'Sqrt'; Sig: 'function Sqrt(X: Real): Real'), (Name: 'SSeg'; Sig: 'function SSeg: Word'),
+      (Name: 'Str'; Sig: 'procedure Str(X [: Width [: Decimals]]; var S: string)'),
+      (Name: 'Succ'; Sig: 'function Succ(X: ordinal type): same type'),
+      (Name: 'Swap'; Sig: 'function Swap(X: Integer or Word): same type'),
+      (Name: 'Trunc'; Sig: 'function Trunc(X: Real): Longint'), (Name: 'Truncate'; Sig: 'procedure Truncate(var F)'),
+      (Name: 'TypeOf'; Sig: 'function TypeOf(X: object type): Pointer'),
+      (Name: 'UpCase'; Sig: 'function UpCase(Ch: Char): Char'),
+      (Name: 'Val'; Sig: 'procedure Val(S: string; var V; var Code: Integer)'),
+      (Name: 'Write'; Sig: 'procedure Write([var F: Text;] P1 [, P2, ..., Pn])'),
+      (Name: 'WriteLn'; Sig: 'procedure WriteLn([var F: Text;] [P1 [, P2, ..., Pn]])'));
 
 function BuiltinSig(const Name: string; out Sig: string): Boolean;
 var
@@ -320,7 +300,6 @@ begin
 end;
 
 { TStub }
-
 constructor TStub.Create;
 begin
   FEntries := TObjectList.Create(True);
@@ -453,9 +432,7 @@ type
     Kind, Owner, Name: string;
     Col, Len: Integer;
   end;
-
   TMarks = array of TMarkRec;
-
   TWriter = class
   public
     Stub: TStub;
@@ -463,7 +440,7 @@ type
     procedure LineM(const Text: string; const Marks: TMarks);
     procedure Line1(const Text, Kind, Owner, Name: string; Col, Len: Integer);
     procedure Wrapped(const Head: string; const Texts, Names: TStringArray; const Tail: string;
-      const Indent: string = '    ');
+        const Indent: string = '    ');
   end;
 
 function MarkOf(const Kind, Owner, Name: string; Col, Len: Integer): TMarkRec;
@@ -501,7 +478,7 @@ begin
 end;
 
 procedure TWriter.Wrapped(const Head: string; const Texts, Names: TStringArray; const Tail: string;
-  const Indent: string);
+    const Indent: string);
 var
   Cur, Piece: string;
   Marks: TMarks;
@@ -604,8 +581,8 @@ begin
     Name := P.Name;
     if Name = '' then
       Name := 'P' + IntToStr(I + 1);
-    if (Runs <> nil) and (Runs[High(Runs)].Kind = P.Kind) and (Runs[High(Runs)].Open = P.Open) and
-      (Runs[High(Runs)].Untyped = Untyped) and (Runs[High(Runs)].Typ = Typ) then
+    if (Runs <> nil) and (Runs[High(Runs)].Kind = P.Kind) and (Runs[High(Runs)].Open = P.Open)
+        and (Runs[High(Runs)].Untyped = Untyped) and (Runs[High(Runs)].Typ = Typ) then
       Push(Runs[High(Runs)].Names, Name)
     else
     begin
@@ -698,12 +675,9 @@ end;
 function ValueOf(C: TSym): string;
 begin
   case C.ValueKind of
-    vkInt:
-      Result := IntToStr(C.IntValue);
-    vkStr:
-      Result := C.StrValue;
-  else
-    Result := 'None';
+    vkInt: Result := IntToStr(C.IntValue);
+    vkStr: Result := C.StrValue;
+    else Result := 'None';
   end;
 end;
 
@@ -829,8 +803,8 @@ begin
           W.Line('  public');
       end;
       if X.IsField then
-        W.Line1('    ' + X.F.Name + ': ' + TypeText(X.F.TypeName) + ';  { @' + IntToStr(X.F.Offset) + ' }',
-          'field', Key, LowerText(X.F.Name), 4, Length(X.F.Name))
+        W.Line1('    ' + X.F.Name + ': ' + TypeText(X.F.TypeName) + ';  { @' + IntToStr(X.F.Offset) + ' }', 'field',
+            Key, LowerText(X.F.Name), 4, Length(X.F.Name))
       else
         MethodLine(W, T, X.M);
     end;
@@ -862,16 +836,15 @@ begin
   begin
     if TypeText(T.Definition) = '^file' then
       W.Line1(Head + 'Pointer;  { built-in untyped pointer, size ' + SizeText(T.Size) + ' }', 'type', '', Key, 2,
-        Length(T.Name))
+          Length(T.Name))
     else
       W.Line1(Head + TypeText(T.Definition) + ';', 'type', '', Key, 2, Length(T.Name));
   end
   else if T.Size = 4 then
-    W.Line1(Head + 'procedure;  { procedural type: its signature is not decoded }', 'type', '', Key, 2,
-      Length(T.Name))
+    W.Line1(Head + 'procedure;  { procedural type: its signature is not decoded }', 'type', '', Key, 2, Length(T.Name))
   else
-    W.Line1(Head + '...;  { size ' + SizeText(T.Size) + ': the kind of this type is not decoded }', 'type', '', Key,
-      2, Length(T.Name));
+    W.Line1(Head + '...;  { size ' + SizeText(T.Size) + ': the kind of this type is not decoded }', 'type', '', Key, 2,
+        Length(T.Name));
 end;
 
 function HasName(const A: TStringArray; const S: string): Boolean;
@@ -901,26 +874,25 @@ var
   I, J: Integer;
   X: TSym;
 
-  function Before(P, Q: TSym): Boolean;
-  var
-    PN, QN: Boolean;
-    PV, QV: Int64;
-  begin
-    PN := P.ValueKind = vkNone;
-    QN := Q.ValueKind = vkNone;
-    if PN <> QN then
-      Exit(QN);
-    if P.ValueKind = vkInt then
-      PV := P.IntValue
-    else
-      PV := 0;
-    if Q.ValueKind = vkInt then
-      QV := Q.IntValue
-    else
-      QV := 0;
-    Result := PV < QV;
-  end;
-
+function Before(P, Q: TSym): Boolean;
+var
+  PN, QN: Boolean;
+  PV, QV: Int64;
+begin
+  PN := P.ValueKind = vkNone;
+  QN := Q.ValueKind = vkNone;
+  if PN <> QN then
+    Exit(QN);
+  if P.ValueKind = vkInt then
+    PV := P.IntValue
+  else
+    PV := 0;
+  if Q.ValueKind = vkInt then
+    QV := Q.IntValue
+  else
+    QV := 0;
+  Result := PV < QV;
+end;
 begin
   Result := Copy(A);
   for I := 1 to High(Result) do
@@ -1065,10 +1037,10 @@ begin
           X := '?';
         if V.Init <> '' then
           W.Line1('  ' + V.Name + ': ' + TypeText(X) + ' = ' + V.Init + ';', 'var', '', LowerText(V.Name), 2,
-            Length(V.Name))
+              Length(V.Name))
         else
           W.Line1('  ' + V.Name + ': ' + TypeText(X) + ';  { typed constant: the value is not decoded }', 'var', '',
-            LowerText(V.Name), 2, Length(V.Name));
+              LowerText(V.Name), 2, Length(V.Name));
       end;
       W.Line;
     end;
@@ -1182,14 +1154,12 @@ begin
     if ForceDirectories(Path) then
       Exit(Path);
   except
-    on EInOutError do
-      ;
+    on EInOutError do;
   end;
   Result := JoinPath(TempDir, 'fpls-stubs');
 end;
 
 { TStubStore }
-
 constructor TStubStore.Create(const ARoot: string);
 begin
   Root := AbsPath(ARoot);

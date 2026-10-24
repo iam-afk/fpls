@@ -1,6 +1,6 @@
 unit tindex;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -31,8 +31,8 @@ uses
 
 function UnitText(const Name: string): string;
 begin
-  Result := Format('unit %s;'#10'interface'#10'var V%s: Integer;'#10'procedure P%s;'#10'implementation'#10 +
-    'procedure P%s;'#10'begin'#10'end;'#10'end.'#10, [Name, Name, Name, Name]);
+  Result := Format('unit %s;'#10'interface'#10'var V%s: Integer;'#10'procedure P%s;'#10'implementation'#10
+      + 'procedure P%s;'#10'begin'#10'end;'#10'end.'#10, [Name, Name, Name, Name]);
 end;
 
 procedure TTreeTest.SetUp;

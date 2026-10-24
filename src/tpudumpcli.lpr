@@ -1,6 +1,6 @@
 program tpudumpcli;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
   Classes, SysUtils, tpudump;
@@ -20,20 +20,13 @@ begin
   Result := '"';
   for C in S do
     case C of
-      '"':
-        Result := Result + '\"';
-      '\':
-        Result := Result + '\\';
-      #10:
-        Result := Result + '\n';
-      #13:
-        Result := Result + '\r';
-      #9:
-        Result := Result + '\t';
-      #0..#8, #11, #12, #14..#31:
-        Result := Result + '\u' + LowerCase(IntToHex(Ord(C), 4));
-    else
-      Result := Result + C;
+      '"': Result := Result + '\"';
+      '\': Result := Result + '\\';
+      #10: Result := Result + '\n';
+      #13: Result := Result + '\r';
+      #9: Result := Result + '\t';
+      #0..#8, #11, #12, #14..#31: Result := Result + '\u' + LowerCase(IntToHex(Ord(C), 4));
+      else Result := Result + C;
     end;
   Result := Result + '"';
 end;
@@ -70,8 +63,8 @@ begin
   begin
     if Result <> '[' then
       Result := Result + ',';
-    Result := Result + '{"kind":' + JStr(P.Kind) + ',"type":' + JStr(P.TypeName) + ',"name":' + JOpt(P.Name) +
-      ',"open":' + JBool(P.Open) + ',"tdesc":' + JDesc(P.TypeDesc) + '}';
+    Result := Result + '{"kind":' + JStr(P.Kind) + ',"type":' + JStr(P.TypeName) + ',"name":' + JOpt(P.Name)
+        + ',"open":' + JBool(P.Open) + ',"tdesc":' + JDesc(P.TypeDesc) + '}';
   end;
   Result := Result + ']';
 end;
@@ -102,9 +95,9 @@ begin
   begin
     if Result <> '[' then
       Result := Result + ',';
-    Result := Result + '{"name":' + JStr(M.Name) + ',"kind":' + JStr(M.Kind) + ',"virtual":' + JBool(M.Virtual_) +
-      ',"vmt":' + JInt(M.Vmt) + ',"params":' + JParams(M.Params) + ',"result":' + JDesc(M.Result) +
-      ',"private":' + JBool(M.Private_) + ',"seq":' + JInt(M.Seq) + '}';
+    Result := Result + '{"name":' + JStr(M.Name) + ',"kind":' + JStr(M.Kind) + ',"virtual":' + JBool(M.Virtual_)
+        + ',"vmt":' + JInt(M.Vmt) + ',"params":' + JParams(M.Params) + ',"result":' + JDesc(M.Result) + ',"private":'
+        + JBool(M.Private_) + ',"seq":' + JInt(M.Seq) + '}';
   end;
   Result := Result + ']';
 end;
@@ -136,41 +129,28 @@ begin
   if T = nil then
     Exit('null');
   case T.Kind of
-    tdNamed:
-      Result := '{"named":' + JStr(T.Name) + ',"unit":' + JStr(T.UnitOf) + '}';
-    tdUnresolved:
-      Result := '{"unresolved":' + JStr(T.UnitOf) + ',"ofs":' + JInt(T.Ofs) + '}';
-    tdArray:
-      Result := '{"kind":"array"' + JSize(T) + ',"elem":' + JDesc(T.Elem) + ',"index":' + JDesc(T.Index) + '}';
-    tdRecord:
-      Result := '{"kind":"record"' + JSize(T) + ',"fields":' + JFields(T.Fields) + '}';
-    tdObject:
-      Result := '{"kind":"object"' + JSize(T) + ',"fields":' + JFields(T.Fields) + ',"methods":' +
-        JMethods(T.Methods) + ',"ancestor":' + JDesc(T.Ancestor) + '}';
-    tdPointer:
-      Result := '{"kind":"pointer","to":' + JDesc(T.Target) + '}';
-    tdString:
-      Result := '{"kind":"string","max":' + JInt(T.MaxLen) + '}';
-    tdSubrange:
-      begin
-        Result := '{"kind":"subrange"' + JSize(T) + ',"lo":' + JInt(T.Lo) + ',"hi":' + JInt(T.Hi);
-        if T.Chars then
-          Result := Result + ',"chars":true';
-        Result := Result + '}';
-      end;
-    tdSet:
-      Result := '{"kind":"set"' + JSize(T) + ',"base":' + JDesc(T.Base) + '}';
-    tdFile:
-      Result := '{"kind":"file"' + JSize(T) + ',"elem":' + JDesc(T.Elem) + '}';
-    tdProc:
-      Result := '{"kind":"proc"' + JSize(T) + ',"result":' + JDesc(T.Result) + ',"params":' + JParams(T.Params) + '}';
-    tdPrimitive:
-      Result := '{"kind":"primitive","code":' + JInt(T.CodeNum) + JSize(T) + '}';
-    tdEnum:
-      Result := '{"kind":"enum"' + JSize(T) + ',"unit":' + JStr(T.UnitOf) + ',"ofs":' + JInt(T.Ofs) + ',"members":' +
-        JNames(T.Members.Names) + '}';
-  else
-    Result := '{"kind":"other","code":' + JStr(T.Code) + JSize(T) + '}';
+    tdNamed: Result := '{"named":' + JStr(T.Name) + ',"unit":' + JStr(T.UnitOf) + '}';
+    tdUnresolved: Result := '{"unresolved":' + JStr(T.UnitOf) + ',"ofs":' + JInt(T.Ofs) + '}';
+    tdArray: Result := '{"kind":"array"' + JSize(T) + ',"elem":' + JDesc(T.Elem) + ',"index":' + JDesc(T.Index) + '}';
+    tdRecord: Result := '{"kind":"record"' + JSize(T) + ',"fields":' + JFields(T.Fields) + '}';
+    tdObject: Result := '{"kind":"object"' + JSize(T) + ',"fields":' + JFields(T.Fields) + ',"methods":'
+        + JMethods(T.Methods) + ',"ancestor":' + JDesc(T.Ancestor) + '}';
+    tdPointer: Result := '{"kind":"pointer","to":' + JDesc(T.Target) + '}';
+    tdString: Result := '{"kind":"string","max":' + JInt(T.MaxLen) + '}';
+    tdSubrange: begin
+      Result := '{"kind":"subrange"' + JSize(T) + ',"lo":' + JInt(T.Lo) + ',"hi":' + JInt(T.Hi);
+      if T.Chars then
+        Result := Result + ',"chars":true';
+      Result := Result + '}';
+    end;
+    tdSet: Result := '{"kind":"set"' + JSize(T) + ',"base":' + JDesc(T.Base) + '}';
+    tdFile: Result := '{"kind":"file"' + JSize(T) + ',"elem":' + JDesc(T.Elem) + '}';
+    tdProc: Result := '{"kind":"proc"' + JSize(T) + ',"result":' + JDesc(T.Result) + ',"params":' + JParams(T.Params)
+        + '}';
+    tdPrimitive: Result := '{"kind":"primitive","code":' + JInt(T.CodeNum) + JSize(T) + '}';
+    tdEnum: Result := '{"kind":"enum"' + JSize(T) + ',"unit":' + JStr(T.UnitOf) + ',"ofs":' + JInt(T.Ofs)
+        + ',"members":' + JNames(T.Members.Names) + '}';
+    else Result := '{"kind":"other","code":' + JStr(T.Code) + JSize(T) + '}';
   end;
 end;
 
@@ -179,8 +159,8 @@ var
   F: TSymField;
   Fields: string;
 begin
-  Result := '{"kind":' + JStr(S.Kind) + ',"name":' + JStr(S.Name) + ',"tag":' + JStr(S.Tag) + ',"offset":' +
-    JInt(S.Offset) + ',"type":' + JOpt(S.TypeName);
+  Result := '{"kind":' + JStr(S.Kind) + ',"name":' + JStr(S.Name) + ',"tag":' + JStr(S.Tag) + ',"offset":'
+      + JInt(S.Offset) + ',"type":' + JOpt(S.TypeName);
   if S.HasParams then
     Result := Result + ',"params":' + JParams(S.Params)
   else
@@ -192,8 +172,8 @@ begin
     begin
       if Fields <> '[' then
         Fields := Fields + ',';
-      Fields := Fields + '{"name":' + JStr(F.Name) + ',"offset":' + JInt(F.Offset) + ',"type":' + JStr(F.TypeName) +
-        ',"tdesc":' + JDesc(F.TypeDesc);
+      Fields := Fields + '{"name":' + JStr(F.Name) + ',"offset":' + JInt(F.Offset) + ',"type":' + JStr(F.TypeName)
+          + ',"tdesc":' + JDesc(F.TypeDesc);
       if F.IsMember then
         Fields := Fields + ',"private":' + JBool(F.Private_) + ',"seq":' + JInt(F.Seq);
       Fields := Fields + '}';
@@ -203,12 +183,9 @@ begin
   else
     Result := Result + ',"fields":null';
   case S.ValueKind of
-    vkInt:
-      Result := Result + ',"value":' + JInt(S.IntValue);
-    vkStr:
-      Result := Result + ',"value":' + JStr(S.StrValue);
-  else
-    Result := Result + ',"value":null';
+    vkInt: Result := Result + ',"value":' + JInt(S.IntValue);
+    vkStr: Result := Result + ',"value":' + JStr(S.StrValue);
+    else Result := Result + ',"value":null';
   end;
   if S.Size >= 0 then
     Result := Result + ',"size":' + JInt(S.Size)
@@ -223,8 +200,8 @@ begin
     Result := Result + ',"methods":' + JMethods(S.Methods)
   else
     Result := Result + ',"methods":null';
-  Result := Result + ',"ancestor":' + JDesc(S.Ancestor) + ',"tdesc":' + JDesc(S.TypeDesc) + ',"note":' + JOpt(S.Note) +
-    ',"display":' + JOpt(S.Display) + ',"typed_const":' + JBool(S.TypedConst) + ',"init":' + JOpt(S.Init);
+  Result := Result + ',"ancestor":' + JDesc(S.Ancestor) + ',"tdesc":' + JDesc(S.TypeDesc) + ',"note":' + JOpt(S.Note)
+      + ',"display":' + JOpt(S.Display) + ',"typed_const":' + JBool(S.TypedConst) + ',"init":' + JOpt(S.Init);
   if S.HasAbsolute then
     Result := Result + ',"absolute":[' + JInt(S.AbsSeg) + ',' + JInt(S.AbsOfs) + ']'
   else
@@ -314,6 +291,7 @@ var
   Units: array of TUnit;
   Rest: TStringArray;
   Std: THandleStream;
+
 begin
   if (ParamCount = 0) or (ParamStr(1) = '-h') or (ParamStr(1) = '--help') then
   begin

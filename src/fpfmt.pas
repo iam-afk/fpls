@@ -1,6 +1,6 @@
 unit fpfmt;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -18,11 +18,15 @@ type
   EFormatBug = class(Exception);
 
 function SplitLines(const Text: string): TStringArray;
+
 function WrapLine(const Line: string; Width: Integer = MaxWidth; Step: Integer = WrapIndent): TStringArray;
+
 function FormatParsed(R: TParseResult; Width: Integer = MaxWidth; Warnings: TStrings = nil): string;
+
 function FormatSource(const Src: string): string;
+
 function FormatSource(const Src: string; const Defines: array of string; Width: Integer = MaxWidth;
-  Warnings: TStrings = nil; Normalize: Boolean = False; Provider: TProvider = nil): string;
+    Warnings: TStrings = nil; Normalize: Boolean = False; Provider: TProvider = nil): string;
 
 implementation
 
@@ -32,7 +36,6 @@ uses
 type
   TCondKind = (ckNone, ckOpen, ckElse, ckEnd);
   TOwnKind = (okComment, okBlank, okVerbatim);
-
   TOwnItem = record
     Kind: TOwnKind;
     Text: string;
@@ -41,36 +44,28 @@ type
     SameLine: Boolean;
     Gap: string;
   end;
-
   TOwnItems = array of TOwnItem;
-
   TTrivia = record
     Trailing: TStringArray;
     Own: TOwnItems;
     BlankBeforeToken: Boolean;
   end;
-
   TCut = record
     Pos: SizeInt;
     CharPos: SizeInt;
     Depth: Integer;
     Rank: Integer;
   end;
-
   TCuts = array of TCut;
-
   TPiece = record
     Text: string;
     Tok: TToken;
     NewLine, LineComment: Boolean;
   end;
-
   TPieces = array of TPiece;
-
   TTokenKindSet = set of TTokenKind;
 
 { text helpers }
-
 function JoinStr(const Parts: array of string; const Sep: string): string;
 var
   I: Integer;
@@ -206,43 +201,42 @@ function DropTrailingBlankLine(const S: string): string;
 var
   L, P, E: SizeInt;
 
-  function AtEnd(X: SizeInt): Boolean;
-  begin
-    Result := (X = Length(S)) or ((X = Length(S) - 1) and (S[Length(S)] = #10));
-  end;
+function AtEnd(X: SizeInt): Boolean;
+begin
+  Result := (X = Length(S)) or ((X = Length(S) - 1) and (S[Length(S)] = #10));
+end;
 
-  function MatchAt(At: SizeInt): SizeInt;
-  var
-    Starts: array[0..3] of SizeInt;
-    NStarts, K: Integer;
-    Q, R, X: SizeInt;
+function MatchAt(At: SizeInt): SizeInt;
+var
+  Starts: array [0..3] of SizeInt;
+  NStarts, K: Integer;
+  Q, R, X: SizeInt;
+begin
+  NStarts := 0;
+  if (At + 2 <= Length(S)) and (S[At + 1] = #13) and (S[At + 2] = #10) then
   begin
-    NStarts := 0;
-    if (At + 2 <= Length(S)) and (S[At + 1] = #13) and (S[At + 2] = #10) then
-    begin
-      Starts[NStarts] := At + 2;
-      Inc(NStarts);
-    end;
-    if (At + 1 <= Length(S)) and (S[At + 1] in [#13, #10]) then
-    begin
-      Starts[NStarts] := At + 1;
-      Inc(NStarts);
-    end;
-    Starts[NStarts] := At;
+    Starts[NStarts] := At + 2;
     Inc(NStarts);
-    for K := 0 to NStarts - 1 do
-    begin
-      Q := Starts[K];
-      R := Q;
-      while (R < Length(S)) and (S[R + 1] in [' ', #9]) do
-        Inc(R);
-      for X := R downto Q do
-        if AtEnd(X) then
-          Exit(X);
-    end;
-    Result := -1;
   end;
-
+  if (At + 1 <= Length(S)) and (S[At + 1] in [#13, #10]) then
+  begin
+    Starts[NStarts] := At + 1;
+    Inc(NStarts);
+  end;
+  Starts[NStarts] := At;
+  Inc(NStarts);
+  for K := 0 to NStarts - 1 do
+  begin
+    Q := Starts[K];
+    R := Q;
+    while (R < Length(S)) and (S[R + 1] in [' ', #9]) do
+      Inc(R);
+    for X := R downto Q do
+      if AtEnd(X) then
+        Exit(X);
+  end;
+  Result := -1;
+end;
 begin
   L := Length(S);
   while (L > 0) and (S[L] in [' ', #9, #13, #10]) do
@@ -264,13 +258,9 @@ begin
 end;
 
 { line wrapping }
-
-var
-  FormatFpc: Boolean;
-
 function OperatorFollows(const S: string; I: SizeInt): Boolean;
 const
-  Words: array[0..7] of string = ('and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'in');
+  Words: array [0..7] of string = ('and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'in');
 var
   W: string;
 begin
@@ -285,15 +275,14 @@ var
   I, N, J: SizeInt;
   C: Char;
 
-  procedure Add(At: SizeInt; Rank: Integer);
-  begin
-    SetLength(Result, Length(Result) + 1);
-    Result[High(Result)].Pos := At;
-    Result[High(Result)].CharPos := Utf8Length(S, 1, At);
-    Result[High(Result)].Depth := Depth;
-    Result[High(Result)].Rank := Rank;
-  end;
-
+procedure Add(At: SizeInt; Rank: Integer);
+begin
+  SetLength(Result, Length(Result) + 1);
+  Result[High(Result)].Pos := At;
+  Result[High(Result)].CharPos := Utf8Length(S, 1, At);
+  Result[High(Result)].Depth := Depth;
+  Result[High(Result)].Rank := Rank;
+end;
 begin
   Result := nil;
   N := Length(S);
@@ -329,7 +318,7 @@ begin
         I := J;
       Continue;
     end;
-    if FormatFpc and (Copy(S, I + 1, 2) = '//') then
+    if Copy(S, I + 1, 2) = '//' then
       Break;
     if (C = '(') and (Copy(S, I + 1, 2) = '(*') then
     begin
@@ -355,17 +344,7 @@ begin
       Continue;
     end
     else if (C = ' ') and (I > 0) and (S[I] <> ' ') and OperatorFollows(S, I + 2) then
-    begin
-      if FormatFpc then
-      begin
-        J := I + 2;
-        while (J <= N) and (S[J] <> ' ') do
-          Inc(J);
-        Add(J - 1, 0);
-      end
-      else
-        Add(I, 0);
-    end;
+      Add(I, 0);
     Inc(I);
   end;
 end;
@@ -378,21 +357,20 @@ var
   C, Pick: TCut;
   Found: Boolean;
 
-  function Better(const A, B: TCut): Boolean;
-  begin
-    if A.Depth <> B.Depth then
-      Exit(A.Depth < B.Depth);
-    if A.Rank <> B.Rank then
-      Exit(A.Rank < B.Rank);
-    Result := A.Pos > B.Pos;
-  end;
+function Better(const A, B: TCut): Boolean;
+begin
+  if A.Depth <> B.Depth then
+    Exit(A.Depth < B.Depth);
+  if A.Rank <> B.Rank then
+    Exit(A.Rank < B.Rank);
+  Result := A.Pos > B.Pos;
+end;
 
-  procedure Push(var A: TCuts; const X: TCut);
-  begin
-    SetLength(A, Length(A) + 1);
-    A[High(A)] := X;
-  end;
-
+procedure Push(var A: TCuts; const X: TCut);
+begin
+  SetLength(A, Length(A) + 1);
+  A[High(A)] := X;
+end;
 begin
   Result := nil;
   Cur := Line;
@@ -455,7 +433,6 @@ begin
 end;
 
 { trivia }
-
 function CondKind(T: TToken): TCondKind;
 var
   Kind: TDirectiveKind;
@@ -464,17 +441,11 @@ begin
   if T.Kind <> tkDirective then
     Exit(ckNone);
   ParseDirective(T.Text, Kind, Arg);
-  if not FormatFpc and (Kind in [dkIf, dkElseIf, dkIfEnd]) then
-    Kind := dkOther;
   case Kind of
-    dkIfdef, dkIfndef, dkIfopt, dkIf:
-      Result := ckOpen;
-    dkElse, dkElseIf:
-      Result := ckElse;
-    dkEndif, dkIfEnd:
-      Result := ckEnd;
-  else
-    Result := ckNone;
+    dkIfdef, dkIfndef, dkIfopt, dkIf: Result := ckOpen;
+    dkElse, dkElseIf: Result := ckElse;
+    dkEndif, dkIfEnd: Result := ckEnd;
+    else Result := ckNone;
   end;
 end;
 
@@ -522,35 +493,32 @@ begin
       Continue;
     end;
     case T.Kind of
-      tkWS, tkCtrlZ:
+      tkWS, tkCtrlZ: Inc(I);
+      tkNL: begin
+        SeenNl := True;
+        Inc(Run);
         Inc(I);
-      tkNL:
+      end;
+      tkComment, tkDirective: begin
+        if not SeenNl then
+          PushStr(Result.Trailing, T.Text)
+        else
         begin
-          SeenNl := True;
-          Inc(Run);
-          Inc(I);
-        end;
-      tkComment, tkDirective:
-        begin
-          if not SeenNl then
-            PushStr(Result.Trailing, T.Text)
-          else
+          if Run >= 2 then
+            PushOwn(Result.Own, okBlank, '', False, ckNone);
+          PushOwn(Result.Own, okComment, T.Text, T.Kind = tkDirective, CondKind(T));
+          if (Run = 0) and (I > 0) and (Length(Result.Own) > 1) then
           begin
-            if Run >= 2 then
-              PushOwn(Result.Own, okBlank, '', False, ckNone);
-            PushOwn(Result.Own, okComment, T.Text, T.Kind = tkDirective, CondKind(T));
-            if (Run = 0) and (I > 0) and (Length(Result.Own) > 1) then
-            begin
-              Result.Own[High(Result.Own)].SameLine := True;
-              if Leading[I - 1].Kind = tkWS then
-                Result.Own[High(Result.Own)].Gap := Leading[I - 1].Text;
-            end;
-            Run := 0;
+            Result.Own[High(Result.Own)].SameLine := True;
+            if Leading[I - 1].Kind = tkWS then
+              Result.Own[High(Result.Own)].Gap := Leading[I - 1].Text;
           end;
-          Inc(I);
+          Run := 0;
         end;
-    else
-      raise EFormatError.CreateFmt('unexpected trivia %s at line %d', [TokenKindNames[T.Kind], T.Line]);
+        Inc(I);
+      end;
+      else
+        raise EFormatError.CreateFmt('unexpected trivia %s at line %d', [TokenKindNames[T.Kind], T.Line]);
     end;
   end;
   Result.BlankBeforeToken := SeenNl and (Run >= 2);
@@ -617,7 +585,6 @@ const
   SectionKinds = [nkConstSection, nkTypeSection, nkVarSection, nkLabelSection];
 
 { the formatter }
-
 type
   TFormatter = class
   private
@@ -626,7 +593,6 @@ type
     Warnings: TStrings;
     Lines: array of string;
     Code: array of Boolean;
-    Flat: array of Boolean;
     Pieces: array of TPieces;
     Pending: TPieces;
     Count: SizeInt;
@@ -702,7 +668,6 @@ begin
   Width := AWidth;
   Warnings := AWarnings;
   Fpc := Res.Dialect <> dlTP7;
-  FormatFpc := Fpc;
   if Pos(#13#10, Res.Source) > 0 then
     Eol := #13#10
   else
@@ -726,12 +691,10 @@ begin
   begin
     SetLength(Lines, 2 * Count + 64);
     SetLength(Code, 2 * Count + 64);
-    SetLength(Flat, 2 * Count + 64);
     SetLength(Pieces, 2 * Count + 64);
   end;
   Lines[Count] := Text;
   Code[Count] := IsCode;
-  Flat[Count] := False;
   Pieces[Count] := nil;
   if IsCode then
   begin
@@ -808,27 +771,20 @@ var
   S: string;
   K: SizeInt;
 
-  procedure EmitItem(const It: TOwnItem);
-  begin
-    if Fpc and It.SameLine and (It.Kind = okComment) and (Count > 0) then
-    begin
-      AppendLast(It.Gap + It.Text);
-      Exit;
-    end;
-    case It.Kind of
-      okBlank:
-        if Keep and not Sep then
-          Blank;
-      okVerbatim:
-        Verbatim(It.Text);
-      okComment:
-        if It.Cond <> ckNone then
-          Comment(0, It.Text)
-        else
-          Comment(Indent, It.Text);
-    end;
+procedure EmitItem(const It: TOwnItem);
+begin
+  case It.Kind of
+    okBlank:
+      if Keep and not Sep then
+        Blank;
+    okVerbatim: Verbatim(It.Text);
+    okComment:
+      if It.Cond <> ckNone then
+        Comment(0, It.Text)
+      else
+        Comment(Indent, It.Text);
   end;
-
+end;
 begin
   T := FirstTok(X);
   if (T = nil) or IsUsed(T) then
@@ -836,29 +792,6 @@ begin
   MarkUsed(T);
   Tv := SplitTrivia(T.Leading);
   Own := Tv.Own;
-  if Fpc then
-  begin
-    Trailing(Tv.Trailing);
-    K := 0;
-    if Sep then
-    begin
-      while (K < Length(Own)) and ((Own[K].Kind = okVerbatim) or ((Own[K].Kind = okComment) and Own[K].IsDirective
-        and (Own[K].Cond <> ckOpen))) do
-      begin
-        EmitItem(Own[K]);
-        Inc(K);
-      end;
-      Blank;
-    end;
-    for Item in Copy(Own, K, MaxInt) do
-      if Item.Kind = okBlank then
-        Blank
-      else
-        EmitItem(Item);
-    if Tv.BlankBeforeToken then
-      Blank;
-    Exit;
-  end;
   if OwnTrailing then
   begin
     Own := nil;
@@ -876,8 +809,9 @@ begin
       if Item.Kind <> okBlank then
         PushOwn(Rest, Item.Kind, Item.Text, Item.IsDirective, Item.Cond);
     K := 0;
-    while (K < Length(Rest)) and ((Rest[K].Kind = okVerbatim)
-      or ((Rest[K].Kind = okComment) and Rest[K].IsDirective and (Rest[K].Cond <> ckOpen))) do
+    while (K < Length(Rest))
+        and ((Rest[K].Kind = okVerbatim)
+        or ((Rest[K].Kind = okComment) and Rest[K].IsDirective and (Rest[K].Cond <> ckOpen))) do
     begin
       EmitItem(Rest[K]);
       Inc(K);
@@ -1015,45 +949,18 @@ end;
 function TFormatter.Tx(X: TObject; First: Boolean): string;
 var
   T: TToken;
-  C: TStringArray;
 begin
   T := Tok(X);
   if First then
   begin
     Result := T.Text;
-    if Fpc then
-      AddPiece(Result, T, NewlineBefore(T));
+    AddPiece(Result, T, NewlineBefore(T));
     Exit;
   end;
   if IsUsed(T) then
     raise EFormatBug.Create('token emitted twice: ' + TokenRepr(T));
   MarkUsed(T);
-  if Fpc then
-    Exit(TxPieces(T));
-  C := InlineTrivia(T);
-  if (T.Text = ';') or (T.Text = ',') or (T.Text = ')') or (T.Text = ']') or (T.Text = '.') or (T.Text = '.)') then
-  begin
-    Result := T.Text;
-    if C <> nil then
-      Result := Result + ' ' + JoinStr(C, ' ');
-  end
-  else
-  begin
-    PushStr(C, T.Text);
-    Result := JoinStr(C, ' ');
-  end;
-end;
-
-function HeaderOnly(X: TObject): Boolean;
-var
-  K: TObject;
-begin
-  if not IsNode(X, nkRoutine) then
-    Exit(False);
-  for K in TNode(X).Kids do
-    if IsNode(K, nkBlock) then
-      Exit(False);
-  Result := True;
+  Result := TxPieces(T);
 end;
 
 procedure TFormatter.AddPiece(const Text: string; T: TToken; NewLine: Boolean; LineComment: Boolean);
@@ -1065,18 +972,6 @@ begin
   Pending[High(Pending)].LineComment := LineComment;
 end;
 
-function SameSourceLine(T: TToken): Boolean;
-var
-  L: TToken;
-begin
-  if (T.FileName <> '') or (T.Via <> nil) then
-    Exit(False);
-  for L in T.Leading do
-    if L.Kind <> tkWS then
-      Exit(False);
-  Result := True;
-end;
-
 function TFormatter.SourceBreaks(I: SizeInt; Step: Integer; out Parts: TStringArray): Boolean;
 var
   Text: string;
@@ -1086,30 +981,29 @@ var
   First: Boolean;
   J: Integer;
 
-  function LineIndent(T: TToken): SizeInt;
-  var
-    Q: SizeInt;
-  begin
-    Q := T.Pos - T.Col + 1;
-    Result := 0;
-    while (Q + Result <= Length(Res.Source)) and (Res.Source[Q + Result] = ' ') do
+function LineIndent(T: TToken): SizeInt;
+var
+  Q: SizeInt;
+begin
+  Q := T.Pos - T.Col + 1;
+  Result := 0;
+  while (Q + Result <= Length(Res.Source)) and (Res.Source[Q + Result] = ' ') do
+    Inc(Result);
+end;
+
+function OpenLines: SizeInt;
+var
+  L, Last: SizeInt;
+begin
+  Result := 0;
+  Last := 0;
+  for L in Opened do
+    if L <> Last then
+    begin
       Inc(Result);
-  end;
-
-  function OpenLines: SizeInt;
-  var
-    L, Last: SizeInt;
-  begin
-    Result := 0;
-    Last := 0;
-    for L in Opened do
-      if L <> Last then
-      begin
-        Inc(Result);
-        Last := L;
-      end;
-  end;
-
+      Last := L;
+    end;
+end;
 begin
   Result := False;
   Parts := nil;
@@ -1192,9 +1086,7 @@ begin
   end;
   if Cuts = nil then
     Exit(False);
-  Base := LeadingSpaces(Text);
-  if not Flat[I] then
-    Inc(Base, IndentStep);
+  Base := LeadingSpaces(Text) + WrapIndent;
   PushStr(Parts, TrimSpacesRight(Copy(Text, 1, Cuts[0] - 1)));
   for J := 0 to High(Cuts) do
   begin
@@ -1352,10 +1244,7 @@ begin
     Exit;
   end;
   Head := Tx(K[0], First);
-  if Fpc then
-    Head := Head + Tx(K[1])
-  else
-    Head := Head + ' ' + Tx(K[1]);
+  Head := Head + ' ' + Tx(K[1]);
   Head := Head + Seq(Slice(K, 2, IOf - 1));
   Head := Head + Tx(K[IOf - 1]);
   Head := Head + ' ' + Tx(K[IOf]) + ' ';
@@ -1375,17 +1264,14 @@ begin
   N := Nd(X);
   K := N.Kids;
   case N.Kind of
-    nkName, nkDeclName, nkLiteral, nkStringLit:
-      Result := JoinKids(N, First);
-    nkParen, nkIndex, nkArgs, nkSetCtor, nkAggregate, nkParams, nkEnumType, nkHeritage:
-      Result := Bracketed(N, First);
-    nkUnary:
-      begin
-        Result := Tx(K[0], First);
-        if Tok(K[0]).Kind = tkKW then
-          Result := Result + ' ';
-        Result := Result + R(K[1]);
-      end;
+    nkName, nkDeclName, nkLiteral, nkStringLit: Result := JoinKids(N, First);
+    nkParen, nkIndex, nkArgs, nkSetCtor, nkAggregate, nkParams, nkEnumType, nkHeritage: Result := Bracketed(N, First);
+    nkUnary: begin
+      Result := Tx(K[0], First);
+      if Tok(K[0]).Kind = tkKW then
+        Result := Result + ' ';
+      Result := Result + R(K[1]);
+    end;
     nkBinary:
       if Length(K) = 4 then
       begin
@@ -1400,180 +1286,157 @@ begin
         Result := Result + ' ' + Tx(K[1]);
         Result := Result + ' ' + R(K[2]);
       end;
-    nkSpecialize:
+    nkSpecialize: begin
+      Result := '';
+      I := 0;
+      if IsTok(K[0], ['specialize']) then
       begin
-        Result := '';
-        I := 0;
-        if IsTok(K[0], ['specialize']) then
-        begin
-          Result := Tx(K[0], First) + ' ';
-          First := False;
-          I := 1;
-        end;
-        Result := Result + R(K[I], First);
-        Result := Result + Tx(K[I + 1]);
-        Result := Result + Seq(Slice(K, I + 2, High(K)));
-        Result := Result + Tx(K[High(K)]);
-      end;
-    nkGenericParams:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + Seq(Slice(K, 1, High(K)));
-        if IsTok(K[High(K)], ['>=']) then
-        begin
-          MarkUsed(Tok(K[High(K)]));
-          Result := Result + '> =';
-        end
-        else
-          Result := Result + Tx(K[High(K)]);
-      end;
-    nkClassOf:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + ' ' + Tx(K[1]);
-        Result := Result + ' ' + R(K[2]);
-      end;
-    nkTypeAlias:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + ' ' + R(K[1]);
-      end;
-    nkHints, nkPropSpec:
-      Result := Seq(K, First);
-    nkClassType, nkHelperType:
-      begin
-        Result := '';
-        for I := 0 to High(K) do
-          if IsNode(K[I], nkHeritage) then
-            Result := Result + R(K[I])
-          else if Result = '' then
-            Result := R(K[I], First)
-          else
-            Result := Result + ' ' + R(K[I]);
-      end;
-    nkDesignator, nkArg:
-      Result := JoinKids(N, First);
-    nkField:
-      begin
-        Result := '';
-        for I := 0 to High(K) do
-          Result := Result + R(K[I]);
-      end;
-    nkDeref:
-      Result := Tx(K[0]);
-    nkLabels, nkSubrangeType, nkParamGroup, nkFieldDecl, nkFieldList, nkVariantPart:
-      Result := Seq(K, First);
-    nkInline:
-      Result := JoinTokens(N, First);
-    nkNamedType:
-      begin
-        Result := R(K[0], First);
-        for I := 1 to High(K) do
-          Result := Result + R(K[I]);
-      end;
-    nkPointerType:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + R(K[1]);
-      end;
-    nkStringType:
-      begin
-        Result := Tx(K[0], First);
-        if Length(K) > 1 then
-        begin
-          Result := Result + Tx(K[1]);
-          Result := Result + R(K[2]);
-          if Length(K) > 3 then
-            Result := Result + Tx(K[3]);
-        end;
-      end;
-    nkSetType:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + ' ' + Tx(K[1]);
-        Result := Result + ' ' + R(K[2]);
-      end;
-    nkFileType:
-      begin
-        Result := Tx(K[0], First);
-        if Length(K) > 1 then
-        begin
-          Result := Result + ' ' + Tx(K[1]);
-          Result := Result + ' ' + R(K[2]);
-        end;
-      end;
-    nkPackedType:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + ' ' + R(K[1]);
-      end;
-    nkArrayType:
-      begin
-        ArrayParts(N, First, Head, Elem);
-        Result := Head + R(Elem);
-      end;
-    nkProcType:
-      begin
-        Result := Tx(K[0], First);
+        Result := Tx(K[0], First) + ' ';
+        First := False;
         I := 1;
-        if (I < Length(K)) and IsNode(K[I], nkParams) then
-        begin
-          Result := Result + R(K[I]);
-          Inc(I);
-        end;
-        if (I < Length(K)) and IsTok(K[I], [':']) then
-        begin
-          Result := Result + Tx(K[I]);
-          Result := Result + ' ' + R(K[I + 1]);
-          Inc(I, 2);
-        end;
-        while I < Length(K) do
-        begin
-          if IsTok(K[I], [';']) then
-            Result := Result + Tx(K[I])
-          else
-            Result := Result + ' ' + Tx(K[I]);
-          Inc(I);
-        end;
       end;
-    nkRecordType:
+      Result := Result + R(K[I], First);
+      Result := Result + Tx(K[I + 1]);
+      Result := Result + Seq(Slice(K, I + 2, High(K)));
+      Result := Result + Tx(K[High(K)]);
+    end;
+    nkGenericParams: begin
+      Result := Tx(K[0], First);
+      Result := Result + Seq(Slice(K, 1, High(K)));
+      if IsTok(K[High(K)], ['>=']) then
       begin
-        Body := Seq(Nd(K[1]).Kids);
-        Result := Tx(K[0], First);
-        if Body <> '' then
-          Result := Result + ' ' + Body;
-        if Length(K) > 2 then
-          Result := Result + ' ' + Tx(K[2])
+        MarkUsed(Tok(K[High(K)]));
+        Result := Result + '> =';
+      end
+      else
+        Result := Result + Tx(K[High(K)]);
+    end;
+    nkClassOf: begin
+      Result := Tx(K[0], First);
+      Result := Result + ' ' + Tx(K[1]);
+      Result := Result + ' ' + R(K[2]);
+    end;
+    nkTypeAlias: begin
+      Result := Tx(K[0], First);
+      Result := Result + ' ' + R(K[1]);
+    end;
+    nkHints, nkPropSpec: Result := Seq(K, First);
+    nkClassType, nkHelperType: begin
+      Result := '';
+      for I := 0 to High(K) do
+        if IsNode(K[I], nkHeritage) then
+          Result := Result + R(K[I])
+        else if Result = '' then
+          Result := R(K[I], First)
         else
-          Result := Result + ' end';
-      end;
-    nkInherited:
-      begin
-        Result := Tx(K[0], First);
-        for I := 1 to High(K) do
           Result := Result + ' ' + R(K[I]);
-      end;
-    nkVariant:
+    end;
+    nkDesignator, nkArg: Result := JoinKids(N, First);
+    nkField: begin
+      Result := '';
+      for I := 0 to High(K) do
+        Result := Result + R(K[I]);
+    end;
+    nkDeref: Result := Tx(K[0]);
+    nkLabels, nkSubrangeType, nkParamGroup, nkFieldDecl, nkFieldList, nkVariantPart: Result := Seq(K, First);
+    nkInline: Result := JoinTokens(N, First);
+    nkNamedType: begin
+      Result := R(K[0], First);
+      for I := 1 to High(K) do
+        Result := Result + R(K[I]);
+    end;
+    nkPointerType: begin
+      Result := Tx(K[0], First);
+      Result := Result + R(K[1]);
+    end;
+    nkStringType: begin
+      Result := Tx(K[0], First);
+      if Length(K) > 1 then
       begin
-        Result := R(K[0], First);
         Result := Result + Tx(K[1]);
-        Result := Result + ' ' + Tx(K[2]);
-        Result := Result + R(K[3]);
-        if Length(K) > 4 then
-          Result := Result + Tx(K[4]);
-      end;
-    nkAbsolute:
-      begin
-        Result := Tx(K[0], First);
-        Result := Result + ' ' + R(K[1]);
+        Result := Result + R(K[2]);
         if Length(K) > 3 then
-        begin
-          Result := Result + Tx(K[2]);
-          Result := Result + R(K[3]);
-        end;
+          Result := Result + Tx(K[3]);
       end;
-  else
-    raise EFormatError.Create('no layout rule for ' + NodeKindNames[N.Kind]);
+    end;
+    nkSetType: begin
+      Result := Tx(K[0], First);
+      Result := Result + ' ' + Tx(K[1]);
+      Result := Result + ' ' + R(K[2]);
+    end;
+    nkFileType: begin
+      Result := Tx(K[0], First);
+      if Length(K) > 1 then
+      begin
+        Result := Result + ' ' + Tx(K[1]);
+        Result := Result + ' ' + R(K[2]);
+      end;
+    end;
+    nkPackedType: begin
+      Result := Tx(K[0], First);
+      Result := Result + ' ' + R(K[1]);
+    end;
+    nkArrayType: begin
+      ArrayParts(N, First, Head, Elem);
+      Result := Head + R(Elem);
+    end;
+    nkProcType: begin
+      Result := Tx(K[0], First);
+      I := 1;
+      if (I < Length(K)) and IsNode(K[I], nkParams) then
+      begin
+        Result := Result + R(K[I]);
+        Inc(I);
+      end;
+      if (I < Length(K)) and IsTok(K[I], [':']) then
+      begin
+        Result := Result + Tx(K[I]);
+        Result := Result + ' ' + R(K[I + 1]);
+        Inc(I, 2);
+      end;
+      while I < Length(K) do
+      begin
+        if IsTok(K[I], [';']) then
+          Result := Result + Tx(K[I])
+        else
+          Result := Result + ' ' + Tx(K[I]);
+        Inc(I);
+      end;
+    end;
+    nkRecordType: begin
+      Body := Seq(Nd(K[1]).Kids);
+      Result := Tx(K[0], First);
+      if Body <> '' then
+        Result := Result + ' ' + Body;
+      if Length(K) > 2 then
+        Result := Result + ' ' + Tx(K[2])
+      else
+        Result := Result + ' end';
+    end;
+    nkInherited: begin
+      Result := Tx(K[0], First);
+      for I := 1 to High(K) do
+        Result := Result + ' ' + R(K[I]);
+    end;
+    nkVariant: begin
+      Result := R(K[0], First);
+      Result := Result + Tx(K[1]);
+      Result := Result + ' ' + Tx(K[2]);
+      Result := Result + R(K[3]);
+      if Length(K) > 4 then
+        Result := Result + Tx(K[4]);
+    end;
+    nkAbsolute: begin
+      Result := Tx(K[0], First);
+      Result := Result + ' ' + R(K[1]);
+      if Length(K) > 3 then
+      begin
+        Result := Result + Tx(K[2]);
+        Result := Result + R(K[3]);
+      end;
+    end;
+    else
+      raise EFormatError.Create('no layout rule for ' + NodeKindNames[N.Kind]);
   end;
 end;
 
@@ -1584,8 +1447,8 @@ begin
   if not (Ty is TNode) then
     Exit(False);
   for N in TNode(Ty).Walk do
-    if (N.Kind in [nkRecordType, nkObjectType]) or
-      ((N.Kind in [nkClassType, nkHelperType]) and (FieldListOf(N) <> nil)) then
+    if (N.Kind in [nkRecordType, nkObjectType])
+        or ((N.Kind in [nkClassType, nkHelperType]) and (FieldListOf(N) <> nil)) then
       Exit(True);
   Result := False;
 end;
@@ -1677,53 +1540,47 @@ begin
       Lead(K, Indent, False)
     else
       case Nd(K).Kind of
-        nkFieldDecl:
+        nkFieldDecl: begin
+          Lead(K, Indent, False);
+          Kids := Nd(K).Kids;
+          Colon := -1;
+          for J := 0 to High(Kids) do
+            if IsTok(Kids[J], [':']) then
+              Colon := J;
+          if Colon < 0 then
+            raise EFormatError.Create('field without a type');
+          Names := Seq(Slice(Kids, 0, Colon + 1), True);
+          if not LastSemi and (I = Last) then
+            Suffix := ''
+          else
+            Suffix := ';';
+          if Fpc and (Colon + 2 < Length(Kids)) then
           begin
-            Lead(K, Indent, False);
-            Kids := Nd(K).Kids;
-            Colon := -1;
-            for J := 0 to High(Kids) do
-              if IsTok(Kids[J], [':']) then
-                Colon := J;
-            if Colon < 0 then
-              raise EFormatError.Create('field without a type');
-            Names := Seq(Slice(Kids, 0, Colon + 1), True);
-            if not LastSemi and (I = Last) then
-              Suffix := ''
+            Text := Tail(Kids, Colon + 2);
+            if Copy(Text, Length(Text), 1) = ';' then
+              Suffix := Copy(Text, 1, Length(Text) - 1) + ';' + Suffix
             else
-              Suffix := ';';
-            if Fpc and (Colon + 2 < Length(Kids)) then
-            begin
-              Text := Tail(Kids, Colon + 2);
-              if Copy(Text, Length(Text), 1) = ';' then
-                Suffix := Copy(Text, 1, Length(Text) - 1) + ';' + Suffix
-              else
-                Suffix := Text + Suffix;
-            end;
-            EmitType(Names + ' ', Kids[Colon + 1], Indent, Suffix);
+              Suffix := Text + Suffix;
           end;
-        nkVariantPart:
-          EmitVariant(Nd(K), Indent);
-        nkRoutine:
-          begin
-            Lead(K, Indent, False);
-            Text := RoutineHeader(Nd(K), Next);
-            Line(Indent, Text);
-          end;
-        nkSection:
-          begin
-            Lead(K, Indent - IndentStep, False);
-            Line(Indent - IndentStep, Seq(Nd(K).Kids, True));
-          end;
-        nkProperty:
-          begin
-            Lead(K, Indent, False);
-            Line(Indent, PropertyText(Nd(K), True));
-          end;
-        nkConstSection, nkTypeSection:
-          EmitSection(Nd(K), Indent - IndentStep, False);
-      else
-        raise EFormatError.Create('unexpected ' + NodeKindNames[Nd(K).Kind] + ' in a field list');
+          EmitType(Names + ' ', Kids[Colon + 1], Indent, Suffix);
+        end;
+        nkVariantPart: EmitVariant(Nd(K), Indent);
+        nkRoutine: begin
+          Lead(K, Indent, False);
+          Text := RoutineHeader(Nd(K), Next);
+          Line(Indent, Text);
+        end;
+        nkSection: begin
+          Lead(K, Indent - IndentStep, False);
+          Line(Indent - IndentStep, Seq(Nd(K).Kids, True));
+        end;
+        nkProperty: begin
+          Lead(K, Indent, False);
+          Line(Indent, PropertyText(Nd(K), True));
+        end;
+        nkConstSection, nkTypeSection: EmitSection(Nd(K), Indent - IndentStep, False);
+        else
+          raise EFormatError.Create('unexpected ' + NodeKindNames[Nd(K).Kind] + ' in a field list');
       end;
   end;
 end;
@@ -1869,8 +1726,9 @@ begin
   begin
     Head := '';
     I := 0;
-    while (I < Length(Body)) and not IsTok(Body[I], ['=']) and not ((I > 0) and (Body[I] is TNode) and
-      not IsNode(Body[I], nkGenericParams) and not IsNode(Body[I], nkDeclName)) do
+    while (I < Length(Body)) and not IsTok(Body[I], ['='])
+        and not ((I > 0) and (Body[I] is TNode) and not IsNode(Body[I], nkGenericParams)
+        and not IsNode(Body[I], nkDeclName)) do
     begin
       if IsNode(Body[I], nkGenericParams) then
         Head := Head + R(Body[I])
@@ -1964,17 +1822,15 @@ var
 begin
   Lead(U.Kids[0], 0, False, Sep);
   Line(0, 'uses');
-  if Fpc then
-    for T in U.Tokens do
-      if T <> U.Kids[0] then
-        for L in T.Leading do
-          if (L.Kind = tkDirective) and (CondKind(L) <> ckNone) then
-          begin
-            EmitUsesLines(U);
-            Exit;
-          end;
+  for T in U.Tokens do
+    if T <> U.Kids[0] then
+      for L in T.Leading do
+        if (L.Kind = tkDirective) and (CondKind(L) <> ckNone) then
+        begin
+          EmitUsesLines(U);
+          Exit;
+        end;
   Line(IndentStep, Seq(Slice(U.Kids, 1, Length(U.Kids))));
-  Flat[Count - 1] := Fpc;
 end;
 
 procedure TFormatter.EmitUsesLines(U: TNode);
@@ -1991,8 +1847,6 @@ begin
     K := U.Kids[I];
     T := FirstTok(K);
     Breaks := False;
-    if Count > 0 then
-      Flat[Count - 1] := True;
     for L in T.Leading do
       if (L.Kind = tkDirective) or (L.Kind = tkComment) or not L.Active then
         Breaks := True;
@@ -2017,7 +1871,6 @@ begin
   end;
   if Cur <> '' then
     Line(IndentStep, Cur);
-  Flat[Count - 1] := True;
 end;
 
 function TFormatter.RoutineHeader(Rt: TNode; out Next: SizeInt): string;
@@ -2133,25 +1986,18 @@ var
 begin
   for K in B.Kids do
     case Nd(K).Kind of
-      nkConstSection, nkTypeSection, nkVarSection, nkLabelSection:
-        EmitSection(Nd(K), Indent, False);
-      nkRoutine:
-        if Fpc then
-          EmitRoutine(Nd(K), Indent + IndentStep, True)
-        else
-          EmitRoutine(Nd(K), Indent, True);
-      nkCompound:
-        begin
-          Lead(K, Indent, False);
-          EmitCompound(Nd(K), Indent, Term);
-        end;
-      nkAsm:
-        begin
-          Lead(K, Indent, False);
-          EmitAsm(Nd(K), Indent, Term);
-        end;
-    else
-      raise EFormatError.Create('unexpected ' + NodeKindNames[Nd(K).Kind] + ' in a block');
+      nkConstSection, nkTypeSection, nkVarSection, nkLabelSection: EmitSection(Nd(K), Indent, False);
+      nkRoutine: EmitRoutine(Nd(K), Indent, True);
+      nkCompound: begin
+        Lead(K, Indent, False);
+        EmitCompound(Nd(K), Indent, Term);
+      end;
+      nkAsm: begin
+        Lead(K, Indent, False);
+        EmitAsm(Nd(K), Indent, Term);
+      end;
+      else
+        raise EFormatError.Create('unexpected ' + NodeKindNames[Nd(K).Kind] + ' in a block');
     end;
 end;
 
@@ -2238,9 +2084,7 @@ procedure TFormatter.EmitBranch(Stmt: TNode; Indent: Integer; const Term: string
 begin
   if Stmt.Kind = nkEmpty then
   begin
-    if Fpc and (Term <> '') then
-      Line(Indent + IndentStep, Term)
-    else if (Term <> '') and (Count > 0) then
+    if (Term <> '') and (Count > 0) then
       AppendLast(Term);
     Exit;
   end;
@@ -2259,22 +2103,18 @@ end;
 function TFormatter.Simple(S: TNode; First: Boolean): string;
 begin
   case S.Kind of
-    nkAssign:
-      begin
-        Result := R(S.Kids[0], First);
-        Result := Result + ' ' + Tx(S.Kids[1]);
-        Result := Result + ' ' + R(S.Kids[2]);
-      end;
-    nkProcCall:
+    nkAssign: begin
       Result := R(S.Kids[0], First);
-    nkGoto:
-      begin
-        Result := Tx(S.Kids[0], First);
-        if Length(S.Kids) > 1 then
-          Result := Result + ' ' + Tx(S.Kids[1]);
-      end;
-  else
-    Result := R(S, First);
+      Result := Result + ' ' + Tx(S.Kids[1]);
+      Result := Result + ' ' + R(S.Kids[2]);
+    end;
+    nkProcCall: Result := R(S.Kids[0], First);
+    nkGoto: begin
+      Result := Tx(S.Kids[0], First);
+      if Length(S.Kids) > 1 then
+        Result := Result + ' ' + Tx(S.Kids[1]);
+    end;
+    else Result := R(S, First);
   end;
 end;
 
@@ -2296,7 +2136,7 @@ begin
   if HasElse then
   begin
     Lead(K[4], Indent, False);
-    if IsNode(K[5], nkIf) and not (Fpc and HasConditional(FirstTok(K[5]))) then
+    if IsNode(K[5], nkIf) and not HasConditional(FirstTok(K[5])) then
     begin
       Lead(K[5], Indent, False, False, True);
       EmitIf(Nd(K[5]), Indent, Term, Tok(K[4]).Text + ' ');
@@ -2316,84 +2156,72 @@ var
 begin
   K := S.Kids;
   case S.Kind of
-    nkCompound:
-      EmitCompound(S, Indent, Term);
-    nkAssign, nkProcCall, nkGoto, nkInline, nkInherited:
-      Line(Indent, Simple(S, True) + Term);
-    nkAsm:
-      EmitAsm(S, Indent, Term);
-    nkLabeled:
+    nkCompound: EmitCompound(S, Indent, Term);
+    nkAssign, nkProcCall, nkGoto, nkInline, nkInherited: Line(Indent, Simple(S, True) + Term);
+    nkAsm: EmitAsm(S, Indent, Term);
+    nkLabeled: begin
+      Head := Tok(K[0]).Text + Tx(K[1]);
+      Where := Indent - IndentStep;
+      if Where < 0 then
+        Where := 0;
+      if Nd(K[2]).Kind = nkEmpty then
       begin
-        Head := Tok(K[0]).Text + Tx(K[1]);
-        Where := Indent - IndentStep;
-        if Where < 0 then
-          Where := 0;
-        if Nd(K[2]).Kind = nkEmpty then
-        begin
-          Line(Where, Head + Term);
-          Exit;
-        end;
-        Line(Where, Head);
-        Lead(K[2], Indent, False);
-        EmitStmt(Nd(K[2]), Indent, Term);
+        Line(Where, Head + Term);
+        Exit;
       end;
-    nkIf:
-      EmitIf(S, Indent, Term, '');
-    nkWhile, nkWith, nkFor:
+      Line(Where, Head);
+      Lead(K[2], Indent, False);
+      EmitStmt(Nd(K[2]), Indent, Term);
+    end;
+    nkIf: EmitIf(S, Indent, Term, '');
+    nkWhile, nkWith, nkFor: begin
+      if S.Kind = nkWhile then
       begin
-        if S.Kind = nkWhile then
-        begin
-          Head := Tok(K[0]).Text + ' ' + R(K[1]);
-          Head := Head + ' ' + Tx(K[2]);
-          Body := Nd(K[3]);
-        end
-        else if S.Kind = nkWith then
-        begin
-          Head := Tok(K[0]).Text + ' ' + Seq(Slice(K, 1, Length(K) - 2));
-          Head := Head + ' ' + Tx(K[Length(K) - 2]);
-          Body := Nd(K[High(K)]);
-        end
-        else
-        begin
-          if Length(K) <> 8 then
-            raise EFormatError.Create('syntax error in for');
-          Head := Tok(K[0]).Text + ' ' + R(K[1]);
-          Head := Head + ' ' + Tx(K[2]);
-          Head := Head + ' ' + R(K[3]);
-          Head := Head + ' ' + Tx(K[4]);
-          Head := Head + ' ' + R(K[5]);
-          Head := Head + ' ' + Tx(K[6]);
-          Body := Nd(K[7]);
-        end;
-        Line(Indent, Head);
-        EmitBranch(Body, Indent, Term);
-      end;
-    nkRepeat:
+        Head := Tok(K[0]).Text + ' ' + R(K[1]);
+        Head := Head + ' ' + Tx(K[2]);
+        Body := Nd(K[3]);
+      end
+      else if S.Kind = nkWith then
       begin
-        Line(Indent, Tok(K[0]).Text);
-        EmitStmtList(Nd(K[1]), Indent + IndentStep);
-        Lead(K[2], Indent, False);
-        Line(Indent, Tok(K[2]).Text + ' ' + R(K[3]) + Term);
-      end;
-    nkCase:
-      EmitCase(S, Indent, Term);
-    nkEmpty:
-      ;
-    nkTry:
-      EmitTry(S, Indent, Term);
-    nkRaise:
-      Line(Indent, Seq(K, True) + Term);
-    nkForIn:
+        Head := Tok(K[0]).Text + ' ' + Seq(Slice(K, 1, Length(K) - 2));
+        Head := Head + ' ' + Tx(K[Length(K) - 2]);
+        Body := Nd(K[High(K)]);
+      end
+      else
       begin
+        if Length(K) <> 8 then
+          raise EFormatError.Create('syntax error in for');
         Head := Tok(K[0]).Text + ' ' + R(K[1]);
         Head := Head + ' ' + Tx(K[2]);
         Head := Head + ' ' + R(K[3]);
         Head := Head + ' ' + Tx(K[4]);
-        Line(Indent, Head);
-        EmitBranch(Nd(K[5]), Indent, Term);
+        Head := Head + ' ' + R(K[5]);
+        Head := Head + ' ' + Tx(K[6]);
+        Body := Nd(K[7]);
       end;
-  else
-    raise EFormatError.Create('no layout rule for statement ' + NodeKindNames[S.Kind]);
+      Line(Indent, Head);
+      EmitBranch(Body, Indent, Term);
+    end;
+    nkRepeat: begin
+      Line(Indent, Tok(K[0]).Text);
+      EmitStmtList(Nd(K[1]), Indent + IndentStep);
+      Lead(K[2], Indent, False);
+      Line(Indent, Tok(K[2]).Text + ' ' + R(K[3]) + Term);
+    end;
+    nkCase: EmitCase(S, Indent, Term);
+    nkEmpty: ;
+    nkTry: EmitTry(S, Indent, Term);
+    nkRaise: Line(Indent, Seq(K, True) + Term);
+    nkForIn: begin
+      Head := Tok(K[0]).Text + ' ' + R(K[1]);
+      Head := Head + ' ' + Tx(K[2]);
+      Head := Head + ' ' + R(K[3]);
+      Head := Head + ' ' + Tx(K[4]);
+      Line(Indent, Head);
+      EmitBranch(Nd(K[5]), Indent, Term);
+    end;
+    else
+      raise EFormatError.Create('no layout rule for statement ' + NodeKindNames[S.Kind]);
   end;
 end;
 
@@ -2480,33 +2308,6 @@ begin
       else
         Lead(X, BI, False);
     end
-    else if IsNode(X, nkCaseBranch) and Fpc then
-    begin
-      BK := Nd(X).Kids;
-      Lead(BK[0], BI, False);
-      Head := R(BK[0], True);
-      Head := Head + Tx(BK[1]);
-      if (Nd(BK[2]).Kind in SimpleKinds) and SameSourceLine(FirstTok(BK[2])) then
-        Line(BI, Head + ' ' + Simple(Nd(BK[2]), False) + ';')
-      else if Nd(BK[2]).Kind = nkEmpty then
-      begin
-        Line(BI, Head);
-        Line(BI + IndentStep, ';');
-      end
-      else
-      begin
-        Line(BI, Head);
-        Lead(BK[2], BI + IndentStep, False);
-        EmitStmt(Nd(BK[2]), BI + IndentStep, ';');
-      end;
-    end
-    else if IsNode(X, nkCaseElse) and Fpc then
-    begin
-      BK := Nd(X).Kids;
-      Lead(BK[0], Indent, False);
-      Line(Indent, Tok(BK[0]).Text);
-      EmitStmtList(Nd(BK[1]), Indent + IndentStep);
-    end
     else if IsNode(X, nkCaseBranch) then
     begin
       BK := Nd(X).Kids;
@@ -2552,7 +2353,13 @@ end;
 
 procedure TFormatter.CaseBody(const Head: string; Stmt: TNode; Indent: Integer);
 begin
-  if Stmt.Kind = nkCompound then
+  if (Stmt.Kind <> nkEmpty) and HasConditional(FirstTok(Stmt)) then
+  begin
+    Line(Indent, Head);
+    Lead(Stmt, Indent + IndentStep, False);
+    EmitStmt(Stmt, Indent + IndentStep, ';');
+  end
+  else if Stmt.Kind = nkCompound then
   begin
     Line(Indent, Head + ' ' + Tx(Stmt.Kids[0]));
     EmitStmtList(Nd(Stmt.Kids[1]), Indent + IndentStep);
@@ -2581,47 +2388,37 @@ var
   Step: Integer;
   Parts: TStringArray;
 
-  procedure PushWrapped(const Text: string; By: Integer);
-  var
-    K: SizeInt;
-    W: TStringArray;
+procedure PushWrapped(const Text: string; By: Integer);
+var
+  K: SizeInt;
+  W: TStringArray;
+begin
+  K := 1;
+  while (K <= Length(Text)) and not (Text[K] in [#13, #10]) do
+    Inc(K);
+  if (Width <= 0) or (CharLen(Copy(Text, 1, K - 1)) <= Width) then
   begin
-    K := 1;
-    while (K <= Length(Text)) and not (Text[K] in [#13, #10]) do
-      Inc(K);
-    if (Width <= 0) or (CharLen(Copy(Text, 1, K - 1)) <= Width) then
-    begin
-      PushStr(Result, Text);
-      Exit;
-    end;
-    W := WrapLine(Copy(Text, 1, K - 1), Width, By);
-    W[High(W)] := W[High(W)] + Copy(Text, K, MaxInt);
-    for K := 0 to High(W) do
-      PushStr(Result, W[K]);
+    PushStr(Result, Text);
+    Exit;
   end;
-
+  W := WrapLine(Copy(Text, 1, K - 1), Width, By);
+  W[High(W)] := W[High(W)] + Copy(Text, K, MaxInt);
+  for K := 0 to High(W) do
+    PushStr(Result, W[K]);
+end;
 begin
   Result := nil;
-  if Fpc then
-    Step := IndentStep
-  else
-    Step := WrapIndent;
+  Step := WrapIndent;
   for I := 0 to Count - 1 do
-    if Fpc and Code[I] and not HasNewline(Lines[I]) and Flat[I] and SourceBreaks(I, 0, Parts) then
+    if Code[I] and not HasNewline(Lines[I]) and SourceBreaks(I, Step, Parts) then
       for S in Parts do
         PushStr(Result, S)
-    else if Fpc and Code[I] and not HasNewline(Lines[I]) and not Flat[I] and SourceBreaks(I, Step, Parts) then
-      for S in Parts do
-        PushStr(Result, S)
-    else if Fpc and Code[I] and HardBreaks(I, Parts) then
+    else if Code[I] and HardBreaks(I, Parts) then
       for N := 0 to High(Parts) do
-        if (N = 0) and not Flat[I] then
+        if N = 0 then
           PushWrapped(Parts[N], Step)
         else
           PushWrapped(Parts[N], 0)
-    else if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) and Flat[I] then
-      for S in WrapLine(Lines[I], Width, 0) do
-        PushStr(Result, S)
     else if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) then
       for S in WrapLine(Lines[I], Width, Step) do
         PushStr(Result, S)
@@ -2631,7 +2428,7 @@ begin
     for N := 0 to High(Result) do
       if CharLen(Result[N]) > TpLineLimit then
         Warnings.Add(Format('line %d: %d characters, Turbo Pascal 7 accepts at most %d',
-          [N + 1, CharLen(Result[N]), TpLineLimit]));
+            [N + 1, CharLen(Result[N]), TpLineLimit]));
 end;
 
 procedure TFormatter.CheckConservation;
@@ -2649,16 +2446,13 @@ var
   S: string;
 begin
   case T.Kind of
-    tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal, tkCharCode:
-      Result := LowerCase(T.Text);
-    tkComment, tkDirective, tkAsmLabel:
-      begin
-        Result := '';
-        for S in SplitLines(T.Text) do
-          Result := Result + TrimSpacesRight(S) + #10;
-      end;
-  else
-    Result := T.Text;
+    tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal, tkCharCode: Result := LowerCase(T.Text);
+    tkComment, tkDirective, tkAsmLabel: begin
+      Result := '';
+      for S in SplitLines(T.Text) do
+        Result := Result + TrimSpacesRight(S) + #10;
+    end;
+    else Result := T.Text;
   end;
   Result := TokenKindNames[T.Kind] + ' ' + Result;
 end;
@@ -2667,47 +2461,46 @@ procedure TFormatter.CheckTokens(const Output: string);
 var
   A, B: TTokens;
 
-  procedure Expand(const Tokens: TTokens; Kinds: TTokenKindSet; Conds: Boolean; out Keys: TStringArray;
+procedure Expand(const Tokens: TTokens; Kinds: TTokenKindSet; Conds: Boolean; out Keys: TStringArray;
     out Owners: TTokens);
-  var
-    T: TToken;
-    C: Char;
-  begin
-    Keys := nil;
-    Owners := nil;
-    for T in Tokens do
-      if (not (T.Kind in Kinds) or (T.Text = ';')) and not (Conds and (CondKind(T) <> ckNone)) then
-        Continue
-      else if T.Kind = tkSym then
-        for C in T.Text do
-        begin
-          PushStr(Keys, C);
-          PushTok(Owners, T);
-        end
-      else
+var
+  T: TToken;
+  C: Char;
+begin
+  Keys := nil;
+  Owners := nil;
+  for T in Tokens do
+    if (not (T.Kind in Kinds) or (T.Text = ';')) and not (Conds and (CondKind(T) <> ckNone)) then
+      Continue
+    else if T.Kind = tkSym then
+      for C in T.Text do
       begin
-        PushStr(Keys, TokenKey(T));
+        PushStr(Keys, C);
         PushTok(Owners, T);
-      end;
-  end;
+      end
+    else
+    begin
+      PushStr(Keys, TokenKey(T));
+      PushTok(Owners, T);
+    end;
+end;
 
-  procedure Compare(Kinds: TTokenKindSet; Conds: Boolean);
-  var
-    KA, KB: TStringArray;
-    TA, TB: TTokens;
-    I: SizeInt;
-  begin
-    Expand(A, Kinds, Conds, KA, TA);
-    Expand(B, Kinds, Conds, KB, TB);
-    for I := 0 to High(KA) do
-      if I > High(KB) then
-        raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA[I])])
-      else if KA[I] <> KB[I] then
-        raise EFormatBug.CreateFmt('output changes %s into %s', [TokenRepr(TA[I]), TokenRepr(TB[I])]);
-    if Length(KB) > Length(KA) then
-      raise EFormatBug.CreateFmt('output adds %s at the end of the file', [TokenRepr(TB[Length(KA)])]);
-  end;
-
+procedure Compare(Kinds: TTokenKindSet; Conds: Boolean);
+var
+  KA, KB: TStringArray;
+  TA, TB: TTokens;
+  I: SizeInt;
+begin
+  Expand(A, Kinds, Conds, KA, TA);
+  Expand(B, Kinds, Conds, KB, TB);
+  for I := 0 to High(KA) do
+    if I > High(KB) then
+      raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA[I])])
+    else if KA[I] <> KB[I] then
+      raise EFormatBug.CreateFmt('output changes %s into %s', [TokenRepr(TA[I]), TokenRepr(TB[I])]);
+  if Length(KB) > Length(KA) then
+    raise EFormatBug.CreateFmt('output adds %s at the end of the file', [TokenRepr(TB[Length(KA)])]);
+end;
 begin
   A := Lex(Res.Source, Res.Dialect);
   B := Lex(Output, Res.Dialect);
@@ -2725,7 +2518,6 @@ var
   K: TKids;
   I: SizeInt;
   S: string;
-  X: TToken;
 begin
   K := U.Kids;
   Lead(K[0], 0, False);
@@ -2750,10 +2542,8 @@ begin
       Continue;
     end;
     case Nd(K[I]).Kind of
-      nkInterface, nkImplementation:
-        EmitPart(Nd(K[I]));
-      nkInitSection, nkFinalSection:
-        EmitInit(Nd(K[I]));
+      nkInterface, nkImplementation: EmitPart(Nd(K[I]));
+      nkInitSection, nkFinalSection: EmitInit(Nd(K[I]));
       nkError:
         raise EFormatError.Create('syntax error');
     end;
@@ -2777,7 +2567,7 @@ begin
     else if (K is TNode) and (Nd(K).Kind in SectionKinds) then
       EmitSection(Nd(K), 0, True)
     else if IsNode(K, nkRoutine) then
-      EmitRoutine(Nd(K), 0, not (Fpc and HeaderOnly(K) and HeaderOnly(Part.Kids[I - 1])))
+      EmitRoutine(Nd(K), 0, True)
     else if Fpc and IsNode(K, nkProperty) then
     begin
       Lead(K, 0, False, IsTok(Nd(K).Kids[0], ['property']));
@@ -2841,7 +2631,7 @@ begin
           EmitRoutine(Nd(B), 0, True)
         else if Nd(B).Kind = nkCompound then
         begin
-          Lead(B, 0, False, not Fpc);
+          Lead(B, 0, False, True);
           EmitCompound(Nd(B), 0, '');
         end
         else if Nd(B).Kind = nkAsm then
@@ -2908,12 +2698,10 @@ begin
   if (Src <> '') and (Src[Length(Src)] = #26) then
     Result := Result + #26;
   CheckConservation;
-  if Fpc then
-    CheckTokens(Result);
+  CheckTokens(Result);
 end;
 
 { entry points }
-
 function FormatParsed(R: TParseResult; Width: Integer; Warnings: TStrings): string;
 var
   F: TFormatter;
@@ -2931,8 +2719,8 @@ begin
   Result := FormatSource(Src, DefaultDefines);
 end;
 
-function FormatSource(const Src: string; const Defines: array of string; Width: Integer;
-  Warnings: TStrings; Normalize: Boolean; Provider: TProvider): string;
+function FormatSource(const Src: string; const Defines: array of string; Width: Integer; Warnings: TStrings;
+    Normalize: Boolean; Provider: TProvider): string;
 var
   R: TParseResult;
   T: TToken;
@@ -2946,7 +2734,7 @@ begin
     begin
       T := R.Diags[0].Token;
       raise EFormatError.CreateFmt('not formatting a file with syntax problems (%d:%d: %s)',
-        [T.Line, Utf8Length(Src, T.Pos - T.Col + 1, T.Pos - 1) + 1, R.Diags[0].Message]);
+          [T.Line, Utf8Length(Src, T.Pos - T.Col + 1, T.Pos - 1) + 1, R.Diags[0].Message]);
     end;
     if Normalize then
       NormalizeCase(R, Provider);

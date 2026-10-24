@@ -1,6 +1,6 @@
 unit tlsp;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -16,7 +16,6 @@ type
     procedure TestEndColumnCountsUtf16Units;
     procedure TestFuzz;
   end;
-
   TFakeTransport = class(TTransport)
   public
     Sent: TJSONArray;
@@ -25,7 +24,6 @@ type
     function Read: TJSONData; override;
     procedure Send(Msg: TJSONObject); override;
   end;
-
   TServerTestBase = class(TTestCase)
   protected
     Tmp: string;
@@ -41,7 +39,6 @@ type
     function UriOf(const Name: string): string;
     function IsPending(const Uri: string): Boolean;
   end;
-
   TQueueingTest = class(TServerTestBase)
   private
     Uri: string;
@@ -54,7 +51,6 @@ type
     procedure TestARequestAboutTextThatAlreadyMovedOnIsRefused;
     procedure TestACancelledRequestIsNotAnsweredWithWork;
   end;
-
   TDependentsTest = class(TServerTestBase)
   private
     GeomUri, MainUri: string;
@@ -65,7 +61,6 @@ type
     procedure TestAProgramChangeDoesNotRefreshOthers;
     procedure TestSaveAndFileWatcherRefresh;
   end;
-
   TCachesTest = class(TServerTestBase)
   private
     Doc: TDoc;
@@ -79,7 +74,6 @@ type
     procedure TestBindingIsSharedUntilTheTextChanges;
     procedure TestDiagnosingTwiceGivesTheSameAnswer;
   end;
-
   TPositionEncodingTest = class(TServerTestBase)
   protected
     procedure TearDown; override;
@@ -89,7 +83,6 @@ type
     procedure TestUtf16ByDefault;
     procedure TestUtf8WhenTheClientOffersIt;
   end;
-
   TGapsTest = class(TServerTestBase)
   protected
     function Request(const Method, Params: string): TJSONObject;
@@ -160,9 +153,9 @@ begin
     R := TJSONObject(Edits[I]).Objects['range'];
     SetLength(Spans, Length(Spans) + 1);
     Spans[High(Spans)].S := OffsetOf(Lines, Text, R.Objects['start'].Integers['line'],
-      R.Objects['start'].Integers['character']);
+        R.Objects['start'].Integers['character']);
     Spans[High(Spans)].E := OffsetOf(Lines, Text, R.Objects['end'].Integers['line'],
-      R.Objects['end'].Integers['character']);
+        R.Objects['end'].Integers['character']);
     Spans[High(Spans)].New := TJSONObject(Edits[I]).Strings['newText'];
   end;
   for I := 1 to High(Spans) do
@@ -184,10 +177,10 @@ end;
 const
   Emoji = #$F0#$9F#$98#$80;
   EAcute = #$C3#$A9;
-  Cases: array[0..12, 0..1] of string = (('', ''), ('', 'a'#10), ('a'#10, ''), ('a', 'b'), ('a'#10'b', 'a'#10'c'),
-    ('a'#13#10'b'#13#10, 'a'#13#10'B'#13#10), ('x'#10'y', 'x'#10'y'#10), ('x'#10'y'#10, 'x'#10'y'),
-    (#10#10, #10), ('a'#10'b'#10'c'#10, 'a'#10'c'#10), ('a'#10, 'a'#10'b'#10'c'#10),
-    (EAcute + Emoji + #10'z', EAcute + Emoji + #10'Z'), ('a'#13'b'#13, 'a'#13'c'#13));
+  Cases: array [0..12, 0..1] of string = (('', ''), ('', 'a'#10), ('a'#10, ''), ('a', 'b'), ('a'#10'b', 'a'#10'c'),
+      ('a'#13#10'b'#13#10, 'a'#13#10'B'#13#10), ('x'#10'y', 'x'#10'y'#10), ('x'#10'y'#10, 'x'#10'y'), (#10#10, #10),
+      ('a'#10'b'#10'c'#10, 'a'#10'c'#10), ('a'#10, 'a'#10'b'#10'c'#10),
+      (EAcute + Emoji + #10'z', EAcute + Emoji + #10'Z'), ('a'#13'b'#13, 'a'#13'c'#13));
 
 procedure TEditComputationTest.TestCasesRoundTrip;
 var
@@ -236,15 +229,15 @@ var
 begin
   E := ComputeEdits('a'#10'b'#10'c'#10, 'a'#10'c'#10);
   try
-    AssertSameJSON('[{"range": {"start": {"line": 1, "character": 0}, "end": {"line": 2, "character": 0}}, ' +
-      '"newText": ""}]', E);
+    AssertSameJSON('[{"range": {"start": {"line": 1, "character": 0}, "end": {"line": 2, "character": 0}}, '
+        + '"newText": ""}]', E);
   finally
     E.Free;
   end;
   E := ComputeEdits('a', 'b');
   try
-    AssertSameJSON('[{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, ' +
-      '"newText": "b"}]', E);
+    AssertSameJSON('[{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, '
+        + '"newText": "b"}]', E);
   finally
     E.Free;
   end;
@@ -271,7 +264,7 @@ end;
 
 procedure TEditComputationTest.TestFuzz;
 const
-  Parts: array[0..9] of string = ('a'#10, 'b'#10, 'c', #13#10, EAcute + #10, Emoji + 'x'#10, '', #10, 'a'#13#10, 'zz');
+  Parts: array [0..9] of string = ('a'#10, 'b'#10, 'c', #13#10, EAcute + #10, Emoji + 'x'#10, '', #10, 'a'#13#10, 'zz');
 var
   N, K: Integer;
   Old, New: string;
@@ -296,7 +289,6 @@ begin
 end;
 
 { TFakeTransport }
-
 constructor TFakeTransport.Create;
 begin
   Sent := TJSONArray.Create;
@@ -319,7 +311,6 @@ begin
 end;
 
 { TServerTestBase }
-
 procedure TServerTestBase.SetUp;
 var
   TplPath: string;
@@ -368,14 +359,14 @@ end;
 
 procedure TServerTestBase.Open(const Uri, Text: string);
 begin
-  Dispatch_('{"method": "textDocument/didOpen", "params": {"textDocument": {"uri": ' + Quote(Uri) +
-    ', "version": 1, "text": ' + Quote(Text) + '}}}');
+  Dispatch_('{"method": "textDocument/didOpen", "params": {"textDocument": {"uri": ' + Quote(Uri)
+      + ', "version": 1, "text": ' + Quote(Text) + '}}}');
 end;
 
 procedure TServerTestBase.Change(const Uri: string; Version: Integer; const Text: string);
 begin
-  Dispatch_('{"method": "textDocument/didChange", "params": {"textDocument": {"uri": ' + Quote(Uri) +
-    ', "version": ' + IntToStr(Version) + '}, "contentChanges": [{"text": ' + Quote(Text) + '}]}}');
+  Dispatch_('{"method": "textDocument/didChange", "params": {"textDocument": {"uri": ' + Quote(Uri) + ', "version": '
+      + IntToStr(Version) + '}, "contentChanges": [{"text": ' + Quote(Text) + '}]}}');
 end;
 
 function TServerTestBase.Published: TJSONArray;
@@ -417,7 +408,6 @@ begin
 end;
 
 { TQueueingTest }
-
 procedure TQueueingTest.SetUp;
 begin
   inherited;
@@ -452,7 +442,7 @@ begin
     AssertEquals(1, P.Count);
     AssertEquals(11, TJSONObject(P[0]).Integers['version']);
     AssertTrue(Pos('unknown identifier ''x''',
-      TJSONObject(TJSONObject(P[0]).Arrays['diagnostics'][0]).Strings['message']) > 0);
+        TJSONObject(TJSONObject(P[0]).Arrays['diagnostics'][0]).Strings['message']) > 0);
   finally
     P.Free;
   end;
@@ -513,14 +503,14 @@ var
   Last: TJSONObject;
 begin
   Change(Uri, 2, 'program a;'#10'begin'#10'end.'#10);
-  S.Inbox.Put(JsonOf('{"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {"textDocument": {"uri": ' +
-    Quote(Uri) + ', "version": 3}, "contentChanges": [{"text": "program a;\nbegin end.\n"}]}}'));
-  Dispatch_('{"jsonrpc": "2.0", "id": 7, "method": "textDocument/semanticTokens/full", "params": {"textDocument": ' +
-    '{"uri": ' + Quote(Uri) + '}}}');
+  S.Inbox.Put(JsonOf('{"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {"textDocument": {"uri": '
+      + Quote(Uri) + ', "version": 3}, "contentChanges": [{"text": "program a;\nbegin end.\n"}]}}'));
+  Dispatch_('{"jsonrpc": "2.0", "id": 7, "method": "textDocument/semanticTokens/full", "params": {"textDocument": '
+      + '{"uri": ' + Quote(Uri) + '}}}');
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   AssertEquals(ContentModified, Last.Objects['error'].Integers['code']);
-  Dispatch_('{"jsonrpc": "2.0", "id": 8, "method": "textDocument/hover", "params": {"textDocument": {"uri": ' +
-    Quote(Uri) + '}, "position": {"line": 0, "character": 0}}}');
+  Dispatch_('{"jsonrpc": "2.0", "id": 8, "method": "textDocument/hover", "params": {"textDocument": {"uri": '
+      + Quote(Uri) + '}, "position": {"line": 0, "character": 0}}}');
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   AssertNull(Last.Find('error'));
 end;
@@ -536,14 +526,13 @@ begin
   finally
     Id.Free;
   end;
-  Dispatch_('{"jsonrpc": "2.0", "id": 9, "method": "textDocument/documentSymbol", "params": {"textDocument": ' +
-    '{"uri": ' + Quote(Uri) + '}}}');
+  Dispatch_('{"jsonrpc": "2.0", "id": 9, "method": "textDocument/documentSymbol", "params": {"textDocument": '
+      + '{"uri": ' + Quote(Uri) + '}}}');
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   AssertEquals(RequestCancelled, Last.Objects['error'].Integers['code']);
 end;
 
 { TDependentsTest }
-
 const
   GeomText = 'unit Geom;'#10'interface'#10'var Origin: Integer;'#10'implementation'#10'end.'#10;
 
@@ -565,7 +554,7 @@ var
   I, N: Integer;
 begin
   Change(GeomUri, 2,
-    'unit Geom;'#10'interface'#10'var Origin: Integer; Other: Integer;'#10'implementation'#10'end.'#10);
+      'unit Geom;'#10'interface'#10'var Origin: Integer; Other: Integer;'#10'implementation'#10'end.'#10);
   AssertTrue(IsPending(MainUri));
   S.FlushDiagnostics(True);
   D := LastFor(MainUri);
@@ -596,7 +585,6 @@ begin
 end;
 
 { TCachesTest }
-
 procedure TCachesTest.SetUp;
 begin
   inherited;
@@ -635,8 +623,8 @@ var
   Other: TDoc;
   P1: TProvider;
 begin
-  Other := TDoc.Create('file://' + Geom, nil, 'unit Geom;'#10'interface'#10'var Mine: Integer;'#10'implementation'#10 +
-    'end.'#10);
+  Other := TDoc.Create('file://' + Geom, nil, 'unit Geom;'#10'interface'#10'var Mine: Integer;'#10'implementation'#10
+      + 'end.'#10);
   S.Docs.Put(Other.Uri, Other);
   P1 := S.ProviderFor(Doc);
   AssertTrue(P1.Get('Geom').Exports_.Has('mine'));
@@ -676,7 +664,6 @@ begin
 end;
 
 { TPositionEncodingTest }
-
 procedure TPositionEncodingTest.TearDown;
 begin
   PositionsInBytes := False;
@@ -688,9 +675,9 @@ var
   Last: TJSONObject;
 begin
   S.Initialized := False;
-  Dispatch_('{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {"general": ' +
-    '{"positionEncodings": ' + Encodings + '}}, "initializationOptions": {"stubDir": ' + Quote(JoinPath(Tmp, 'stubs')) +
-    ', "toolchain": ' + Quote(S.Tpl) + '}}}');
+  Dispatch_('{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {"general": '
+      + '{"positionEncodings": ' + Encodings + '}}, "initializationOptions": {"stubDir": '
+      + Quote(JoinPath(Tmp, 'stubs')) + ', "toolchain": ' + Quote(S.Tpl) + '}}}');
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   Result := Last.Objects['result'].Objects['capabilities'].Strings['positionEncoding'];
 end;
@@ -718,7 +705,6 @@ begin
 end;
 
 { TGapsTest }
-
 function TGapsTest.Request(const Method, Params: string): TJSONObject;
 begin
   Dispatch_('{"jsonrpc": "2.0", "id": 5, "method": "' + Method + '", "params": ' + Params + '}');
@@ -731,18 +717,18 @@ var
 begin
   WriteText(JoinPath(Tmp, 'defs.inc'), '{ Foo is mentioned here }'#13#10'const Lim = 3;'#13#10);
   Open(UriOf('m.pas'),
-    'program m;'#13#10'{$I defs.inc}'#13#10'var Bar: Integer;'#13#10'begin'#13#10'  Bar := Lim;'#13#10 + 'end.'#13#10);
-  R := Request('textDocument/rename', '{"textDocument": {"uri": ' + Quote(UriOf('m.pas')) + '}, "position": ' +
-    '{"line": 2, "character": 5}, "newName": "Foo"}');
+      'program m;'#13#10'{$I defs.inc}'#13#10'var Bar: Integer;'#13#10'begin'#13#10'  Bar := Lim;'#13#10
+      + 'end.'#13#10);
+  R := Request('textDocument/rename', '{"textDocument": {"uri": ' + Quote(UriOf('m.pas')) + '}, "position": '
+      + '{"line": 2, "character": 5}, "newName": "Foo"}');
   AssertEquals(RequestFailed, R.Objects['error'].Integers['code']);
-  AssertEquals('cannot rename: Foo also appears in the include file defs.inc, and edits inside include files are not ' +
-    'made', R.Objects['error'].Strings['message']);
+  AssertEquals('cannot rename: Foo also appears in the include file defs.inc, and edits inside include files are not '
+      + 'made', R.Objects['error'].Strings['message']);
 end;
 
 procedure TGapsTest.TestNamesAreNotCheckedWhenAUnitCouldNotBeRead;
 const
-  Damage: array[0..5, 0..1] of Integer = ((6933, 164), (2664, 208), (4896, 194), (9755, 64), (22441, 58),
-    (24875, 39));
+  Damage: array [0..5, 0..1] of Integer = ((6933, 164), (2664, 208), (4896, 194), (9755, 64), (22441, 58), (24875, 39));
 var
   Data: RawByteString;
   I: Integer;
@@ -752,8 +738,8 @@ var
 begin
   if DataFile('GRAPH.TPU') = '' then
     Ignore('GRAPH.TPU is not in FPLS_DATA');
-  WriteText(JoinPath(Tmp, 'a.pas'), 'unit A;'#13#10'interface'#13#10'uses Graph;'#13#10'var X: Integer;'#13#10 +
-    'implementation'#13#10'end.'#13#10);
+  WriteText(JoinPath(Tmp, 'a.pas'), 'unit A;'#13#10'interface'#13#10'uses Graph;'#13#10'var X: Integer;'#13#10
+      + 'implementation'#13#10'end.'#13#10);
   Prog := 'program q;'#13#10'uses A;'#13#10'begin'#13#10'  X := 1;'#13#10'  Zzz := 1;'#13#10'end.'#13#10;
   CopyFile(DataFile('GRAPH.TPU'), JoinPath(Tmp, 'GRAPH.TPU'));
   Open(UriOf('q.pas'), Prog);
@@ -778,11 +764,11 @@ procedure TGapsTest.TestLongDetailsAreCut;
 var
   Symbols: TJSONArray;
 begin
-  Symbols := DocumentSymbols('program m;'#13#10'var Long: array [1..10] of record Alpha, Beta, Gamma, Delta, Epsilon, ' +
-    'Zeta: Integer; Eta, Theta: Char end;'#13#10'begin'#13#10'end.'#13#10);
+  Symbols := DocumentSymbols('program m;'#13#10'var Long: array [1..10] of record Alpha, Beta, Gamma, Delta, Epsilon, '
+      + 'Zeta: Integer; Eta, Theta: Char end;'#13#10'begin'#13#10'end.'#13#10);
   try
     AssertEquals('array [1..10] of record Alpha, Beta, Gamma, Delta, Epsilon, Zeta: Integer; Eta,'#$E2#$80#$A6,
-      TJSONObject(TJSONObject(Symbols[0]).Arrays['children'][0]).Strings['detail']);
+        TJSONObject(TJSONObject(Symbols[0]).Arrays['children'][0]).Strings['detail']);
   finally
     Symbols.Free;
   end;
@@ -805,13 +791,13 @@ procedure TGapsTest.TestGotoOffersEachLabelOnce;
 var
   R: TJSONObject;
 begin
-  Open(UriOf('m.pas'), 'program m;'#13#10'label 1, 2;'#13#10'procedure P;'#13#10'label 1, 3;'#13#10'begin'#13#10 +
-    '  goto '#13#10'1: 3: end;'#13#10'begin'#13#10'1: 2: P;'#13#10'end.'#13#10);
-  R := Request('textDocument/completion', '{"textDocument": {"uri": ' + Quote(UriOf('m.pas')) + '}, "position": ' +
-    '{"line": 5, "character": 7}}');
-  AssertSameJSON('{"isIncomplete": false, "items": [{"label": "1", "kind": 18, "detail": "label", "sortText": "11"}, ' +
-    '{"label": "3", "kind": 18, "detail": "label", "sortText": "23"}, {"label": "2", "kind": 18, "detail": "label", ' +
-    '"sortText": "32"}]}', R.Objects['result']);
+  Open(UriOf('m.pas'), 'program m;'#13#10'label 1, 2;'#13#10'procedure P;'#13#10'label 1, 3;'#13#10'begin'#13#10
+      + '  goto '#13#10'1: 3: end;'#13#10'begin'#13#10'1: 2: P;'#13#10'end.'#13#10);
+  R := Request('textDocument/completion', '{"textDocument": {"uri": ' + Quote(UriOf('m.pas')) + '}, "position": '
+      + '{"line": 5, "character": 7}}');
+  AssertSameJSON('{"isIncomplete": false, "items": [{"label": "1", "kind": 18, "detail": "label", "sortText": "11"}, '
+      + '{"label": "3", "kind": 18, "detail": "label", "sortText": "23"}, {"label": "2", "kind": 18, "detail": "label", '
+      + '"sortText": "32"}]}', R.Objects['result']);
 end;
 
 procedure TGapsTest.TestTheLastParameterOfWriteLnRepeats;
@@ -819,12 +805,12 @@ var
   R: TJSONObject;
 begin
   Open(UriOf('q.pas'), 'program q;'#13#10'begin'#13#10'  WriteLn(1, 2, 3, 4, 5);'#13#10'end.'#13#10);
-  R := Request('textDocument/signatureHelp', '{"textDocument": {"uri": ' + Quote(UriOf('q.pas')) + '}, "position": ' +
-    '{"line": 2, "character": 22}}');
-  AssertSameJSON('{"signatures": [{"label": "procedure WriteLn([var F: Text;] [P1 [, P2, ..., Pn]])", "parameters": ' +
-    '[{"label": [19, 30]}, {"label": [34, 36]}, {"label": [40, 42]}, {"label": [49, 51]}], "documentation": {"kind": ' +
-    '"markdown", "value": "*unit System* \u00b7 *built-in: the signature is informal*"}, "activeParameter": 3}], ' +
-    '"activeSignature": 0, "activeParameter": 3}', R.Objects['result']);
+  R := Request('textDocument/signatureHelp', '{"textDocument": {"uri": ' + Quote(UriOf('q.pas')) + '}, "position": '
+      + '{"line": 2, "character": 22}}');
+  AssertSameJSON('{"signatures": [{"label": "procedure WriteLn([var F: Text;] [P1 [, P2, ..., Pn]])", "parameters": '
+      + '[{"label": [19, 30]}, {"label": [34, 36]}, {"label": [40, 42]}, {"label": [49, 51]}], "documentation": {"kind": '
+      + '"markdown", "value": "*unit System* \u00b7 *built-in: the signature is informal*"}, "activeParameter": 3}], '
+      + '"activeSignature": 0, "activeParameter": 3}', R.Objects['result']);
 end;
 
 initialization

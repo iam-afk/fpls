@@ -1,6 +1,6 @@
 unit fpchain;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -9,20 +9,27 @@ uses
 
 type
   TToolchainKind = (tcNone, tcTP7, tcFpc);
-
   TToolchain = record
     Kind: TToolchainKind;
     Dir, Tpl: string;
   end;
 
 function ListCi(const Dir, Name: string): string;
+
 function FindTpl(const Bases: TStringArray): string;
+
 function DefaultFpcDir: string;
+
 function DetectToolchain(const Path: string): TToolchain;
+
 function DefaultToolchain: TToolchain;
+
 function CommandLineToolchain(const Path: string): TToolchain;
+
 function Tp7UnitDirs(const T: TToolchain): TStringArray;
+
 function ReadToolchainSource(const T: TToolchain; const Path: string): string;
+
 function ToolchainDialect(const T: TToolchain): TDialect;
 
 implementation
@@ -84,7 +91,7 @@ end;
 
 function DefaultFpcDir: string;
 const
-  Places: array[0..2] of string = ('/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2');
+  Places: array [0..2] of string = ('/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2');
 var
   D: string;
 begin
@@ -142,7 +149,7 @@ begin
   if Path <> '' then
   begin
     WriteLn(StdErr, 'error: ', Path,
-      ' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free Pascal (source/rtl, units)');
+        ' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free Pascal (source/rtl, units)');
     Halt(1);
   end;
   Result := DefaultToolchain;

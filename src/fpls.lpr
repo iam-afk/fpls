@@ -1,6 +1,6 @@
 program fpls;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 uses
 {$IFDEF UNIX}

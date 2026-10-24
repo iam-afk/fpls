@@ -1,6 +1,6 @@
 unit tinc;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 

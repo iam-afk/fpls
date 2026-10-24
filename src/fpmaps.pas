@@ -1,6 +1,6 @@
 unit fpmaps;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -24,7 +24,6 @@ type
     function SetDefault(const Key: string; V: TObject): TObject;
     procedure Assign(Src: TStrMap);
   end;
-
   TPtrMap = class
   private
     FKeys: array of Pointer;
@@ -45,8 +44,10 @@ type
   end;
 
 implementation
+{$PUSH}
+{$Q-}
+{$R-}
 
-{$PUSH}{$Q-}{$R-}
 function StrHash(const S: string): LongWord;
 var
   C: Char;
@@ -69,7 +70,6 @@ end;
 {$POP}
 
 { TStrMap }
-
 function TStrMap.Count: Integer;
 begin
   Result := FCount;
@@ -179,7 +179,6 @@ begin
 end;
 
 { TPtrMap }
-
 function TPtrMap.Count: Integer;
 begin
   Result := FCount;

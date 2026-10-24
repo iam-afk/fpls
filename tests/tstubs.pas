@@ -1,6 +1,6 @@
 unit tstubs;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -19,7 +19,6 @@ type
     function Stub(const AUnit: string; Tpu: Boolean = False): TStub;
     procedure AssertHasLine(St: TStub; const Line: string);
   end;
-
   TRenderingTest = class(TStubTestBase)
   published
     procedure TestEveryIndexedNameIsWhereTheIndexSays;
@@ -31,7 +30,6 @@ type
     procedure TestEnumerationMembersAreIndexed;
     procedure TestLongEnumerationsWrapAndUsesSkipSystemAndItself;
   end;
-
   TStoreTest = class(TStubTestBase)
   private
     Dir: string;
@@ -225,14 +223,10 @@ end;
 
 procedure TRenderingTest.TestLongEnumerationsWrapAndUsesSkipSystemAndItself;
 const
-  Want: array[0..6] of string = (
-    'uses',
-    '  Crt, Dos;',
-    '',
-    'type',
-    '  TBig = (mMember00, mMember01, mMember02, mMember03, mMember04, mMember05, mMember06, mMember07,',
-    '    mMember08, mMember09, mMember10, mMember11, mMember12, mMember13, mMember14, mMember15,',
-    '    mMember16, mMember17, mMember18, mMember19);');
+  Want: array [0..6] of string = ('uses', '  Crt, Dos;', '', 'type',
+      '  TBig = (mMember00, mMember01, mMember02, mMember03, mMember04, mMember05, mMember06, mMember07,',
+      '    mMember08, mMember09, mMember10, mMember11, mMember12, mMember13, mMember14, mMember15,',
+      '    mMember16, mMember17, mMember18, mMember19);');
 var
   Arena: TObjectList;
   U: TUnit;

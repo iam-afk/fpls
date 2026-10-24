@@ -1,6 +1,6 @@
 unit fpos;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -15,19 +15,33 @@ type
   end;
 
 function Stamp(const Path: string): TStamp;
+
 function SameStamp(const A, B: TStamp): Boolean;
+
 function ListDir(const Dir: string; out Names: TStringArray): Boolean;
+
 function IsFile(const Path: string): Boolean;
+
 function IsDir(const Path: string): Boolean;
+
 function IsLink(const Path: string): Boolean;
+
 function AbsPath(const Path: string): string;
+
 function DirName(const Path: string): string;
+
 function BaseName(const Path: string): string;
+
 function JoinPath(const A, B: string): string;
+
 procedure SplitExt(const Path: string; out Root, Ext: string);
+
 function ExtOf(const Path: string): string;
+
 function NormCase(const Path: string): string;
+
 function MonotonicSeconds: Double;
+
 procedure SortStrings(var A: TStringArray);
 
 implementation

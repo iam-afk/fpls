@@ -1,6 +1,6 @@
 unit tsemafpc;
-
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$H+}
 
 interface
 
@@ -159,33 +159,14 @@ end;
 
 procedure TFpcSemaTest.TestClassMembersInMethods;
 begin
-  Bind('program p;'#10 + Header +
-    'type'#10 +
-    '  TBase = class'#10 +
-    '    constructor Create(A: Integer); virtual;'#10 +
-    '  end;'#10 +
-    '  TFoo = class(TBase)'#10 +
-    '  private'#10 +
-    '    FX: Integer;'#10 +
-    '    function GetX: Integer;'#10 +
-    '  public'#10 +
-    '    constructor Create(A: Integer); override;'#10 +
-    '    property X: Integer read GetX write FX;'#10 +
-    '  end;'#10 +
-    'constructor TBase.Create(A: Integer); begin end;'#10 +
-    'constructor TFoo.Create(A: Integer);'#10 +
-    'begin'#10 +
-    '  inherited Create(A);'#10 +
-    '  FX := A;'#10 +
-    '  Self.FX := X + Length(ClassName);'#10 +
-    'end;'#10 +
-    'function TFoo.GetX: Integer; begin Result := FX; end;'#10 +
-    'var F: TFoo;'#10 +
-    'begin'#10 +
-    '  F := TFoo.Create(1);'#10 +
-    '  WriteLn(F.X);'#10 +
-    '  F.Free;'#10 +
-    'end.');
+  Bind('program p;'#10 + Header + 'type'#10 + '  TBase = class'#10 + '    constructor Create(A: Integer); virtual;'#10
+      + '  end;'#10 + '  TFoo = class(TBase)'#10 + '  private'#10 + '    FX: Integer;'#10
+      + '    function GetX: Integer;'#10 + '  public'#10 + '    constructor Create(A: Integer); override;'#10
+      + '    property X: Integer read GetX write FX;'#10 + '  end;'#10
+      + 'constructor TBase.Create(A: Integer); begin end;'#10 + 'constructor TFoo.Create(A: Integer);'#10 + 'begin'#10
+      + '  inherited Create(A);'#10 + '  FX := A;'#10 + '  Self.FX := X + Length(ClassName);'#10 + 'end;'#10
+      + 'function TFoo.GetX: Integer; begin Result := FX; end;'#10 + 'var F: TFoo;'#10 + 'begin'#10
+      + '  F := TFoo.Create(1);'#10 + '  WriteLn(F.X);'#10 + '  F.Free;'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals('', Names(FBinder.Uncertain));
   AssertEquals(9, DeclLine('FX', 2));
@@ -201,26 +182,19 @@ end;
 
 procedure TFpcSemaTest.TestOverloads;
 begin
-  Unit_('u.pas', 'unit u;'#10 + Header + 'interface'#10 +
-    'function Sum(A: Integer): Integer;'#10 +
-    'function Sum(A, B: Integer): Integer;'#10 +
-    'function Sum(const S: string): Integer;'#10 +
-    'implementation'#10 +
-    'function Sum(A, B: Integer): Integer; begin Result := A + B; end;'#10 +
-    'function Sum(A: Integer): Integer; begin Result := A; end;'#10 +
-    'function Sum(const S: string): Integer; begin Result := Length(S); end;'#10 +
-    'end.');
+  Unit_('u.pas', 'unit u;'#10 + Header + 'interface'#10 + 'function Sum(A: Integer): Integer;'#10
+      + 'function Sum(A, B: Integer): Integer;'#10 + 'function Sum(const S: string): Integer;'#10 + 'implementation'#10
+      + 'function Sum(A, B: Integer): Integer; begin Result := A + B; end;'#10
+      + 'function Sum(A: Integer): Integer; begin Result := A; end;'#10
+      + 'function Sum(const S: string): Integer; begin Result := Length(S); end;'#10 + 'end.');
   Bind('program p;'#10 + Header + 'uses u;'#10 + 'begin'#10 + '  WriteLn(Sum(1), Sum(1, 2));'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals(4, DeclLine('Sum', 1));
   AssertEquals(5, DeclLine('Sum', 2));
-  Bind('unit u;'#10 + Header + 'interface'#10 +
-    'function Sum(A: Integer): Integer;'#10 +
-    'function Sum(A, B: Integer): Integer;'#10 +
-    'implementation'#10 +
-    'function Sum(A, B: Integer): Integer; begin Result := A + B; end;'#10 +
-    'function Sum(A: Integer): Integer; begin Result := Sum(A, 0); end;'#10 +
-    'end.', JoinPath(FDir, 'u.pas'));
+  Bind('unit u;'#10 + Header + 'interface'#10 + 'function Sum(A: Integer): Integer;'#10
+      + 'function Sum(A, B: Integer): Integer;'#10 + 'implementation'#10
+      + 'function Sum(A, B: Integer): Integer; begin Result := A + B; end;'#10
+      + 'function Sum(A: Integer): Integer; begin Result := Sum(A, 0); end;'#10 + 'end.', JoinPath(FDir, 'u.pas'));
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals(0, Length(FBinder.Dups));
   AssertEquals(5, Target('Sum', 3).Tok.Line);
@@ -232,21 +206,15 @@ procedure TFpcSemaTest.TestOverloadsByArgumentTypes;
 var
   Alts: TOverloads;
 begin
-  Bind('program p;'#10 + Header + 'uses SysUtils;'#10 +
-    'type TBase = class end; TKid = class(TBase) end; TColor = (Red, Green);'#10 +
-    'procedure F(A: Integer); overload; begin end;'#10 +
-    'procedure F(const S: string); overload; begin end;'#10 +
-    'procedure F(O: TBase); overload; begin end;'#10 +
-    'procedure F(C: TColor); overload; begin end;'#10 +
-    'procedure F(X: Double; Y: Boolean); overload; begin end;'#10 +
-    'procedure F(X: Double; Y: TColor); overload; begin end;'#10 +
-    'procedure G(A: Int64); overload; begin end;'#10 +
-    'procedure G(A: QWord); overload; begin end;'#10 +
-    'var I: Integer; S: string; K: TKid;'#10 +
-    'begin'#10 +
-    '  F(I); F(''abc''); F(S + ''x''); F(K); F(Green); F(nil); F(1.5, True); F(Length(S)); F(TBase(K)); F(2, Red);'#10 +
-    '  G(1); WriteLn(IntToStr(I));'#10 +
-    'end.');
+  Bind('program p;'#10 + Header + 'uses SysUtils;'#10
+      + 'type TBase = class end; TKid = class(TBase) end; TColor = (Red, Green);'#10
+      + 'procedure F(A: Integer); overload; begin end;'#10 + 'procedure F(const S: string); overload; begin end;'#10
+      + 'procedure F(O: TBase); overload; begin end;'#10 + 'procedure F(C: TColor); overload; begin end;'#10
+      + 'procedure F(X: Double; Y: Boolean); overload; begin end;'#10
+      + 'procedure F(X: Double; Y: TColor); overload; begin end;'#10 + 'procedure G(A: Int64); overload; begin end;'#10
+      + 'procedure G(A: QWord); overload; begin end;'#10 + 'var I: Integer; S: string; K: TKid;'#10 + 'begin'#10
+      + '  F(I); F(''abc''); F(S + ''x''); F(K); F(Green); F(nil); F(1.5, True); F(Length(S)); F(TBase(K)); F(2, Red);'#10
+      + '  G(1); WriteLn(IntToStr(I));'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals(5, DeclLine('F', 7));
   AssertEquals(6, DeclLine('F', 8));
@@ -268,12 +236,9 @@ end;
 
 procedure TFpcSemaTest.TestScopedEnums;
 begin
-  Bind('program p;'#10 + Header + 'uses SysUtils;'#10 +
-    '{$SCOPEDENUMS ON}'#10'type TMode = (Read, Write);'#10'{$SCOPEDENUMS OFF}'#10'type TOld = (Up, Down);'#10 +
-    'var M: TMode; B: Boolean;'#10 +
-    'begin'#10 +
-    '  B := True; M := TMode.Write; WriteLn(Up);'#10 +
-    'end.');
+  Bind('program p;'#10 + Header + 'uses SysUtils;'#10
+      + '{$SCOPEDENUMS ON}'#10'type TMode = (Read, Write);'#10'{$SCOPEDENUMS OFF}'#10'type TOld = (Up, Down);'#10
+      + 'var M: TMode; B: Boolean;'#10 + 'begin'#10 + '  B := True; M := TMode.Write; WriteLn(Up);'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertTrue(Target('True').Tok = nil);
   AssertTrue(Target('True').Kind = skConst);
@@ -282,29 +247,14 @@ end;
 
 procedure TFpcSemaTest.TestHelpersNestedTypesAndGenerics;
 begin
-  Bind('unit u;'#10 + Header + 'interface'#10 +
-    'type'#10 +
-    '  TFoo = class'#10 +
-    '  type'#10 +
-    '    TInner = record V: Integer; end;'#10 +
-    '  public'#10 +
-    '    function Make: TInner;'#10 +
-    '    procedure Run;'#10 +
-    '  end;'#10 +
-    '  generic TBox<T> = class'#10 +
-    '    FValue: T;'#10 +
-    '    function Get: T;'#10 +
-    '  end;'#10 +
-    'implementation'#10 +
-    'type'#10 +
-    '  TFooHelper = class helper for TFoo'#10 +
-    '    procedure Twice;'#10 +
-    '  end;'#10 +
-    'function TFoo.Make: TInner; begin Result.V := 1; end;'#10 +
-    'procedure TFoo.Run; begin Twice; end;'#10 +
-    'procedure TFooHelper.Twice; begin Run; Run; end;'#10 +
-    'function TBox.Get: T; begin Result := FValue; end;'#10 +
-    'end.');
+  Bind('unit u;'#10 + Header + 'interface'#10 + 'type'#10 + '  TFoo = class'#10 + '  type'#10
+      + '    TInner = record V: Integer; end;'#10 + '  public'#10 + '    function Make: TInner;'#10
+      + '    procedure Run;'#10 + '  end;'#10 + '  generic TBox<T> = class'#10 + '    FValue: T;'#10
+      + '    function Get: T;'#10 + '  end;'#10 + 'implementation'#10 + 'type'#10
+      + '  TFooHelper = class helper for TFoo'#10 + '    procedure Twice;'#10 + '  end;'#10
+      + 'function TFoo.Make: TInner; begin Result.V := 1; end;'#10 + 'procedure TFoo.Run; begin Twice; end;'#10
+      + 'procedure TFooHelper.Twice; begin Run; Run; end;'#10 + 'function TBox.Get: T; begin Result := FValue; end;'#10
+      + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals('', Names(FBinder.Uncertain));
   AssertEquals(7, DeclLine('TInner', 3));
@@ -318,22 +268,10 @@ end;
 
 procedure TFpcSemaTest.TestStatementScopes;
 begin
-  Bind('program p;'#10 + Header + 'uses SysUtils, Classes;'#10 +
-    'var L: TStringList; S: string; O: TObject;'#10 +
-    'function F: Integer;'#10 +
-    'begin'#10 +
-    '  Result := 0;'#10 +
-    '  for S in L do'#10 +
-    '    Inc(Result);'#10 +
-    'end;'#10 +
-    'begin'#10 +
-    '  try'#10 +
-    '    with O as TStringList do Add(S);'#10 +
-    '  except'#10 +
-    '    on E: EConvertError do WriteLn(E.Message);'#10 +
-    '    on Exception do raise;'#10 +
-    '  end;'#10 +
-    'end.');
+  Bind('program p;'#10 + Header + 'uses SysUtils, Classes;'#10 + 'var L: TStringList; S: string; O: TObject;'#10
+      + 'function F: Integer;'#10 + 'begin'#10 + '  Result := 0;'#10 + '  for S in L do'#10 + '    Inc(Result);'#10
+      + 'end;'#10 + 'begin'#10 + '  try'#10 + '    with O as TStringList do Add(S);'#10 + '  except'#10
+      + '    on E: EConvertError do WriteLn(E.Message);'#10 + '    on Exception do raise;'#10 + '  end;'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals('', Names(FBinder.Uncertain));
   AssertEquals(15, DeclLine('E', 2));
@@ -345,24 +283,24 @@ end;
 
 procedure TFpcSemaTest.TestUnknownNamesAreStillReported;
 begin
-  Bind('program p;'#10 + Header + 'uses Classes;'#10 + 'var L: TStringList;'#10 + 'begin'#10 +
-    '  Undeclared := L.NoSuchMember;'#10 + '  L.Add(Missing);'#10 + 'end.');
+  Bind('program p;'#10 + Header + 'uses Classes;'#10 + 'var L: TStringList;'#10 + 'begin'#10
+      + '  Undeclared := L.NoSuchMember;'#10 + '  L.Add(Missing);'#10 + 'end.');
   AssertEquals('undeclared missing', Names(FBinder.Unresolved));
   AssertEquals('nosuchmember', Names(FBinder.Uncertain));
 end;
 
 procedure TFpcSemaTest.TestMacrosAndApproximateConditionsMakeNamesUncertain;
 begin
-  Bind('program p;'#10 + Header + '{$macro on}{$define Name := WriteLn}'#10 + 'begin'#10 + '  Name(1); Other;'#10 +
-    'end.');
+  Bind('program p;'#10 + Header + '{$macro on}{$define Name := WriteLn}'#10 + 'begin'#10 + '  Name(1); Other;'#10
+      + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals('name other', Names(FBinder.Uncertain));
-  Bind('program p;'#10 + Header + 'const C = 1;'#10 + '{$if C = 1}var X: Integer;{$endif}'#10 + 'begin'#10 +
-    '  X := 1;'#10 + 'end.');
+  Bind('program p;'#10 + Header + 'const C = 1;'#10 + '{$if C = 1}var X: Integer;{$endif}'#10 + 'begin'#10
+      + '  X := 1;'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertEquals('x', Names(FBinder.Uncertain));
-  Unit_('u.pas', 'unit u;'#10 + Header + 'interface'#10 + 'const C = 1;'#10 +
-    '{$if C = 1}var X: Integer;{$endif}'#10 + 'implementation'#10 + 'end.');
+  Unit_('u.pas', 'unit u;'#10 + Header + 'interface'#10 + 'const C = 1;'#10 + '{$if C = 1}var X: Integer;{$endif}'#10
+      + 'implementation'#10 + 'end.');
   Bind('program p;'#10 + Header + 'uses u;'#10 + 'begin'#10 + '  X := Y;'#10 + 'end.');
   AssertEquals('y', Names(FBinder.Unresolved));
   AssertEquals('x', Names(FBinder.Uncertain));
@@ -371,8 +309,8 @@ end;
 procedure TFpcSemaTest.TestUnitNames;
 begin
   Unit_('a.b.pas', 'unit a.b;'#10 + Header + 'interface'#10 + 'const K = 1;'#10 + 'implementation'#10 + 'end.');
-  Bind('program p;'#10 + Header + 'uses SysUtils, a.b;'#10 + 'var E: SysUtils.Exception;'#10 + 'begin'#10 +
-    '  WriteLn(System.Pos(''a'', ''b''), K);'#10 + 'end.');
+  Bind('program p;'#10 + Header + 'uses SysUtils, a.b;'#10 + 'var E: SysUtils.Exception;'#10 + 'begin'#10
+      + '  WriteLn(System.Pos(''a'', ''b''), K);'#10 + 'end.');
   AssertEquals('', Names(FBinder.Unresolved));
   AssertTrue(Target('System').Kind = skUnit);
   AssertEquals('Exception', Target('Exception').Name);
