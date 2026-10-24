@@ -30,6 +30,7 @@ type
     procedure TestControlCharacters;
     procedure TestConditionalExpressions;
     procedure TestModes;
+    procedure TestModeSwitch;
     procedure TestTP7IsUnaffected;
     procedure TestFuzzNeverRaisesAndStaysLossless;
   end;
@@ -367,6 +368,44 @@ begin
   R := Keep(Parse('unit u;'#10'interface'#10'var class: Integer;'#10'implementation'#10'end.', [], nil, '', dlFpc));
   AssertTrue(R.Dialect = dlFpc);
   AssertEquals('', Diags(R));
+end;
+
+procedure TObjFpcParserTest.TestModeSwitch;
+const
+  Body = 'program t;'#10'var try: Integer;'#10'begin'#10'end.';
+var
+  R: TParseResult;
+
+  function FpcDefault(const Src: string): TParseResult;
+  begin
+    Result := CheckInvariants(Keep(Parse(Src, [], nil, '', dlFpc)));
+  end;
+
+begin
+  R := FpcDefault('{$ifdef NOPE}{$mode objfpc}{$endif}'#10 + Body);
+  AssertTrue(R.Dialect = dlFpc);
+  AssertEquals('', Diags(R));
+  R := FpcDefault('{$ifdef NOPE}{$mode objfpc}{$endif}{$mode delphi}'#10 + Body);
+  AssertTrue(R.Dialect = dlDelphi);
+  R := FpcDefault('{$if FPC_FULLVERSION >= 30000}{$mode objfpc}{$endif}'#10'program t;'#10'begin'#10'end.');
+  AssertTrue(R.Dialect = dlObjFpc);
+  R := FpcDefault('{$ifdef FPC}{$mode objfpc}{$endif}'#10'program t;'#10'begin'#10'end.');
+  AssertTrue(R.Dialect = dlObjFpc);
+  R := Check('{$ifdef FPC}{$mode objfpc}{$endif}'#10 + Body);
+  AssertTrue(R.Dialect = dlTP7);
+  AssertEquals('', Diags(R));
+  R := FpcDefault('{$mode objfpc}'#10'program t;'#10'{$mode delphi}'#10'begin'#10'end.');
+  AssertTrue(R.Dialect = dlObjFpc);
+  AssertEquals('3: mode switch is not allowed here; ', Diags(R));
+  R := FpcDefault('program t;'#10'uses x;'#10'{$mode objfpc}'#10'var try: Integer;'#10'begin'#10'end.');
+  AssertTrue(R.Dialect = dlFpc);
+  AssertEquals('', Diags(R));
+  R := Check('{$mode delphi}'#10'program t;'#10'{$ifndef FPC_DELPHI}x{$endif}{$ifdef VER70}x{$endif}'#10 +
+    '{$ifdef FPC_OBJFPC}x{$endif}{$ifndef FPC}x{$endif}'#10'begin'#10'end.');
+  AssertEquals('', Diags(R));
+  R := Check('library l;'#10'{$mode objfpc}'#10'begin'#10'end.');
+  AssertTrue(R.Tokens[0].Kind = tkKW);
+  AssertTrue(R.Tokens[2].Kind = tkIdent);
 end;
 
 procedure TObjFpcParserTest.TestTP7IsUnaffected;

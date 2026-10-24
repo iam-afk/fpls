@@ -126,15 +126,13 @@ const
   MaxNesting = 1000;
 
 procedure ParseDirective(const Text: string; out Kind: TDirectiveKind; out Arg: string);
-procedure Prepare(const Tokens: TTokens; const Defines: array of string; Include: TIncludeResolver;
-  const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
-  Dialect: TDialect = dlTP7; Res: TParseResult = nil; Substitute: Boolean = False);
+procedure Prepare(const Src: string; const Defines: array of string; Include: TIncludeResolver;
+  const Path: string; Owned: TObjectList; out Tokens, Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
+  var Dialect: TDialect; Res: TParseResult = nil; Substitute: Boolean = False);
 function DialectDefines(Dialect: TDialect; const Defines: array of string): TStringArray;
 function Parse(const Src: string): TParseResult;
 function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver = nil;
   const Path: string = ''; Default: TDialect = dlTP7; Substitute: Boolean = False): TParseResult;
-function FileDialect(const Src: string; Include: TIncludeResolver = nil; const Path: string = '';
-  Default: TDialect = dlTP7): TDialect;
 function Reconstruct(R: TParseResult): string;
 procedure RoutineNames(R: TNode; out Owner, Decl: TNode);
 function FieldListOf(T: TNode): TNode;
@@ -808,9 +806,9 @@ begin
     Approx := True;
 end;
 
-procedure Prepare(const Tokens: TTokens; const Defines: array of string; Include: TIncludeResolver;
-  const Path: string; Owned: TObjectList; out Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
-  Dialect: TDialect; Res: TParseResult; Substitute: Boolean);
+procedure Prepare(const Src: string; const Defines: array of string; Include: TIncludeResolver;
+  const Path: string; Owned: TObjectList; out Tokens, Sig: TTokens; out Diags: TDiags; out Includes: TIncludes;
+  var Dialect: TDialect; Res: TParseResult; Substitute: Boolean);
 type
   TCond = record
     ParentActive, Taken, Approx: Boolean;
@@ -825,8 +823,11 @@ var
   Pending: TTokens;
   D: string;
   C: TCond;
-  SigCount: SizeInt;
+  TokCount, SigCount: SizeInt;
   MacroText, MacroVals: TStringList;
+  Given: TStringArray;
+  Global, ModeSet: Boolean;
+  Lx: TLexer;
 
   procedure AddDiag(T: TToken; const Msg: string);
   begin
@@ -905,6 +906,48 @@ var
       T.Kind := tkKW;
   end;
 
+  procedure Reclassify(T: TToken);
+  begin
+    if T.Kind in [tkIdent, tkKW] then
+      if IsReserved(T.Text, Dialect) then
+        T.Kind := tkKW
+      else
+        T.Kind := tkIdent;
+  end;
+
+  procedure SwitchMode(T: TToken; Mode: TDialect);
+  var
+    D: string;
+    J: SizeInt;
+  begin
+    if not Global then
+      Exit;
+    if ModeSet then
+    begin
+      AddDiag(T, 'mode switch is not allowed here');
+      Exit;
+    end;
+    ModeSet := True;
+    for D in DialectDefines(Dialect, Given) do
+      if Defs.IndexOf(UpperText(D)) >= 0 then
+        Defs.Delete(Defs.IndexOf(UpperText(D)));
+    for D in DialectDefines(Mode, Given) do
+      Defs.Add(UpperText(D));
+    Dialect := Mode;
+    for J := 0 to TokCount - 1 do
+      Reclassify(Tokens[J]);
+    for J := 0 to SigCount - 1 do
+      Reclassify(Sig[J]);
+  end;
+
+  procedure AddTok(T: TToken);
+  begin
+    if TokCount = Length(Tokens) then
+      SetLength(Tokens, 2 * TokCount + 64);
+    Tokens[TokCount] := T;
+    Inc(TokCount);
+  end;
+
   procedure AddSig(T: TToken);
   begin
     if SigCount = Length(Sig) then
@@ -938,7 +981,7 @@ var
         Inc(I);
   end;
 
-  procedure Feed(const Toks: TTokens; const Chain: TStringArray; Via: TToken);
+  procedure Feed(Lx: TLexer; const Chain: TStringArray; Via: TToken);
   var
     Own, Cond, Got: Boolean;
     Val: TPreVal;
@@ -946,12 +989,25 @@ var
     T: TToken;
     Kind: TDirectiveKind;
     Arg, IncPath, IncText: string;
-    Sub: TTokens;
-    J: SizeInt;
+    Sub: TLexer;
+    Mode: TDialect;
+    Count: SizeInt;
   begin
     Own := Via = nil;
-    for T in Toks do
-    begin
+    Count := 0;
+    repeat
+      Lx.Dialect := Dialect;
+      T := Lx.Next;
+      T.Idx := Count;
+      Inc(Count);
+      if Own then
+        AddTok(T)
+      else
+      begin
+        Owned.Add(T);
+        if T.Kind = tkEOF then
+          Break;
+      end;
       T.Leading := nil;
       if not Own then
       begin
@@ -1062,26 +1118,27 @@ var
                       AddInclude(T, Arg, IncPath, True)
                     else
                       AddInclude(Via, Arg, IncPath, True);
-                    Sub := Lex(IncText, Dialect);
-                    for J := 0 to High(Sub) do
-                    begin
-                      Sub[J].Idx := J;
-                      Owned.Add(Sub[J]);
+                    Sub := TLexer.Create(IncText, Dialect);
+                    try
+                      if Own then
+                      begin
+                        AddToken(Pending, T);
+                        Feed(Sub, Concat(Chain, [IncPath]), T);
+                      end
+                      else
+                        Feed(Sub, Concat(Chain, [IncPath]), Via);
+                    finally
+                      Sub.Free;
                     end;
-                    if Own then
-                    begin
-                      AddToken(Pending, T);
-                      Feed(Copy(Sub, 0, High(Sub)), Concat(Chain, [IncPath]), T);
-                    end
-                    else
-                      Feed(Copy(Sub, 0, High(Sub)), Concat(Chain, [IncPath]), Via);
                     Continue;
                   end;
                 end;
               dkSwitch:
                 ApplySwitches(Arg);
               dkOther:
-                if Active and (Dialect <> dlTP7) and (Pos('SCOPEDENUMS', UpperText(T.Text)) in [3, 4]) then
+                if ModeDirective(T.Text, Mode) then
+                  SwitchMode(T, Mode)
+                else if (Dialect <> dlTP7) and (Pos('SCOPEDENUMS', UpperText(T.Text)) in [3, 4]) then
                   Scoped := (Pos(' ON', UpperText(T.Text)) > 0) or (Pos('+', T.Text) > 0);
             end;
         end;
@@ -1117,18 +1174,27 @@ var
         end;
         if Scoped and (Res <> nil) and (T.Text = '(') then
           AddToken(Res.ScopedEnums, T);
+        if Global and not ContinuesHeader(T) then
+          Global := False;
         AddSig(T);
       end;
-    end;
+    until T.Kind = tkEOF;
   end;
 
 begin
+  Tokens := nil;
   Sig := nil;
   Diags := nil;
   Includes := nil;
   Stack := nil;
   Pending := nil;
+  TokCount := 0;
   SigCount := 0;
+  Given := nil;
+  for D in Defines do
+    Given := Concat(Given, [D]);
+  Global := True;
+  ModeSet := False;
   Active := True;
   MacroText := nil;
   MacroVals := nil;
@@ -1137,17 +1203,23 @@ begin
     Defs.CaseSensitive := True;
     Defs.Sorted := True;
     Defs.Duplicates := dupIgnore;
-    for D in Defines do
+    for D in DialectDefines(Dialect, Given) do
       Defs.Add(UpperText(D));
     FillChar(Switches, SizeOf(Switches), 0);
     Scoped := False;
     ApplySwitches('A+B-D+E+F-G-I+L+N-O-P-Q-R-S+T-V+X+Y+');
-    Feed(Tokens, [Path], nil);
+    Lx := TLexer.Create(Src, Dialect);
+    try
+      Feed(Lx, [Path], nil);
+    finally
+      Lx.Free;
+    end;
   finally
     Defs.Free;
     MacroText.Free;
     MacroVals.Free;
   end;
+  SetLength(Tokens, TokCount);
   SetLength(Sig, SigCount);
   for C in Stack do
     AddDiag(C.Opener, 'conditional directive is never closed with {$ENDIF}');
@@ -3470,45 +3542,6 @@ begin
   Result := Parse(Src, DefaultDefines);
 end;
 
-function FileDialect(const Src: string; Include: TIncludeResolver; const Path: string;
-  Default: TDialect): TDialect;
-var
-  Found: TDialect;
-
-  function Scan(const Text, FromPath: string; Depth: Integer): Boolean;
-  var
-    Tokens: TTokens;
-    T: TToken;
-    Kind: TDirectiveKind;
-    Arg, IncPath, IncText: string;
-  begin
-    Result := False;
-    Tokens := Lex(Text, dlObjFpc, True);
-    try
-      for T in Tokens do
-        if T.Kind = tkDirective then
-        begin
-          if ModeDirective(T.Text, Found) then
-            Exit(True);
-          ParseDirective(T.Text, Kind, Arg);
-          if (Kind = dkInclude) and Assigned(Include) and (Depth < MaxIncludeDepth)
-            and Include(Arg, FromPath, IncPath, IncText) and Scan(IncText, IncPath, Depth + 1) then
-            Exit(True);
-        end
-        else if (T.Kind <> tkEOF) and not ContinuesHeader(T) then
-          Exit;
-    finally
-      FreeTokens(Tokens);
-    end;
-  end;
-
-begin
-  if Scan(Src, Path, 0) then
-    Result := Found
-  else
-    Result := Default;
-end;
-
 function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver;
   const Path: string; Default: TDialect; Substitute: Boolean): TParseResult;
 var
@@ -3521,15 +3554,9 @@ var
 begin
   Result := TParseResult.Create;
   Result.Source := Src;
-  if Assigned(Include) or (Default <> dlTP7) then
-    Result.Dialect := FileDialect(Src, Include, Path, Default)
-  else
-    Result.Dialect := DetectDialect(Src);
-  Result.Tokens := Lex(Src, Result.Dialect);
-  for J := 0 to High(Result.Tokens) do
-    Result.Tokens[J].Idx := J;
-  Prepare(Result.Tokens, DialectDefines(Result.Dialect, Defines), Include, Path, Result.FIncluded, Sig, Diags,
-    Includes, Result.Dialect, Result, Substitute);
+  Result.Dialect := Default;
+  Prepare(Src, Defines, Include, Path, Result.FIncluded, Result.Tokens, Sig, Diags, Includes, Result.Dialect, Result,
+    Substitute);
   Result.Sig := Sig;
   Result.Includes := Includes;
   P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);
