@@ -164,9 +164,13 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   длина в байтах UTF-8 (у прототипа — в символах; совпадают, пока имена ASCII). `Render` отдаёт `TStub` вызывающему;
   `TStubStore` владеет своими заглушками. `\w` / `\b` регулярок прототипа — по символам: кириллица (U+0400..U+04FF)
   тоже буква, другие не-ASCII символы cp866 — нет.
-- `src/fplsp.pas` (сервер) + `src/fpls.lpr` (точка входа, stdio). JSON — fcl-json, но `\u`-escape входящих
+- Сервер: `src/fplsp.pas` (`TServer`: таблица обработчиков «метод -> обработчик + флаги» — `AddHandler` в
+  конструкторе, диагностики, hover, кеши) + `src/fplspbase.pas` (позиции LSP, UTF-16 / UTF-8, правки, URI, доступ к
+  JSON, `ERequestError`, `Log`) + `src/fplspio.pas` (транспорт stdio, сериализатор, очередь `TInbox` с отменой) +
+  `src/fplspdoc.pas` (по дереву одного документа: курсор / контекст вызова, outline, selection range, semantic
+  tokens, сигнатуры) + `src/fpls.lpr` (точка входа). JSON — fcl-json, но `\u`-escape входящих
   сообщений раскрываются в UTF-8 до разбора (fcl-json 3.2.2 портит суррогатные пары), а ответы пишет свой
-  сериализатор. `DefaultSystemCodePage := CP_UTF8` (инициализация `fplsp`): `UTF8String` fcl-json и наш `string`
+  сериализатор (`fplspio`). `DefaultSystemCodePage := CP_UTF8` (инициализация `fplsp`): `UTF8String` fcl-json и наш `string`
   без перекодировок. Позиции: `positionEncoding` `utf-8`, если клиент его предлагает (`general.positionEncodings`),
   иначе `utf-16`, как в прототипе (глобальный `PositionsInBytes`). Владение: всё, что вытеснено из кешей
   (`BoundCache`, `ProvCache` — 6 провайдеров, как в прототипе), и временные разборы других файлов уходят в «кладбище»

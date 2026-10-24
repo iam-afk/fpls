@@ -6,7 +6,7 @@ uses
 {$IFDEF UNIX}
   cthreads,
 {$ENDIF}
-  Classes, SysUtils, fplsp;
+  Classes, SysUtils, fplspbase, fplspio, fplsp;
 
 var
   Input_, Output_: THandleStream;

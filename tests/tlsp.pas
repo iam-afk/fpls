@@ -5,7 +5,7 @@ unit tlsp;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry, fpjson, fplsp;
+  Classes, SysUtils, fpcunit, testregistry, fpjson, fplspbase, fplspio, fplspdoc, fplsp;
 
 type
   TEditComputationTest = class(TTestCase)
