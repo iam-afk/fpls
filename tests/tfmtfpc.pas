@@ -18,6 +18,7 @@ type
     procedure TestTry;
     procedure TestWrapping;
     procedure TestManualBreaks;
+    procedure TestLineComments;
     procedure TestUsesWithConditionals;
     procedure TestTP7StyleIsUnchanged;
   end;
@@ -136,6 +137,30 @@ begin
   AssertEquals(Head + '  X := F(A, B) + G(C);'#10 + Tail, Fmt(Head + '  X := F(A,'#10'B) + G(C);'#10 + Tail));
   AssertEquals(Head + '  if (Alpha = 1) and'#10'    (Beta = 2) then'#10'    S := 1;'#10 + Tail,
     Fmt(Head + '  if (Alpha = 1) and (Beta'#10'    = 2) then S := 1;'#10 + Tail, 24));
+end;
+
+procedure TFpcFormatTest.TestLineComments;
+const
+  Head = Header + 'interface'#10#10'implementation'#10#10'procedure P;'#10'begin'#10;
+  Tail = 'end;'#10#10'end.'#10;
+  Arr = 'const'#10'  A: array[0..2] of string = (''a'', // x'#10'    ''b'', // y'#10'    ''c'');'#10#10;
+  Variant = 'type'#10'  TS = record'#10'    case Integer of'#10'      0: ('#10'        A: Integer // count'#10 +
+    '      );'#10'  end;'#10#10;
+begin
+  AssertEquals(Head + '  X := F(1, // first'#10'    2);'#10 + Tail,
+    Fmt(Head + '  X := F(1, // first'#10'    2);'#10 + Tail));
+  AssertEquals(Head + '  X := F(1, // first'#10'    2);'#10 + Tail,
+    Fmt(Head + '  X := F(1, // first'#10'2);'#10 + Tail));
+  AssertEquals(Head + '  X := F(A // c'#10'    );'#10 + Tail, Fmt(Head + '  X := F(A // c'#10'  );'#10 + Tail));
+  AssertEquals(Head + '  B := (X > 0) and // first'#10'    (Y = 1);'#10 + Tail,
+    Fmt(Head + '  B := (X > 0) and // first'#10'    (Y = 1);'#10 + Tail));
+  AssertEquals(Head + '  X := F(A,'#10'    B); // one, two, three'#10 + Tail,
+    Fmt(Head + '  X := F(A, B); // one, two, three'#10 + Tail, 30));
+  AssertEquals(Header + 'interface'#10#10 + Arr + 'implementation'#10#10'end.'#10,
+    Fmt(Header + 'interface'#10#10 + Arr + 'implementation'#10#10'end.'#10));
+  AssertEquals(Header + 'interface'#10#10 + Variant + 'implementation'#10#10'end.'#10,
+    Fmt(Header + 'interface'#10#10'type'#10'  TS = record'#10'    case Integer of'#10'      0: ('#10 +
+    '        A: Integer; // count'#10'      );'#10'  end;'#10#10'implementation'#10#10'end.'#10));
 end;
 
 procedure TFpcFormatTest.TestUsesWithConditionals;

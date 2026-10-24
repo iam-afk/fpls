@@ -62,9 +62,12 @@ type
   TPiece = record
     Text: string;
     Tok: TToken;
+    NewLine, LineComment: Boolean;
   end;
 
   TPieces = array of TPiece;
+
+  TTokenKindSet = set of TTokenKind;
 
 { text helpers }
 
@@ -84,6 +87,24 @@ procedure PushStr(var A: TStringArray; const S: string);
 begin
   SetLength(A, Length(A) + 1);
   A[High(A)] := S;
+end;
+
+procedure PushTok(var A: TTokens; T: TToken);
+begin
+  SetLength(A, Length(A) + 1);
+  A[High(A)] := T;
+end;
+
+function NewlineBefore(T: TToken; Upto: TToken = nil): Boolean;
+var
+  L: TToken;
+begin
+  for L in T.Leading do
+    if L = Upto then
+      Break
+    else if L.Kind = tkNL then
+      Exit(True);
+  Result := False;
 end;
 
 function SplitLines(const Text: string): TStringArray;
@@ -308,6 +329,8 @@ begin
         I := J;
       Continue;
     end;
+    if FormatFpc and (Copy(S, I + 1, 2) = '//') then
+      Break;
     if (C = '(') and (Copy(S, I + 1, 2) = '(*') then
     begin
       J := Pos('*)', S, I + 3);
@@ -615,7 +638,10 @@ type
     function PropertyText(P: TNode; First: Boolean): string;
     procedure EmitTry(S: TNode; Indent: Integer; const Term: string);
     procedure EmitUsesLines(U: TNode);
-    procedure AddPiece(const Text: string; T: TToken);
+    procedure AddPiece(const Text: string; T: TToken; NewLine: Boolean; LineComment: Boolean = False);
+    function TxPieces(T: TToken): string;
+    function HardBreaks(I: SizeInt; out Parts: TStringArray): Boolean;
+    procedure CheckTokens(const Output: string);
     function IsUsed(T: TToken): Boolean;
     procedure MarkUsed(T: TToken);
     procedure AddLine(const Text: string; IsCode: Boolean);
@@ -629,6 +655,7 @@ type
     procedure Verbatim(const Text: string);
     procedure Lead(X: TObject; Indent: Integer; Keep: Boolean; Sep: Boolean = False; OwnTrailing: Boolean = False);
     function InlineTrivia(T: TToken): TStringArray;
+    function InlineTriviaTokens(T: TToken): TTokens;
     function Tx(X: TObject; First: Boolean = False): string;
     function R(X: TObject; First: Boolean = False): string;
     function Seq(const Kids: TKids; First: Boolean = False): string;
@@ -863,7 +890,7 @@ begin
     Blank;
 end;
 
-function TFormatter.InlineTrivia(T: TToken): TStringArray;
+function TFormatter.InlineTriviaTokens(T: TToken): TTokens;
 var
   L: TToken;
 begin
@@ -876,11 +903,102 @@ begin
     begin
       if CondKind(L) <> ckNone then
         raise EFormatError.CreateFmt('conditional directive inside a statement or expression (line %d)', [L.Line]);
-      PushStr(Result, L.Text);
+      PushTok(Result, L);
     end
     else if L.Kind = tkComment then
-      PushStr(Result, L.Text);
+      PushTok(Result, L);
   end;
+end;
+
+function TFormatter.InlineTrivia(T: TToken): TStringArray;
+var
+  L: TToken;
+begin
+  Result := nil;
+  for L in InlineTriviaTokens(T) do
+    PushStr(Result, L.Text);
+end;
+
+function IsLineComment(T: TToken): Boolean;
+begin
+  Result := (T.Kind = tkComment) and (Copy(T.Text, 1, 2) = '//');
+end;
+
+function HasLineComment(T: TToken): Boolean;
+var
+  L: TToken;
+begin
+  for L in T.Leading do
+    if IsLineComment(L) then
+      Exit(True);
+  Result := False;
+end;
+
+function TFormatter.TxPieces(T: TToken): string;
+var
+  C, Items: TTokens;
+  L, First: TToken;
+  Punct, HasLine, NewLine: Boolean;
+  Text, Gap: string;
+begin
+  C := InlineTriviaTokens(T);
+  Punct := (T.Text = ';') or (T.Text = ',') or (T.Text = ')') or (T.Text = ']') or (T.Text = '.') or (T.Text = '.)');
+  HasLine := HasLineComment(T);
+  Gap := '';
+  if Punct and HasLine then
+  begin
+    Punct := False;
+    Gap := ' ';
+  end;
+  Items := nil;
+  if Punct then
+    PushTok(Items, T);
+  for L in C do
+    PushTok(Items, L);
+  if not Punct then
+    PushTok(Items, T);
+  if not HasLine then
+  begin
+    Result := Items[0].Text;
+    for L in Copy(Items, 1, MaxInt) do
+      Result := Result + ' ' + L.Text;
+    AddPiece(Result, T, NewlineBefore(T));
+    Exit;
+  end;
+  Result := '';
+  Text := '';
+  First := nil;
+  if C <> nil then
+    NewLine := NewlineBefore(T, C[0])
+  else
+    NewLine := NewlineBefore(T);
+  for L in Items do
+  begin
+    if First = nil then
+    begin
+      First := L;
+      Text := L.Text;
+    end
+    else
+      Text := Text + ' ' + L.Text;
+    if IsLineComment(L) then
+    begin
+      AddPiece(Text, First, NewLine, True);
+      if Result <> '' then
+        Result := Result + ' ';
+      Result := Result + Text;
+      First := nil;
+      NewLine := True;
+    end;
+  end;
+  if First <> nil then
+  begin
+    AddPiece(Text, First, NewLine);
+    if Result <> '' then
+      Result := Result + ' ';
+    Result := Result + Text;
+  end;
+  Result := Gap + Result;
 end;
 
 function TFormatter.Tx(X: TObject; First: Boolean): string;
@@ -893,12 +1011,14 @@ begin
   begin
     Result := T.Text;
     if Fpc then
-      AddPiece(Result, T);
+      AddPiece(Result, T, NewlineBefore(T));
     Exit;
   end;
   if IsUsed(T) then
     raise EFormatBug.Create('token emitted twice: ' + TokenRepr(T));
   MarkUsed(T);
+  if Fpc then
+    Exit(TxPieces(T));
   C := InlineTrivia(T);
   if (T.Text = ';') or (T.Text = ',') or (T.Text = ')') or (T.Text = ']') or (T.Text = '.') or (T.Text = '.)') then
   begin
@@ -911,8 +1031,6 @@ begin
     PushStr(C, T.Text);
     Result := JoinStr(C, ' ');
   end;
-  if Fpc then
-    AddPiece(Result, T);
 end;
 
 function HeaderOnly(X: TObject): Boolean;
@@ -927,21 +1045,13 @@ begin
   Result := True;
 end;
 
-procedure TFormatter.AddPiece(const Text: string; T: TToken);
+procedure TFormatter.AddPiece(const Text: string; T: TToken; NewLine: Boolean; LineComment: Boolean);
 begin
   SetLength(Pending, Length(Pending) + 1);
   Pending[High(Pending)].Text := Text;
   Pending[High(Pending)].Tok := T;
-end;
-
-function NewlineBefore(T: TToken): Boolean;
-var
-  L: TToken;
-begin
-  for L in T.Leading do
-    if L.Kind = tkNL then
-      Exit(True);
-  Result := False;
+  Pending[High(Pending)].NewLine := NewLine;
+  Pending[High(Pending)].LineComment := LineComment;
 end;
 
 function SameSourceLine(T: TToken): Boolean;
@@ -1008,7 +1118,7 @@ begin
       Exit;
     if First then
       SrcBase := LineIndent(P.Tok)
-    else if NewlineBefore(P.Tok) then
+    else if P.NewLine then
     begin
       Depth := Step * (1 + OpenLines);
       if P.Tok.Col - 1 = SrcBase + Step then
@@ -1042,6 +1152,47 @@ begin
   for Text in Parts do
     if (Width > 0) and (CharLen(Text) > Width) then
       Exit;
+  Result := True;
+end;
+
+function TFormatter.HardBreaks(I: SizeInt; out Parts: TStringArray): Boolean;
+var
+  Text, Part: string;
+  P: TPiece;
+  At, K, Base: SizeInt;
+  Cuts: array of SizeInt;
+  J: Integer;
+begin
+  Parts := nil;
+  Text := Lines[I];
+  At := 1;
+  Cuts := nil;
+  for P in Pieces[I] do
+  begin
+    K := Pos(P.Text, Text, At);
+    if K = 0 then
+      Continue;
+    At := K + Length(P.Text);
+    if P.LineComment and (Trim(Copy(Text, At, MaxInt)) <> '') then
+    begin
+      SetLength(Cuts, Length(Cuts) + 1);
+      Cuts[High(Cuts)] := At;
+    end;
+  end;
+  if Cuts = nil then
+    Exit(False);
+  Base := LeadingSpaces(Text);
+  if not Flat[I] then
+    Inc(Base, IndentStep);
+  PushStr(Parts, TrimSpacesRight(Copy(Text, 1, Cuts[0] - 1)));
+  for J := 0 to High(Cuts) do
+  begin
+    if J < High(Cuts) then
+      Part := Copy(Text, Cuts[J], Cuts[J + 1] - Cuts[J])
+    else
+      Part := Copy(Text, Cuts[J], MaxInt);
+    PushStr(Parts, StringOfChar(' ', Base) + TrimSpacesRight(Copy(Part, LeadingSpaces(Part) + 1, MaxInt)));
+  end;
   Result := True;
 end;
 
@@ -1619,6 +1770,14 @@ begin
       Decls[High(Decls)] := TNode(X);
     end;
   Multi := (Length(Decls) > 1) or ((Length(Decls) = 1) and ((Decls[0].Kind <> nkFieldDecl) or HasRecord(Decls[0])));
+  if Fpc then
+  begin
+    for X in FL.Kids do
+      if (X is TToken) and HasLineComment(TToken(X)) then
+        Multi := True;
+    if (Length(Kids) > 4) and HasLineComment(Tok(Kids[4])) then
+      Multi := True;
+  end;
   Head := R(Kids[0], True);
   Head := Head + Tx(Kids[1]);
   Head := Head + ' ' + Tx(Kids[2]);
@@ -2399,6 +2558,26 @@ var
   S: string;
   Step: Integer;
   Parts: TStringArray;
+
+  procedure PushWrapped(const Text: string; By: Integer);
+  var
+    K: SizeInt;
+    W: TStringArray;
+  begin
+    K := 1;
+    while (K <= Length(Text)) and not (Text[K] in [#13, #10]) do
+      Inc(K);
+    if (Width <= 0) or (CharLen(Copy(Text, 1, K - 1)) <= Width) then
+    begin
+      PushStr(Result, Text);
+      Exit;
+    end;
+    W := WrapLine(Copy(Text, 1, K - 1), Width, By);
+    W[High(W)] := W[High(W)] + Copy(Text, K, MaxInt);
+    for K := 0 to High(W) do
+      PushStr(Result, W[K]);
+  end;
+
 begin
   Result := nil;
   if Fpc then
@@ -2412,6 +2591,12 @@ begin
     else if Fpc and Code[I] and not HasNewline(Lines[I]) and not Flat[I] and SourceBreaks(I, Step, Parts) then
       for S in Parts do
         PushStr(Result, S)
+    else if Fpc and Code[I] and HardBreaks(I, Parts) then
+      for N := 0 to High(Parts) do
+        if (N = 0) and not Flat[I] then
+          PushWrapped(Parts[N], Step)
+        else
+          PushWrapped(Parts[N], 0)
     else if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) and Flat[I] then
       for S in WrapLine(Lines[I], Width, 0) do
         PushStr(Result, S)
@@ -2435,6 +2620,81 @@ begin
     for L in T.Leading do
       if ((L.Kind in [tkComment, tkDirective]) or not L.Active) and not IsUsed(T) then
         raise EFormatBug.CreateFmt('trivia lost in front of %s (line %d)', [PyRepr(T.Text), T.Line]);
+end;
+
+function TokenKey(T: TToken): string;
+var
+  S: string;
+begin
+  case T.Kind of
+    tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal, tkCharCode:
+      Result := LowerCase(T.Text);
+    tkComment, tkDirective, tkAsmLabel:
+      begin
+        Result := '';
+        for S in SplitLines(T.Text) do
+          Result := Result + TrimSpacesRight(S) + #10;
+      end;
+  else
+    Result := T.Text;
+  end;
+  Result := TokenKindNames[T.Kind] + ' ' + Result;
+end;
+
+procedure TFormatter.CheckTokens(const Output: string);
+var
+  A, B: TTokens;
+
+  procedure Expand(const Tokens: TTokens; Kinds: TTokenKindSet; out Keys: TStringArray; out Owners: TTokens);
+  var
+    T: TToken;
+    C: Char;
+  begin
+    Keys := nil;
+    Owners := nil;
+    for T in Tokens do
+      if not (T.Kind in Kinds) or (T.Text = ';') then
+        Continue
+      else if T.Kind = tkSym then
+        for C in T.Text do
+        begin
+          PushStr(Keys, C);
+          PushTok(Owners, T);
+        end
+      else
+      begin
+        PushStr(Keys, TokenKey(T));
+        PushTok(Owners, T);
+      end;
+  end;
+
+  procedure Compare(Kinds: TTokenKindSet);
+  var
+    KA, KB: TStringArray;
+    TA, TB: TTokens;
+    I: SizeInt;
+  begin
+    Expand(A, Kinds, KA, TA);
+    Expand(B, Kinds, KB, TB);
+    for I := 0 to High(KA) do
+      if I > High(KB) then
+        raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA[I])])
+      else if KA[I] <> KB[I] then
+        raise EFormatBug.CreateFmt('output changes %s into %s', [TokenRepr(TA[I]), TokenRepr(TB[I])]);
+    if Length(KB) > Length(KA) then
+      raise EFormatBug.CreateFmt('output adds %s at the end of the file', [TokenRepr(TB[Length(KA)])]);
+  end;
+
+begin
+  A := Lex(Res.Source, Res.Dialect);
+  B := Lex(Output, Res.Dialect);
+  try
+    Compare([tkComment, tkDirective]);
+    Compare([Low(TTokenKind)..High(TTokenKind)] - Trivia - [tkEOF]);
+  finally
+    FreeTokens(A);
+    FreeTokens(B);
+  end;
 end;
 
 procedure TFormatter.EmitUnit(U: TNode);
@@ -2606,6 +2866,8 @@ begin
   if (Src <> '') and (Src[Length(Src)] = #26) then
     Result := Result + #26;
   CheckConservation;
+  if Fpc then
+    CheckTokens(Result);
 end;
 
 { entry points }
