@@ -62,7 +62,7 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
 - `tools/fpccheck.py FILE...` (`FPC="fpc -n @/etc/fpc.cfg -Sa -Ci -Cr -Co"`): что компилируется — без наших
   диагностик; `--mutate N` — испорченные копии, ложное срабатывание = компилятор принимает, мы ругаемся.
 - Тесты: `tests/tobjfpc.pas` (парсер), `tests/tfpc.pas` (`TFpcInstall` и разбор модулей, которыми пользуется порт;
-  установка FPC — `FPLS_FPC`, иначе `/usr/lib/fpc/3.2.2`, нет — ignored), образец `tests/samples/objfpc.pas`
+  установка FPC — `FPLS_FPC`, иначе `DefaultFpcDir`, нет — ignored; CI задаёт `FPLS_FPC`, там они обязательны), образец `tests/samples/objfpc.pas`
   (компилируется FPC 3.2.2); протокольный `python/test_objfpc.py` (в `tools/pyproto.py`; прототип его не проходит).
 - Этапы: 0 каркас (диалект, `tools/fpccheck.py`) — сделано; 1 синтаксис (ноль синтаксических ошибок на `src/`,
   `tests/` и используемых модулях RTL / FCL) — сделано; 2 имена (definition / references / rename по всему порту,
@@ -75,8 +75,10 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   у них `--lib`); `tp7Dir`, `fpcDir`, `TP7_DIR`, `--tpl`, `--fpc` убраны. Вид определяется по пути
   (`src/fpchain.pas`, `DetectToolchain`; в плагине — то же на Lua): TP7 — папка, где (или в её `BIN`) есть
   `TURBO.TPL`, `TPC.EXE` или `TURBO.EXE`, или сам `TURBO.TPL` (модули ещё в `UNITS`, `Tp7UnitDirs`); FPC — папка
-  с `source/rtl` и `units`. Без него (и с неопознанным путём — сервер сообщает `window/showMessage`, программа
-  командной строки — ошибка) — FPC: `/usr/lib/fpc/3.2.2` (и `/usr/local/lib`, `/usr/lib64`), не нашлась — FPC без
+  с `units` и исходниками: `source/rtl` в ней же или (раскладка Debian / Ubuntu, пакет `fpc-source`)
+  `/usr/share/fpcsrc/3.2.2` (`FpcSourceDir`). Без него (и с неопознанным путём — сервер сообщает `window/showMessage`,
+  программа командной строки — ошибка) — FPC: `/usr/lib/fpc/3.2.2` (и `/usr/local/lib`, `/usr/lib64`,
+  `/usr/lib/x86_64-linux-gnu`), не нашлась — FPC без
   установки (только синтаксис, `TProvider.FpcMode`). TP7 сам не ищется (ни `TURBO.TPL` в корне проекта). От вида
   зависят диалект по умолчанию (`fpc` / TP7) и кодировка файлов с диска (UTF-8 / cp866, `ReadToolchainSource`).
   Проект TP7 самодостаточен: файл с `{$mode}` в нём — FPC без установки (только синтаксис). `tp7types` — только TP7.

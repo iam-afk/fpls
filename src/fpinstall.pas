@@ -29,6 +29,9 @@ type
     function UnitNames: TStringArray;
   end;
 
+function FpcSourceDir(const Root: string; const Version: string = '3.2.2';
+    const Shared: string = '/usr/share/fpcsrc'): string;
+
 function ReadFpcSource(const Path: string): string;
 
 function StrList(const A: array of string): TStringArray;
@@ -92,6 +95,13 @@ begin
     Move(Raw[Skip + 1], Result[1], Length(Result));
 end;
 
+function FpcSourceDir(const Root, Version, Shared: string): string;
+begin
+  Result := JoinPath(Root, 'source');
+  if not IsDir(JoinPath(Result, 'rtl')) and IsDir(JoinPath(JoinPath(Shared, Version), 'rtl')) then
+    Result := JoinPath(Shared, Version);
+end;
+
 constructor TFpcInstall.Create(const ARoot, AVersion, ATarget: string);
 var
   P: SizeInt;
@@ -99,7 +109,7 @@ begin
   Root := ExcludeTrailingPathDelimiter(ARoot);
   Version := AVersion;
   Target := ATarget;
-  SourceDir := JoinPath(Root, 'source');
+  SourceDir := FpcSourceDir(Root, Version);
   UnitsDir := JoinPath(JoinPath(Root, 'units'), Target);
   P := Pos('-', Target);
   FCpu := Copy(Target, 1, P - 1);

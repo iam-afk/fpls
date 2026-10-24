@@ -20,13 +20,14 @@ type
     procedure TestTurboPascalByCompilerWithoutTpl;
     procedure TestTheTplItself;
     procedure TestFreePascal;
+    procedure TestDebianSources;
     procedure TestNeitherAndDefault;
   end;
 
 implementation
 
 uses
-  SysUtils, fplex, fpchain, fpos, tutil;
+  SysUtils, fplex, fpchain, fpinstall, fpos, tutil;
 
 procedure TToolchainTest.SetUp;
 begin
@@ -98,6 +99,20 @@ begin
   AssertEquals(JoinPath(D, 'fpc'), T.Dir);
   AssertEquals(0, Length(Tp7UnitDirs(T)));
   AssertTrue(ToolchainDialect(T) = dlFpc);
+end;
+
+procedure TToolchainTest.TestDebianSources;
+var
+  Root, Shared: string;
+begin
+  Root := JoinPath(D, 'lib/fpc/3.2.2');
+  Shared := JoinPath(D, 'share/fpcsrc');
+  Put('lib/fpc/3.2.2/units/x86_64-linux/rtl/system.ppu');
+  AssertEquals(JoinPath(Root, 'source'), FpcSourceDir(Root, '3.2.2', Shared));
+  Put('share/fpcsrc/3.2.2/rtl/linux/system.pp');
+  AssertEquals(JoinPath(Shared, '3.2.2'), FpcSourceDir(Root, '3.2.2', Shared));
+  Put('lib/fpc/3.2.2/source/rtl/linux/system.pp');
+  AssertEquals(JoinPath(Root, 'source'), FpcSourceDir(Root, '3.2.2', Shared));
 end;
 
 procedure TToolchainTest.TestNeitherAndDefault;

@@ -32,7 +32,7 @@ procedure CopyFile(const Src, Dst: string);
 implementation
 
 uses
-  Classes, fpenc;
+  Classes, fpenc, fpchain;
 
 function DataDir: string;
 begin
@@ -42,8 +42,8 @@ end;
 function FpcDir: string;
 begin
   Result := GetEnvironmentVariable('FPLS_FPC');
-  if (Result = '') and DirectoryExists('/usr/lib/fpc/3.2.2/source/rtl') then
-    Result := '/usr/lib/fpc/3.2.2';
+  if Result = '' then
+    Result := DefaultFpcDir;
 end;
 
 function SampleDirs: TStringArray;

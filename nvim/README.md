@@ -5,7 +5,8 @@
 
 Что делает:
 - определяет компилятор проекта по опции `toolchain` (как сервер: папка с `TURBO.TPL` / `TPC.EXE` / `TURBO.EXE`
-  или в её `BIN` — Turbo Pascal, папка с `source/rtl` и `units/` — Free Pascal; без опции — Free Pascal);
+  или в её `BIN` — Turbo Pascal, папка с `source/rtl` (или Debian: `/usr/share/fpcsrc/3.2.2`) и `units/` — Free
+  Pascal; без опции — Free Pascal);
 - в проекте Turbo Pascal читает и пишет исходники в cp866 с CRLF (кроме файлов с `{$mode ...}` в начале, `*.pp`,
   `*.lpr`); остальное — как есть, в UTF-8;
 - `*.inc` — тоже `pascal` (сервер их не проверяет и не форматирует);

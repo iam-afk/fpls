@@ -15,8 +15,19 @@ jobs:
       - name: Free Pascal
         run: |
           sudo apt-get update
-          sudo apt-get install -y fpc
+          sudo apt-get install -y fpc fpc-source
           fpc -iV
+      - name: Free Pascal installation for the tests (they are skipped without it)
+        run: |
+          ls -d /usr/share/fpcsrc/3.2.2/rtl
+          for d in /usr/lib/fpc/3.2.2 /usr/lib/x86_64-linux-gnu/fpc/3.2.2; do
+            if [ -d "$d/units/x86_64-linux/rtl" ]; then
+              echo "FPLS_FPC=$d" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "no units of Free Pascal 3.2.2" >&2
+          exit 1
       - run: make
       - run: make test
       - run: make prototest

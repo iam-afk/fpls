@@ -86,12 +86,13 @@ end;
 
 function IsFpcDir(const D: string): Boolean;
 begin
-  Result := IsDir(JoinPath(JoinPath(D, 'source'), 'rtl')) and IsDir(JoinPath(D, 'units'));
+  Result := IsDir(JoinPath(FpcSourceDir(D), 'rtl')) and IsDir(JoinPath(D, 'units'));
 end;
 
 function DefaultFpcDir: string;
 const
-  Places: array [0..2] of string = ('/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2');
+  Places: array [0..3] of string = ('/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2',
+      '/usr/lib/x86_64-linux-gnu/fpc/3.2.2');
 var
   D: string;
 begin

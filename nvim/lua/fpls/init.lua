@@ -44,8 +44,10 @@ local function find_in(dir, name)
   end
 end
 
+-- sources: <dir>/source, or /usr/share/fpcsrc/3.2.2 of Debian (src/fpinstall.pas, FpcSourceDir)
 local function is_fpc_dir(dir)
-  return is_dir(vim.fs.joinpath(dir, 'source', 'rtl')) and is_dir(vim.fs.joinpath(dir, 'units'))
+  local has_source = is_dir(vim.fs.joinpath(dir, 'source', 'rtl')) or is_dir('/usr/share/fpcsrc/3.2.2/rtl')
+  return has_source and is_dir(vim.fs.joinpath(dir, 'units'))
 end
 
 -- the same rules as the server (src/fpchain.pas): 'tp7', 'fpc' or nil
@@ -71,7 +73,8 @@ function M.toolchain_kind(path)
 end
 
 function M.default_fpc_dir()
-  for _, d in ipairs({ '/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2' }) do
+  for _, d in ipairs({ '/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2',
+    '/usr/lib/x86_64-linux-gnu/fpc/3.2.2' }) do
     if is_fpc_dir(d) then
       return d
     end
