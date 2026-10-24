@@ -161,6 +161,7 @@ type
     procedure ScheduleDiagnostics(Doc: TDoc);
     procedure FlushDiagnostics(Force: Boolean = False);
     procedure DispatchMsg(Msg: TJSONObject);
+    function IsObjFpcDoc(P: TJSONObject): Boolean;
     function Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
     function DocOf(P: TJSONObject; Required: Boolean = True): TDoc;
     function IsStub(const Path: string): Boolean;
@@ -169,6 +170,7 @@ type
     function NewBound(const Key, Uri, Text: string; Prov: TProvider; WithIncludes: Boolean = False): TBound;
     function DocKey(Doc: TDoc): string;
     procedure Publish(Doc: TDoc);
+    function SyntaxDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
     function Diagnose(Doc: TDoc): TJSONArray;
     function SemanticDiagnostics(Doc: TDoc; Bound: TBound; Prov: TProvider): TJSONArray;
     function UnusedItems(Doc: TDoc; Bound: TBound; Prov: TProvider): TObjectList;
@@ -2449,13 +2451,14 @@ begin
   Lines := SplitNL(Text);
   for D in Res.Diags do
     Result.Add(DiagJSON(TokenRange(D.Token, Lines), 1, D.Message));
-  for N := 0 to High(Lines) do
-  begin
-    Len := Utf8Length(Lines[N], 1, Length(Lines[N]));
-    if Len > TpLineLimit then
-      Result.Add(DiagJSON(MkRange(MkPos(N, Units(CharCopy(Lines[N], TpLineLimit))), MkPos(N, Units(Lines[N]))), 1,
-        Format('line too long (%d characters): Turbo Pascal 7 accepts at most %d', [Len, TpLineLimit])));
-  end;
+  if Res.Dialect = dlTP7 then
+    for N := 0 to High(Lines) do
+    begin
+      Len := Utf8Length(Lines[N], 1, Length(Lines[N]));
+      if Len > TpLineLimit then
+        Result.Add(DiagJSON(MkRange(MkPos(N, Units(CharCopy(Lines[N], TpLineLimit))), MkPos(N, Units(Lines[N]))),
+          1, Format('line too long (%d characters): Turbo Pascal 7 accepts at most %d', [Len, TpLineLimit])));
+    end;
 end;
 
 function HexVal(C: Char): Integer;
@@ -3785,7 +3788,7 @@ begin
   Notify('textDocument/publishDiagnostics', TJSONObject.Create(['uri', Doc.Uri, 'version', V, 'diagnostics', Diags]));
 end;
 
-function InactiveHints(Bound: TBound): TJSONArray;
+function InactiveHints(Res: TParseResult; const Lines: TStringArray): TJSONArray;
 var
   Run: TTokens;
   Tok: TToken;
@@ -3801,7 +3804,7 @@ var
     while (A <= B) and (Run[A].Kind in [tkWS, tkNL]) do
       Inc(A);
     if A <= B then
-      Result.Add(DiagJSON(MkRange(TokenRange(Run[A], Bound.Lines).S, TokenRange(Run[B], Bound.Lines).E), 4,
+      Result.Add(DiagJSON(MkRange(TokenRange(Run[A], Lines).S, TokenRange(Run[B], Lines).E), 4,
         'inactive code: this branch of the conditional compilation is switched off', True));
     Run := nil;
   end;
@@ -3809,7 +3812,7 @@ var
 begin
   Result := TJSONArray.Create;
   Run := nil;
-  for Tok in Bound.Res.Tokens do
+  for Tok in Res.Tokens do
     if Tok.Active or (Tok.Kind = tkEOF) then
       Flush_
     else
@@ -3818,6 +3821,19 @@ begin
       Run[High(Run)] := Tok;
     end;
   Flush_;
+end;
+
+function TServer.SyntaxDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
+var
+  Res: TParseResult;
+begin
+  Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path);
+  try
+    Result := DiagnosticsFor(Doc.Text, Res);
+    AddAll(Result, InactiveHints(Res, SplitNL(Doc.Text)));
+  finally
+    Res.Free;
+  end;
 end;
 
 function TServer.Diagnose(Doc: TDoc): TJSONArray;
@@ -3829,9 +3845,11 @@ begin
   if IsStub(Doc.Path) then
     Exit(TJSONArray.Create);
   Prov := ProviderFor(Doc);
+  if DetectDialect(Doc.Text) = dlObjFpc then
+    Exit(SyntaxDiagnostics(Doc, Prov));
   Bound := BindDoc(Doc, Prov);
   Result := DiagnosticsFor(Doc.Text, Bound.Res);
-  AddAll(Result, InactiveHints(Bound));
+  AddAll(Result, InactiveHints(Bound.Res, Bound.Lines));
   try
     More := SemanticDiagnostics(Doc, Bound, Prov);
     AddAll(Result, More);
@@ -4374,9 +4392,23 @@ type
     function Semantic(P: TJSONObject; Ranged: Boolean): TJSONData;
   end;
 
+function TServer.IsObjFpcDoc(P: TJSONObject): Boolean;
+var
+  TD: TJSONObject;
+  Doc: TDoc;
+begin
+  TD := JObj(P, 'textDocument');
+  if (TD = nil) or not JHas(TD, 'uri') then
+    Exit(False);
+  Doc := TDoc(Docs.Get(JStr(TD, 'uri')));
+  Result := (Doc <> nil) and (DetectDialect(Doc.Text) = dlObjFpc);
+end;
+
 function TServer.Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
 begin
   Result := nil;
+  if IsRequest and (Copy(Method, 1, 13) = 'textDocument_') and IsObjFpcDoc(P) then
+    Exit;
   case Method of
     'initialize': Result := OnInitialize(P);
     'initialized': Result := OnInitialized(P);
@@ -5951,6 +5983,8 @@ var
 
   procedure Add(const AKey, AUri, AText: string);
   begin
+    if DetectDialect(AText) = dlObjFpc then
+      Exit;
     SetLength(Result, Length(Result) + 1);
     Result[High(Result)].Key := AKey;
     Result[High(Result)].Uri := AUri;
@@ -6643,7 +6677,7 @@ var
         on EInOutError do
           Ok := False;
       end;
-      if Ok then
+      if Ok and (DetectDialect(Text) = dlTP7) then
       begin
         Tmp := DocumentSymbols(Text);
         Syms := FlattenSymbols(Tmp, AUri);

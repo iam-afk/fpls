@@ -13,7 +13,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = ['test_tp7lsp', 'test_tp7diag', 'test_tp7edit', 'test_tp7oop', 'test_tp7stub', 'test_tp7tpuobj',
-           'test_tp7inc', 'test_tp7index', 'test_tp7types', 'test_tp7perf']
+           'test_tp7inc', 'test_tp7index', 'test_tp7types', 'test_tp7perf', 'test_objfpc']
 
 
 def main(argv):
