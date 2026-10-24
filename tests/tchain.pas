@@ -108,7 +108,7 @@ begin
   AssertTrue(DetectToolchain(JoinPath(D, 'empty')).Kind = tcNone);
   AssertTrue(DetectToolchain(JoinPath(D, 'missing')).Kind = tcNone);
   AssertTrue(DetectToolchain('').Kind = tcNone);
-  T := ToolchainOrDefault(JoinPath(D, 'empty'));
+  T := DefaultToolchain;
   AssertTrue(T.Kind = tcFpc);
   AssertEquals(DefaultFpcDir, T.Dir);
 end;

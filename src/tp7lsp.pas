@@ -4734,16 +4734,20 @@ begin
   Utf8Positions := PosEnc = 'utf-8';
   PositionsInBytes := Utf8Positions;
   Opts := P.Find('initializationOptions');
-  Toolchain := ToolchainOrDefault(JStr(Opts, 'toolchain'));
+  ToolchainNote := '';
+  Toolchain := DetectToolchain(JStr(Opts, 'toolchain'));
+  if Toolchain.Kind = tcNone then
+  begin
+    if JStr(Opts, 'toolchain') <> '' then
+      ToolchainNote := Format('tp7ls: toolchain ''%s'' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free ' +
+        'Pascal (source/rtl, units) - Free Pascal assumed. ', [JStr(Opts, 'toolchain')]);
+    Toolchain := DefaultToolchain;
+  end;
   FpcProject := Toolchain.Kind = tcFpc;
   Tpl := Toolchain.Tpl;
   FpcDir := '';
   if FpcProject then
     FpcDir := Toolchain.Dir;
-  ToolchainNote := '';
-  if (JStr(Opts, 'toolchain') <> '') and (DetectToolchain(JStr(Opts, 'toolchain')).Kind = tcNone) then
-    ToolchainNote := Format('tp7ls: toolchain ''%s'' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free Pascal ' +
-      '(source/rtl, units) - Free Pascal assumed. ', [JStr(Opts, 'toolchain')]);
   StubDir := JStr(Opts, 'stubDir');
   if StubDir = '' then
     StubDir := GetEnvironmentVariable('TP7LS_STUB_DIR');

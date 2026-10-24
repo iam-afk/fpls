@@ -19,7 +19,7 @@ function ListCi(const Dir, Name: string): string;
 function FindTpl(const Bases: TStringArray): string;
 function DefaultFpcDir: string;
 function DetectToolchain(const Path: string): TToolchain;
-function ToolchainOrDefault(const Path: string): TToolchain;
+function DefaultToolchain: TToolchain;
 function CommandLineToolchain(const Path: string): TToolchain;
 function Tp7UnitDirs(const T: TToolchain): TStringArray;
 function ReadToolchainSource(const T: TToolchain; const Path: string): string;
@@ -127,25 +127,25 @@ begin
   end;
 end;
 
-function ToolchainOrDefault(const Path: string): TToolchain;
+function DefaultToolchain: TToolchain;
 begin
-  Result := DetectToolchain(Path);
-  if Result.Kind = tcNone then
-  begin
-    Result.Kind := tcFpc;
-    Result.Dir := DefaultFpcDir;
-  end;
+  Result.Kind := tcFpc;
+  Result.Dir := DefaultFpcDir;
+  Result.Tpl := '';
 end;
 
 function CommandLineToolchain(const Path: string): TToolchain;
 begin
-  Result := ToolchainOrDefault(Path);
-  if (Path <> '') and (DetectToolchain(Path).Kind = tcNone) then
+  Result := DetectToolchain(Path);
+  if Result.Kind <> tcNone then
+    Exit;
+  if Path <> '' then
   begin
     WriteLn(StdErr, 'error: ', Path,
       ' is neither Turbo Pascal (TURBO.TPL, TPC.EXE) nor Free Pascal (source/rtl, units)');
     Halt(1);
   end;
+  Result := DefaultToolchain;
 end;
 
 function Tp7UnitDirs(const T: TToolchain): TStringArray;
