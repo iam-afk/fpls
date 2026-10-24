@@ -3,7 +3,7 @@ program tp7parsecli;
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, tp7enc, tp7lex, tp7parse;
+  SysUtils, tp7enc, tp7lex, tp7parse, tp7fpc;
 
 function Escape(const Bytes: RawByteString): string;
 var
@@ -75,16 +75,22 @@ begin
     Inc(N);
     if N > 30 then
       Break;
-    WriteLn('  ', Position(R.Source, D.Token), ' ', D.Message);
+    if D.Token.FileName <> '' then
+      WriteLn('  ', D.Token.FileName, ':', D.Token.Line, ':', D.Token.Col, ' ', D.Message)
+    else
+      WriteLn('  ', Position(R.Source, D.Token), ' ', D.Message);
   end;
 end;
 
 var
   Defines: array of string;
-  Mode, Path: string;
+  Mode, Path, FpcRoot: string;
   I: Integer;
   R: TParseResult;
+  Fpc: TFpcInstall;
 begin
+  FpcRoot := '';
+  Fpc := nil;
   Defines := nil;
   for Path in DefaultDefines do
     Defines := Concat(Defines, [Path]);
@@ -100,17 +106,34 @@ begin
       Inc(I);
       Defines := Concat(Defines, [ParamStr(I)]);
     end
+    else if (ParamStr(I) = '--fpc') and (I < ParamCount) then
+    begin
+      Inc(I);
+      FpcRoot := ParamStr(I);
+    end
     else
       Path := ParamStr(I);
     Inc(I);
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7parse [--dump|--check] [-D SYMBOL ...] FILE.PAS');
+    WriteLn('usage: tp7parse [--dump|--check] [-D SYMBOL ...] [--fpc FPCDIR] FILE.PAS|UNIT');
     Halt(1);
   end;
   try
-    R := Parse(ReadSource(Path), Defines);
+    if FpcRoot <> '' then
+    begin
+      Fpc := TFpcInstall.Create(FpcRoot);
+      if not FileExists(Path) and (Fpc.UnitSource(Path) <> '') then
+      begin
+        Path := Fpc.UnitSource(Path);
+        if Mode = '--check' then
+          WriteLn(Path);
+      end;
+      R := Parse(ReadFpcSource(Path), Defines, @Fpc.Include, Path, Fpc.DefaultDialect(Path));
+    end
+    else
+      R := Parse(ReadSource(Path), Defines);
   except
     on E: Exception do
     begin
@@ -123,4 +146,5 @@ begin
   else
     Check(R);
   R.Free;
+  Fpc.Free;
 end.

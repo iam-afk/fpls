@@ -5,7 +5,7 @@ unit tp7lex;
 interface
 
 type
-  TDialect = (dlTP7, dlObjFpc);
+  TDialect = (dlTP7, dlFpc, dlObjFpc, dlDelphi);
 
   TTokenKind = (tkWS, tkNL, tkComment, tkDirective, tkCtrlZ, tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal,
     tkString, tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
@@ -36,9 +36,11 @@ const
 
 function IsReserved(const Name: string; Dialect: TDialect = dlTP7): Boolean;
 procedure FreeTokens(var Tokens: TTokens);
-function Lex(const Src: string; Dialect: TDialect = dlTP7): TTokens;
-function DetectDialect(const Tokens: TTokens): TDialect;
-function DetectDialect(const Src: string): TDialect;
+function Lex(const Src: string; Dialect: TDialect = dlTP7; HeaderOnly: Boolean = False): TTokens;
+function ModeDirective(const Directive: string; out Mode: TDialect): Boolean;
+function ContinuesHeader(T: TToken): Boolean;
+function DetectDialect(const Tokens: TTokens; Default: TDialect = dlTP7): TDialect;
+function DetectDialect(const Src: string; Default: TDialect = dlTP7): TDialect;
 function Significant(const Tokens: TTokens): TTokens;
 function JoinText(const Tokens: TTokens): string;
 function RoundtripOk(const Src: string; Dialect: TDialect = dlTP7): Boolean;
@@ -63,6 +65,9 @@ const
     'is', 'label', 'library', 'mod', 'nil', 'not', 'object', 'of', 'operator', 'or', 'otherwise', 'packed',
     'procedure', 'program', 'property', 'raise', 'record', 'repeat', 'resourcestring', 'set', 'shl', 'shr', 'string',
     'then', 'threadvar', 'to', 'try', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with', 'xor');
+  { the same for fpcmodeswitches (no m_class, m_except) and delphimodeswitches (no m_fpc) }
+  NotInFpcMode: array[0..7] of string = ('as', 'class', 'dispinterface', 'except', 'finally', 'is', 'raise', 'try');
+  NotInDelphiMode: array[0..1] of string = ('cppclass', 'operator');
 
   Blanks = [' ', #9, #11, #12];
   Digits = ['0'..'9'];
@@ -117,14 +122,23 @@ begin
 end;
 
 function IsReserved(const Name: string; Dialect: TDialect): Boolean;
+var
+  Key: string;
 begin
-  if Dialect = dlObjFpc then
-    Result := Find(ObjFpcReserved, LowerCase(Name))
+  Key := LowerCase(Name);
+  case Dialect of
+    dlTP7:
+      Result := Find(Reserved, Key);
+    dlFpc:
+      Result := Find(ObjFpcReserved, Key) and not Find(NotInFpcMode, Key);
+    dlDelphi:
+      Result := Find(ObjFpcReserved, Key) and not Find(NotInDelphiMode, Key);
   else
-    Result := Find(Reserved, LowerCase(Name));
+    Result := Find(ObjFpcReserved, Key);
+  end;
 end;
 
-function Lex(const Src: string; Dialect: TDialect): TTokens;
+function Lex(const Src: string; Dialect: TDialect; HeaderOnly: Boolean): TTokens;
 var
   N, I, LineStart, Count: SizeInt;
   Line: Integer;
@@ -203,7 +217,7 @@ var
     E, OpenLen: SizeInt;
   begin
     OpenLen := Length(Open);
-    if Dialect = dlObjFpc then
+    if Dialect in [dlFpc, dlObjFpc] then
       E := NestedClose(Open, Close, I + OpenLen)
     else
       E := PosEx(Close, Src, I + OpenLen);
@@ -284,6 +298,10 @@ var
       Add(tkCharCode, Skip(I + 2, HexDigits))
     else if IsAt(I + 1, Digits) then
       Add(tkCharCode, Skip(I + 1, Digits))
+    else if (Dialect <> dlTP7) and IsAt(I + 1, ['&']) and IsAt(I + 2, ['0'..'7']) then
+      Add(tkCharCode, Skip(I + 2, ['0'..'7']))
+    else if (Dialect <> dlTP7) and IsAt(I + 1, ['%']) and IsAt(I + 2, ['0', '1']) then
+      Add(tkCharCode, Skip(I + 2, ['0', '1']))
     else
       Add(tkError, I + 1);
   end;
@@ -377,8 +395,8 @@ begin
   Line := 1;
   LineStart := 1;
   Count := 0;
-  while I <= N do
-    if (Dialect = dlObjFpc) and (Src[I] in ['/', '%', '&', '*', '+', '-', '>']) then
+  while (I <= N) and not (HeaderOnly and (Count > 0) and not ContinuesHeader(Result[Count - 1])) do
+    if (Dialect <> dlTP7) and (Src[I] in ['/', '%', '&', '*', '+', '-', '>']) then
       AddObjFpc
     else
       case Src[I] of
@@ -434,7 +452,7 @@ begin
     (LowerCase(Kw) = 'interface');
 end;
 
-function IsModeObjFpc(const Directive: string): Boolean;
+function ModeDirective(const Directive: string; out Mode: TDialect): Boolean;
 var
   Words: TStringArray;
   Body: string;
@@ -444,32 +462,45 @@ begin
   else
     Body := Copy(Directive, 4, Length(Directive) - 5);
   Words := LowerCase(Body).Split([' ', #9, #13, #10], TStringSplitOptions.ExcludeEmpty);
-  Result := (Length(Words) = 2) and (Words[0] = 'mode') and (Words[1] = 'objfpc');
+  Result := (Length(Words) = 2) and (Words[0] = 'mode');
+  if not Result then
+    Exit;
+  case Words[1] of
+    'objfpc':
+      Mode := dlObjFpc;
+    'delphi', 'delphiunicode':
+      Mode := dlDelphi;
+    'fpc', 'tp', 'macpas', 'iso', 'extendedpascal':
+      Mode := dlFpc;
+  else
+    Result := False;
+  end;
 end;
 
-function DetectDialect(const Tokens: TTokens): TDialect;
+function ContinuesHeader(T: TToken): Boolean;
+begin
+  case T.Kind of
+    tkKW:
+      Result := InHeader(T.Text);
+    tkIdent, tkWS, tkNL, tkComment, tkDirective:
+      Result := True;
+    tkSym:
+      Result := (T.Text = '.') or (T.Text = ';') or (T.Text = ',') or (T.Text = '(') or (T.Text = ')');
+  else
+    Result := False;
+  end;
+end;
+
+function DetectDialect(const Tokens: TTokens; Default: TDialect): TDialect;
 var
   T: TToken;
 begin
   for T in Tokens do
-    case T.Kind of
-      tkDirective:
-        if IsModeObjFpc(T.Text) then
-          Exit(dlObjFpc);
-      tkKW:
-        if not InHeader(T.Text) then
-          Break;
-      tkIdent:
-        ;
-      tkSym:
-        if not ((T.Text = '.') or (T.Text = ';') or (T.Text = ',') or (T.Text = '(') or (T.Text = ')')) then
-          Break;
-      tkWS, tkNL, tkComment:
-        ;
-    else
+    if (T.Kind = tkDirective) and ModeDirective(T.Text, Result) then
+      Exit
+    else if not ContinuesHeader(T) then
       Break;
-    end;
-  Result := dlTP7;
+  Result := Default;
 end;
 
 function MentionsMode(const Src: string): Boolean;
@@ -483,17 +514,17 @@ begin
   Result := False;
 end;
 
-function DetectDialect(const Src: string): TDialect;
+function DetectDialect(const Src: string; Default: TDialect): TDialect;
 var
   Tokens: TTokens;
 begin
   if not MentionsMode(Src) then
-    Exit(dlTP7);
+    Exit(Default);
   if Copy(Src, 1, 3) = #$EF#$BB#$BF then
-    Tokens := Lex(Copy(Src, 4, Length(Src)), dlObjFpc)
+    Tokens := Lex(Copy(Src, 4, Length(Src)), dlObjFpc, True)
   else
-    Tokens := Lex(Src, dlObjFpc);
-  Result := DetectDialect(Tokens);
+    Tokens := Lex(Src, dlObjFpc, True);
+  Result := DetectDialect(Tokens, Default);
   FreeTokens(Tokens);
 end;
 

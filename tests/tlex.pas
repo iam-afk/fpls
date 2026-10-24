@@ -30,6 +30,7 @@ type
     procedure TestObjFpcNumbersAndEscapedNames;
     procedure TestObjFpcSymbols;
     procedure TestDetectDialect;
+    procedure TestFpcAndDelphiModes;
   end;
 
 implementation
@@ -305,10 +306,28 @@ begin
     '// c'#10'{ c { nested } }'#10'{$Mode objfpc}'#10'unit a.b;', #$EF#$BB#$BF'{$mode objfpc}',
     'program p(input, output); (*$mode objfpc*)']) do
     AssertTrue(Src, DetectDialect(Src) = dlObjFpc);
-  for Src in Strs(['', 'program p;', '{$mode delphi}', '{$mode objfpc fpc}', '{ $mode objfpc}',
+  AssertTrue(DetectDialect('{$mode delphi}') = dlDelphi);
+  AssertTrue(DetectDialect('{$MODE DelphiUnicode}') = dlDelphi);
+  AssertTrue(DetectDialect('{$mode fpc}') = dlFpc);
+  AssertTrue(DetectDialect('unit u;') = dlTP7);
+  AssertTrue(DetectDialect('unit u;', dlFpc) = dlFpc);
+  AssertTrue(DetectDialect('unit u; {$mode objfpc}', dlFpc) = dlObjFpc);
+  for Src in Strs(['', 'program p;', '{$mode objfpc fpc}', '{$mode foo}', '{ $mode objfpc}',
     'program p; uses crt; {$mode objfpc}', 'program p; var x: integer; {$mode objfpc}',
     '''{$mode objfpc}''', '{$modeswitch objfpc}']) do
     AssertTrue(Src, DetectDialect(Src) = dlTP7);
+end;
+
+procedure TLexerTest.TestFpcAndDelphiModes;
+begin
+  AssertEquals('IDENT IDENT IDENT IDENT KW KW KW KW', Describe('class try is as operator property initialization otherwise',
+    True, False, dlFpc));
+  AssertEquals('KW KW KW KW IDENT KW KW KW', Describe('class try is as operator property initialization otherwise',
+    True, False, dlDelphi));
+  AssertEquals('COMMENT EOF', Describe('{ { } }', False, False, dlFpc));
+  AssertEquals('COMMENT WS ERROR EOF', Describe('{ { } }', False, False, dlDelphi));
+  AssertEquals('COMMENT EOF', Describe('// x', False, False, dlDelphi));
+  AssertEquals('BIN OCT SYM', Describe('%1 &7 **', True, False, dlFpc));
 end;
 
 initialization

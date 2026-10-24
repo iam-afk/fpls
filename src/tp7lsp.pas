@@ -3845,7 +3845,7 @@ begin
   if IsStub(Doc.Path) then
     Exit(TJSONArray.Create);
   Prov := ProviderFor(Doc);
-  if DetectDialect(Doc.Text) = dlObjFpc then
+  if DetectDialect(Doc.Text) <> dlTP7 then
     Exit(SyntaxDiagnostics(Doc, Prov));
   Bound := BindDoc(Doc, Prov);
   Result := DiagnosticsFor(Doc.Text, Bound.Res);
@@ -4401,7 +4401,7 @@ begin
   if (TD = nil) or not JHas(TD, 'uri') then
     Exit(False);
   Doc := TDoc(Docs.Get(JStr(TD, 'uri')));
-  Result := (Doc <> nil) and (DetectDialect(Doc.Text) = dlObjFpc);
+  Result := (Doc <> nil) and (DetectDialect(Doc.Text) <> dlTP7);
 end;
 
 function TServer.Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
@@ -5983,7 +5983,7 @@ var
 
   procedure Add(const AKey, AUri, AText: string);
   begin
-    if DetectDialect(AText) = dlObjFpc then
+    if DetectDialect(AText) <> dlTP7 then
       Exit;
     SetLength(Result, Length(Result) + 1);
     Result[High(Result)].Key := AKey;

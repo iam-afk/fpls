@@ -26,6 +26,10 @@ type
     procedure TestStatements;
     procedure TestPrecedence;
     procedure TestErrorsTheCompilerAlsoReports;
+    procedure TestMoreFreePascalSyntax;
+    procedure TestControlCharacters;
+    procedure TestConditionalExpressions;
+    procedure TestModes;
     procedure TestTP7IsUnaffected;
     procedure TestFuzzNeverRaisesAndStaysLossless;
   end;
@@ -278,6 +282,91 @@ begin
   AssertEquals('5: expression expected; ', Diags(Check(FpcProg('x := A[]'))));
   AssertEquals('3: identifier expected; ', Diags(Check(FpcProg('', 'procedure P(A: Integer;); begin end;'))));
   AssertTrue(Diags(Check(FpcProg('if (A = 1) (B = 2) then'))) <> '');
+end;
+
+procedure TObjFpcParserTest.TestMoreFreePascalSyntax;
+var
+  R: TParseResult;
+  S: TNode;
+begin
+  S := FpcStmt('with A as TB do X := 1; with (A as TB), C do; inherited Items[I] := V; if A then if B then X := 1 ' +
+    'else else Y := 2; X := (A << 2) + (B >> C)');
+  AssertEquals(2, Length(S.Nodes(nkWith)));
+  AssertEquals('Inherited', NodeKindNames[TNode(S.Nodes(nkAssign)[1].Kids[0]).Kind]);
+  AssertEquals('( A < < 2 ) + ( B > > C )', S.Nodes(nkAssign)[4].Nodes(nkBinary)[0].Text);
+  AssertEquals(4, Length(S.Nodes(nkAssign)[4].Nodes(nkBinary)[1].Kids));
+  R := Fpc(FpcUnit('type'#10'  generic TBox<T>=class F: T; end;'#10'  P = ^file;'#10 +
+    '  TCb = procedure(X: Integer); cdecl; deprecated;'#10'  TV = function: Integer; cdecl; varargs;'#10 +
+    'const'#10'  C: array[0..0] of TR = ((A: 1; B: 2));'#10'  E: TR = ();'#10'  Ch = #&15#%1010;'#10 +
+    'var'#10'  V: Integer cvar; external;'#10'  W: Integer platform = 1;'#10 +
+    'property'#10'  Zero: Integer read GetZero;'#10'  One: Integer read GetOne;',
+    'procedure TList<T>.TItem.Insert; begin end;'#10'procedure P; [external name ''p'']; '#10 +
+    'function F: Integer; [public, alias: ''F_F''] compilerproc; begin Result := TV.specialize Get<Integer>(1); end;',
+    'end.'#10'garbage after the end'));
+  AssertEquals(2, Count(R, nkProperty));
+  AssertEquals('TList < T > . TItem', TNode(R.Tree.Nodes(nkRoutine)[0].Kids[1]).Text);
+  AssertEquals(2, Count(R, nkBlock));
+  AssertEquals('garbage after the end', R.Tree.First(nkIgnored).Text);
+end;
+
+procedure TObjFpcParserTest.TestControlCharacters;
+var
+  S: TNode;
+begin
+  S := FpcStmt('S := ^M^J''text''#13^G; case C of ^A: P^ := ^[; end; Q := P^');
+  AssertEquals('^ M ^ J ''text'' #13 ^ G', S.Nodes(nkStringLit)[0].Text);
+  AssertEquals('^ A', S.Nodes(nkStringLit)[1].Text);
+  AssertEquals('^ [', S.Nodes(nkStringLit)[2].Text);
+  AssertEquals(3, Length(S.Nodes(nkStringLit)));
+end;
+
+procedure TObjFpcParserTest.TestConditionalExpressions;
+
+  function Active(const Cond: string; Dialect: string = 'objfpc'): Boolean;
+  var
+    R: TParseResult;
+  begin
+    R := Check('program t;'#10'{$mode ' + Dialect + '}'#10'begin'#10'{$IF ' + Cond + '}x := 1;{$ENDIF}'#10'end.');
+    AssertEquals(Cond, '', Diags(R));
+    Result := R.Tree.First(nkStmtList).Text <> '';
+  end;
+
+begin
+  AssertTrue(Active('defined(FPC) and defined(CPU64)'));
+  AssertFalse(Active('defined(MSDOS) or undefined(UNIX)'));
+  AssertTrue(Active('FPC_FULLVERSION >= 30200'));
+  AssertFalse(Active('FPC_FULLVERSION > 30202'));
+  AssertTrue(Active('(FPC_VERSION = 3) and not (FPC_RELEASE < 2)'));
+  AssertTrue(Active('sizeof(integer) = 4'));
+  AssertTrue(Active('sizeof(integer) = 2', 'fpc'));
+  AssertTrue(Active('SizeOf(Pointer) = 8'));
+  AssertFalse(Active('declared(Foo)'));
+  AssertFalse(Active('not declared(Foo)'));
+  AssertTrue(Active('declared(Foo) or defined(FPC)'));
+  AssertFalse(Active('SizeOf(TMyRecord) > 0'));
+  AssertEquals('y := 2 ;', Fpc(FpcProg('{$IF defined(MSDOS)}x := 1;{$ELSEIF FPC_FULLVERSION = 30202}y := 2;' +
+    '{$ELSE}z := 3;{$IFEND}')).Tree.First(nkStmtList).Text);
+  AssertEquals('x := 1 ;', P(Prog('{$IF defined(MSDOS)}x := 1;{$ENDIF}')).Tree.First(nkStmtList).Text);
+end;
+
+procedure TObjFpcParserTest.TestModes;
+var
+  R: TParseResult;
+begin
+  R := Check('unit u;'#10'{$mode fpc}'#10'interface'#10'var class, try: Integer;'#10'operator + (A, B: T): T;'#10 +
+    'implementation'#10'end.');
+  AssertTrue(R.Dialect = dlFpc);
+  AssertEquals('', Diags(R));
+  R := Check('unit u;'#10'{$mode delphi}'#10'interface'#10'type'#10'  TR = record'#10 +
+    '    class operator Add(const A, B: TR): TR;'#10'  end;'#10'  TL = TList<Integer>;'#10'var operator: Integer;'#10 +
+    'implementation'#10'end.');
+  AssertTrue(R.Dialect = dlDelphi);
+  AssertEquals('', Diags(R));
+  R := PD('unit u;'#10'interface'#10'{$IFDEF FPC_OBJFPC}x{$ENDIF}'#10'implementation'#10'end.', []);
+  AssertTrue(R.Dialect = dlTP7);
+  R := Keep(Parse('unit u;'#10'interface'#10'var class: Integer;'#10'implementation'#10'end.', [], nil, '', dlFpc));
+  AssertTrue(R.Dialect = dlFpc);
+  AssertEquals('', Diags(R));
 end;
 
 procedure TObjFpcParserTest.TestTP7IsUnaffected;

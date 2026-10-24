@@ -10,6 +10,7 @@ uses
   tlex,
   tparse,
   tobjfpc,
+  tfpc,
   tinc,
   tfmt,
   ttpu,

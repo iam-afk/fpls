@@ -8,6 +8,7 @@ uses
   SysUtils;
 
 function DataDir: string;
+function FpcDir: string;
 function SampleDirs: TStringArray;
 function PortDirs: TStringArray;
 function PasFiles(const Dir: string): TStringArray;
@@ -26,6 +27,13 @@ uses
 function DataDir: string;
 begin
   Result := GetEnvironmentVariable('TP7LS_DATA');
+end;
+
+function FpcDir: string;
+begin
+  Result := GetEnvironmentVariable('TP7LS_FPC');
+  if (Result = '') and DirectoryExists('/usr/lib/fpc/3.2.2/source/rtl') then
+    Result := '/usr/lib/fpc/3.2.2';
 end;
 
 function SampleDirs: TStringArray;
