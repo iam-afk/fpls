@@ -1663,7 +1663,11 @@ begin
     end;
     AddKid(K, NewNode(nkParamGroup, G));
     if Sym([';']) then
-      AddKid(K, Take)
+    begin
+      AddKid(K, Take);
+      if Fpc and Sym([Close]) then
+        Diag('identifier expected');
+    end
     else if not Sym([Close]) then
     begin
       Diag('expected '';'' or '')''');
@@ -2592,7 +2596,7 @@ begin
         AddKid(K, Expr);
         WantSym(K, [')']);
         Result := NewNode(nkParen, K);
-        if Fpc and (Sym(['.', '^', '(']) or Lbr) then
+        if Fpc and (Sym(['.', '^']) or Lbr) then
           Result := DesignatorFrom(Result);
       end
       else if (Tk.Text = '[') or (Tk.Text = '(.') then
@@ -2680,6 +2684,8 @@ begin
     begin
       Sub := nil;
       AddKid(Sub, Take);
+      if Fpc and Rbr then
+        Diag('expression expected');
       while not Eof and not Rbr do
       begin
         P := I;

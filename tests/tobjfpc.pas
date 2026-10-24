@@ -25,6 +25,7 @@ type
     procedure TestTryAndRaise;
     procedure TestStatements;
     procedure TestPrecedence;
+    procedure TestErrorsTheCompilerAlsoReports;
     procedure TestTP7IsUnaffected;
     procedure TestFuzzNeverRaisesAndStaysLossless;
   end;
@@ -270,6 +271,13 @@ begin
   AssertTrue(Pos('(Binary (Designator (Name a)) = (Binary', Shape('a = b is T')) > 0);
   AssertTrue(Pos('(Binary (Binary (Designator (Name a)) ** (Designator (Name b))) *', Shape('a ** b * c')) > 0);
   AssertTrue(Pos('(Binary (Designator (Name a)) + (Binary (Designator (Name b)) ><', Shape('a + b >< c')) > 0);
+end;
+
+procedure TObjFpcParserTest.TestErrorsTheCompilerAlsoReports;
+begin
+  AssertEquals('5: expression expected; ', Diags(Check(FpcProg('x := A[]'))));
+  AssertEquals('3: identifier expected; ', Diags(Check(FpcProg('', 'procedure P(A: Integer;); begin end;'))));
+  AssertTrue(Diags(Check(FpcProg('if (A = 1) (B = 2) then'))) <> '');
 end;
 
 procedure TObjFpcParserTest.TestTP7IsUnaffected;
