@@ -6,7 +6,7 @@ uses
   Classes, SysUtils, tp7enc, tp7lex, tp7parse, tp7sema, tp7os;
 
 var
-  Path, Tpl, Mode, Src: string;
+  Path, Tpl, Mode, Src, FpcRoot: string;
   Dirs: TStringArray;
   I: Integer;
   Prov: TProvider;
@@ -140,6 +140,7 @@ end;
 
 begin
   Path := '';
+  FpcRoot := '';
   Tpl := '';
   Mode := '';
   Dirs := nil;
@@ -156,6 +157,11 @@ begin
       Inc(I);
       Tpl := ParamStr(I);
     end
+    else if (ParamStr(I) = '--fpc') and (I < ParamCount) then
+    begin
+      Inc(I);
+      FpcRoot := ParamStr(I);
+    end
     else if ParamStr(I) = '--dump' then
       Mode := '--dump'
     else
@@ -164,7 +170,7 @@ begin
   end;
   if Path = '' then
   begin
-    WriteLn('usage: tp7sema FILE.PAS [--path DIR]... [--tpl TURBO.TPL] [--dump]');
+    WriteLn('usage: tp7sema FILE.PAS [--path DIR]... [--tpl TURBO.TPL] [--fpc FPCDIR] [--dump]');
     Halt(1);
   end;
   if Dirs = nil then
@@ -173,7 +179,12 @@ begin
   Prov := TProvider.Create(Dirs, Tpl);
   try
     Src := ReadSource(Path);
-    if Mode = '--dump' then
+    if FpcRoot <> '' then
+    begin
+      Prov.UseFpc(FpcRoot);
+      Res := Parse(Src, DefaultDefines, Prov.IncludeResolver(Path), Path, Prov.DefaultDialect);
+    end
+    else if Mode = '--dump' then
       Res := Parse(Src, DefaultDefines, Prov.IncludeResolver(Path), Path)
     else
       Res := Parse(Src);

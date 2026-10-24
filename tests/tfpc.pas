@@ -54,6 +54,7 @@ begin
   AssertEquals('packages/fcl-json/src/fpjson.pp', Rel(FInst.UnitSource('fpjson')));
   AssertEquals('packages/rtl-objpas/src/inc/strutils.pp', Rel(FInst.UnitSource('strutils')));
   AssertEquals('packages/fcl-fpcunit/src/consoletestrunner.pas', Rel(FInst.UnitSource('consoletestrunner')));
+  AssertEquals('packages/regexpr/src/regexpr.pas', Rel(FInst.UnitSource('regexpr')));
   AssertEquals('', FInst.UnitSource('nosuchunit'));
 end;
 

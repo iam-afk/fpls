@@ -5,7 +5,7 @@ unit tp7fpc;
 interface
 
 uses
-  Classes, Contnrs, tp7maps, tp7lex;
+  Classes, Contnrs, SysUtils, tp7maps, tp7lex;
 
 type
   TFpcInstall = class
@@ -29,11 +29,12 @@ type
   end;
 
 function ReadFpcSource(const Path: string): string;
+function StrList(const A: array of string): TStringArray;
 
 implementation
 
 uses
-  SysUtils, tp7enc, tp7os;
+  tp7enc, tp7os;
 
 const
   OsDirs: array[0..45] of string = ('aix', 'amicommon', 'amiga', 'android', 'aros', 'atari', 'beos', 'bsd', 'darwin',
@@ -206,6 +207,7 @@ var
       R := Rank(RelName);
       if R = NotHere then
         Continue;
+      R := R * 100 + Length(RelName.Split(['/']));
       Old := TPath(Result.Get(LowerCase(Name)));
       if (Old = nil) or (R < Old.Rank) then
       begin
@@ -237,18 +239,21 @@ end;
 function TFpcInstall.UnitSource(const AUnit: string): string;
 var
   Pkg, Ext: string;
-  P: TPath;
+  P, Best: TPath;
 begin
   Result := '';
   Pkg := PackageOf(AUnit);
   if Pkg = '' then
     Exit;
+  Best := nil;
   for Ext in StrList(['.pp', '.pas', '.p']) do
   begin
     P := TPath(Tree(Pkg).Get(LowerCase(AUnit) + Ext));
-    if P <> nil then
-      Exit(P.Value);
+    if (P <> nil) and ((Best = nil) or (P.Rank < Best.Rank)) then
+      Best := P;
   end;
+  if Best <> nil then
+    Result := Best.Value;
 end;
 
 function TFpcInstall.IncludeFile(const Name, FromPath: string): string;

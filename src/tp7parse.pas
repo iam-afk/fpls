@@ -1042,19 +1042,23 @@ end;
 procedure RoutineNames(R: TNode; out Owner, Decl: TNode);
 var
   K: TKids;
+  B: Integer;
 begin
   K := R.Kids;
   Owner := nil;
   Decl := nil;
-  if (Length(K) > 3) and (K[1] is TNode) and (TNode(K[1]).Kind = nkName) and (K[2] is TToken)
-    and (TToken(K[2]).Text = '.') then
+  B := 1;
+  while (B < Length(K)) and (K[B] is TToken) do
+    Inc(B);
+  if (Length(K) > B + 2) and (K[B] is TNode) and (TNode(K[B]).Kind = nkName) and (K[B + 1] is TToken)
+    and (TToken(K[B + 1]).Text = '.') then
   begin
-    Owner := TNode(K[1]);
-    if K[3] is TNode then
-      Decl := TNode(K[3]);
+    Owner := TNode(K[B]);
+    if K[B + 2] is TNode then
+      Decl := TNode(K[B + 2]);
   end
-  else if (Length(K) > 1) and (K[1] is TNode) then
-    Decl := TNode(K[1]);
+  else if (Length(K) > B) and (K[B] is TNode) then
+    Decl := TNode(K[B]);
 end;
 
 function FieldListOf(T: TNode): TNode;

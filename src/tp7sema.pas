@@ -5,7 +5,7 @@ unit tp7sema;
 interface
 
 uses
-  Classes, Contnrs, SysUtils, tp7lex, tp7parse, tpudump, tp7index, tp7maps, tp7os;
+  Classes, Contnrs, SysUtils, tp7lex, tp7parse, tpudump, tp7index, tp7maps, tp7os, tp7fpc;
 
 type
   EBroken = class(Exception);
@@ -69,6 +69,7 @@ type
     TfFixed: TTInfo;
     T: TTInfo;
     Busy: Boolean;
+    NextOverload: TSym;
     constructor Create(const AName: string; AKind: TSymKind; ATok: TToken = nil; ATNode: TObject = nil;
       AScope: TScope = nil; ANode: TNode = nil);
   end;
@@ -99,6 +100,7 @@ type
     Depth: Integer;
     Home, Owner: string;
     LibAnc: TTypeDesc;
+    ImplicitAnc: string;
     constructor Create(AKind: TTInfoKind; AArena: TObjectList);
     function GetFields: TSymTable;
     function GetOwn: TSymTable;
@@ -159,7 +161,13 @@ type
     function FromSource(const Key: string): TUnitInfo;
     function FromTpuFile(const Key: string): TUnitInfo;
     function FromTpuUnit(U: TUnit; const Origin: string): TUnitInfo;
+    function FromFpc(const Key: string): TUnitInfo;
+    function BindSource(const Path, Src: string; Include: TIncludeResolver; Default: TDialect): TUnitInfo;
+    procedure AddFpcBuiltins(Table: TSymTable);
   public
+    Fpc: TFpcInstall;
+    FpcLib: TProvider;
+    IsFpcLib: Boolean;
     Dirs: TStringArray;
     Near: string;
     Index: TProjectIndex;
@@ -184,6 +192,8 @@ type
     procedure ClearOverlay(const Path: string);
     function TInfoFromTDesc(TD: TTypeDesc; Depth: Integer = 0; const Home: string = ''; const Owner: string = ''): TTInfo;
     function TpuDependencies(const Imgs: TImages; const Home: string): TImages;
+    procedure UseFpc(const Root: string);
+    function DefaultDialect: TDialect;
   end;
 
   TSymNodePair = record
@@ -212,6 +222,11 @@ type
   private
     FArena: TObjectList;
     FTiCache: TPtrMap;
+    FGenScopes: TPtrMap;
+    FHelpers: TSyms;
+    FHelpersDone: Boolean;
+    FMembers: TPtrMap;
+    FMembersAt: Integer;
     function Keep(O: TObject): TObject;
     function NewScope(ATable: TSymTable; AParent: TScope): TScope;
     function NewTable: TSymTable;
@@ -247,7 +262,18 @@ type
     procedure ResolveValue(V: TObject; T: TTInfo; Scope: TScope; const Withs: TWiths);
     procedure RunUnit(U: TNode);
     procedure RunProgram(P: TNode);
+    function TypeDeclParts(D: TNode; out NameTok: TToken; out GP: TNode): TObject;
+    function GenericScope(GP: TNode; Parent: TScope): TScope;
+    function FGenScopesHas(S: TScope): Boolean;
+    function OwnerType(Owner: TNode; Scope: TScope; LinkTable: TSymTable): TSym;
+    function PickOverload(First: TSym; R: TNode): TSym;
+    function SameSig(A: TSym; R: TNode): Boolean;
+    function HelperSyms: TSyms;
+    function MembersOf(T: TTInfo): TSymTable;
+    function ByArgCount(Sym: TSym; NArgs: Integer): TSym;
+    procedure ResolveMemberDecls(FL: TNode; Scope: TScope);
   public
+    Fpc: Boolean;
     Res: TParseResult;
     Provider: TProvider;
     ExportOnly: Boolean;
@@ -305,6 +331,8 @@ function FirstKid(N: TNode; Kind: TNodeKind): TNode;
 function NormalizeCase(Res: TParseResult; Provider: TProvider): TReport;
 function NormalizeCaseKeep(Res: TParseResult; Provider: TProvider; out Binder: TBinder): TReport;
 procedure LoadLibrary(const Tpl: string; out Images: TImages; out Loader: TLoader);
+function FpcLibrary(const Root: string): TProvider;
+function UnitNameOf(N: TNode): string;
 
 implementation
 
@@ -318,6 +346,7 @@ var
   LibStamp: TStamp;
   LibImages_: TImages;
   LibLoader: TLoader;
+  FpcLib_: TProvider;
 
 { checked access: what a broken tree does to Python's indexing }
 
@@ -367,6 +396,12 @@ begin
     if IsNodeOf(K, Kind) then
       Exit(TNode(K));
   Result := nil;
+end;
+
+function IsForward(N: TObject): Boolean;
+begin
+  Result := IsNodeOf(N, nkClassType) and (FirstKid(TNode(N), nkFieldList) = nil) and
+    (FirstKid(TNode(N), nkHeritage) = nil);
 end;
 
 function NodeKidsExcept(N: TNode; const Skip: array of TNodeKind): TNodes;
@@ -646,6 +681,16 @@ begin
     A := Prov.TInfoFromTDesc(LibAnc, Depth + 1);
     if (A <> nil) and (A.Kind = tiRecord) then
       Result := A;
+  end
+  else if ImplicitAnc <> '' then
+  begin
+    Sym := Scope.Lookup(ImplicitAnc);
+    if (Sym <> nil) and (Sym.Kind = skType) then
+      A := TiOfSym(Sym)
+    else
+      A := nil;
+    if (A <> nil) and (A.Kind = tiRecord) and (A <> Self) then
+      Result := A;
   end;
 end;
 
@@ -786,7 +831,13 @@ begin
     raise EBroken.Create('list index out of range');
   Rel := StringReplace(Rel, '\', '/', [rfReplaceAll]);
   SplitExt(Rel, Root, Ext);
-  if Ext = '' then
+  if (Ext = '') and (Prov.Fpc <> nil) then
+  begin
+    for Ext in StrList(['.inc', '.pp', '.pas']) do
+      if Resolve(Rel + Ext, FromPath, Path, Text) then
+        Exit(True);
+  end
+  else if Ext = '' then
     Rel := Rel + '.pas';
   Bases := nil;
   for P in Strs2(FromPath, BasePath) do
@@ -829,6 +880,27 @@ begin
           ;
       end;
   end;
+end;
+
+function FpcLibrary(const Root: string): TProvider;
+begin
+  if (FpcLib_ <> nil) and (FpcLib_.Fpc.Root = ExcludeTrailingPathDelimiter(Root)) then
+    Exit(FpcLib_);
+  FreeAndNil(FpcLib_);
+  FpcLib_ := TProvider.Create([]);
+  FpcLib_.Fpc := TFpcInstall.Create(Root);
+  FpcLib_.IsFpcLib := True;
+  Result := FpcLib_;
+end;
+
+function UnitNameOf(N: TNode): string;
+var
+  K: TObject;
+begin
+  Result := '';
+  for K in N.Kids do
+    if K is TToken then
+      Result := Result + TToken(K).Text;
 end;
 
 { TProvider }
@@ -885,6 +957,8 @@ destructor TProvider.Destroy;
 var
   I: Integer;
 begin
+  if IsFpcLib then
+    Fpc.Free;
   FArena.Free;
   FCache.Free;
   FCacheHas.Free;
@@ -1027,6 +1101,20 @@ begin
   end;
 end;
 
+procedure TProvider.UseFpc(const Root: string);
+begin
+  FpcLib := FpcLibrary(Root);
+  Fpc := FpcLib.Fpc;
+end;
+
+function TProvider.DefaultDialect: TDialect;
+begin
+  if Fpc <> nil then
+    Result := dlFpc
+  else
+    Result := dlTP7;
+end;
+
 function TProvider.Get(const Name: string): TUnitInfo;
 var
   Key: string;
@@ -1047,10 +1135,14 @@ begin
         if U <> nil then
           Result := FromTpuUnit(U, TplPath);
       end;
-      if Result = nil then
+      if IsFpcLib then
+        Result := FromFpc(Key)
+      else if Result = nil then
       begin
         Result := FromSource(Key);
-        if Result = nil then
+        if (Result = nil) and (FpcLib <> nil) then
+          Result := FpcLib.Get(Key)
+        else if Result = nil then
           Result := FromTpuFile(Key);
       end;
     except
@@ -1098,6 +1190,8 @@ function TProvider.IncludeResolver(const BasePath: string): TIncludeResolver;
 var
   F: TIncludeFinder;
 begin
+  if IsFpcLib then
+    Exit(@Fpc.Include);
   F := TIncludeFinder(Keep(TIncludeFinder.Create));
   F.Prov := Self;
   F.BasePath := BasePath;
@@ -1112,7 +1206,10 @@ begin
   if H <> nil then
     Exit(TTextHolder(H).Text);
   SetStamp(Path);
-  Result := ReadSource(Path);
+  if Fpc <> nil then
+    Result := ReadFpcSource(Path)
+  else
+    Result := ReadSource(Path);
 end;
 
 procedure TProvider.SetOverlay(const Path, Text: string);
@@ -1144,6 +1241,92 @@ begin
   end;
 end;
 
+function TProvider.FromFpc(const Key: string): TUnitInfo;
+var
+  Path: string;
+begin
+  Path := Fpc.UnitSource(Key);
+  if Path = '' then
+    Exit(nil);
+  Result := BindSource(Path, ReadFpcSource(Path), @Fpc.Include, Fpc.DefaultDialect(Path));
+  if (Result <> nil) and (Key = 'system') then
+    AddFpcBuiltins(Result.Exports_);
+end;
+
+procedure TProvider.AddFpcBuiltins(Table: TSymTable);
+const
+  { compiler/psystem.pas of FPC 3.2.2: the symbols the compiler puts into the system unit itself }
+  Routines: array[0..53] of string = ('Concat', 'Write', 'WriteLn', 'WriteStr', 'Assigned', 'Read', 'ReadLn',
+    'ReadStr', 'Ofs', 'SizeOf', 'BitSizeOf', 'TypeOf', 'Low', 'High', 'Slice', 'Seg', 'Ord', 'Pred', 'Succ', 'Exclude',
+    'Include', 'Pack', 'Unpack', 'Break', 'Exit', 'Continue', 'Leave', 'Cycle', 'Dec', 'Inc', 'Str', 'Assert', 'Val',
+    'Addr', 'FarAddr', 'TypeInfo', 'SetLength', 'Copy', 'Initialize', 'Finalize', 'Length', 'New', 'Dispose',
+    'Get_Frame', 'Unaligned', 'Aligned', 'ObjCSelector', 'ObjCEncode', 'Default', 'SetString', 'Insert', 'Delete',
+    'GetTypeKind', 'IsManagedType');
+  Types: array[0..43] of string = ('Single', 'Real', 'Double', 'Extended', 'CExtended', 'Comp', 'Currency', 'Pointer',
+    'NearPointer', 'FarPointer', 'HugePointer', 'Boolean', 'Boolean8', 'Boolean16', 'Boolean32', 'Boolean64',
+    'ByteBool', 'WordBool', 'LongBool', 'QWordBool', 'Byte', 'ShortInt', 'Word', 'SmallInt', 'LongWord', 'LongInt',
+    'QWord', 'Int64', 'Char', 'WideChar', 'Text', 'TypedFile', 'Variant', 'OleVariant', 'ShortString', 'LongString',
+    'AnsiString', 'WideString', 'UnicodeString', 'OpenString', 'NearCsPointer', 'NearDsPointer', 'NearSsPointer',
+    'NearEsPointer');
+var
+  N: string;
+  S: TSym;
+begin
+  for N in Routines do
+    if not Table.Has(LowerText(N)) then
+    begin
+      S := NewSym(N, skBuiltin);
+      S.Lib := True;
+      S.Home := 'System';
+      Table.Put(LowerText(N), S);
+    end;
+  for N in Types do
+    if not Table.Has(LowerText(N)) then
+    begin
+      S := NewSym(N, skType);
+      S.Lib := True;
+      S.Home := 'System';
+      if Pos('String', N) > 0 then
+      begin
+        S.TfKind := tfFixed;
+        S.TfFixed := StringTi;
+      end
+      else
+        S.TfKind := tfPrim;
+      Table.Put(LowerText(N), S);
+    end;
+  for N in StrList(['False', 'True']) do
+    if not Table.Has(LowerText(N)) then
+    begin
+      S := NewSym(N, skConst);
+      S.Lib := True;
+      S.Home := 'System';
+      S.TfKind := tfPrim;
+      Table.Put(LowerText(N), S);
+    end;
+end;
+
+function TProvider.BindSource(const Path, Src: string; Include: TIncludeResolver; Default: TDialect): TUnitInfo;
+var
+  Res: TParseResult;
+  Root: TObject;
+  B: TBinder;
+begin
+  Res := TParseResult(Keep(Parse(Src, DefaultDefines, Include, Path, Default)));
+  if Res.Tree.Kids = nil then
+    Exit(nil);
+  Root := Res.Tree.Kids[0];
+  if not IsNodeOf(Root, nkUnit) then
+    Exit(nil);
+  B := TBinder(Keep(TBinder.Create(Res, Self, True)));
+  B.Path := Path;
+  B.Run;
+  Result := TUnitInfo(Keep(TUnitInfo.Create));
+  Result.Name := UnitNameOf(KN(Kid(Root, 1)));
+  Result.Exports_ := B.IfaceTable;
+  Result.Path := Path;
+end;
+
 function TProvider.FromSource(const Key: string): TUnitInfo;
 var
   Path, Src: string;
@@ -1152,9 +1335,13 @@ var
   B: TBinder;
 begin
   Path := FindFile(Key, '.pas', '', True, Near);
+  if (Path = '') and (Fpc <> nil) then
+    Path := FindFile(Key, '.pp', '', True, Near);
   if Path = '' then
     Exit(nil);
   Src := ReadText(Path);
+  if Fpc <> nil then
+    Exit(BindSource(Path, Src, IncludeResolver(Path), dlFpc));
   Res := TParseResult(Keep(Parse(Src, DefaultDefines, IncludeResolver(Path), Path)));
   if Res.Tree.Kids = nil then
     Exit(nil);
@@ -1446,6 +1633,9 @@ begin
   Res := ARes;
   Provider := AProvider;
   ExportOnly := AExportOnly;
+  Fpc := Res.Dialect <> dlTP7;
+  FGenScopes := TPtrMap.Create;
+  FMembers := TPtrMap.Create;
   IfaceTable := NewTable;
   Links := TPtrMap.Create;
   Refs := TPtrMap.Create;
@@ -1457,6 +1647,8 @@ destructor TBinder.Destroy;
 begin
   FArena.Free;
   FTiCache.Free;
+  FGenScopes.Free;
+  FMembers.Free;
   Links.Free;
   Refs.Free;
   Decls.Free;
@@ -1506,6 +1698,7 @@ end;
 function TBinder.SystemScope: TScope;
 var
   SysU: TUnitInfo;
+  Me: TSym;
 begin
   SysU := nil;
   if Provider <> nil then
@@ -1513,6 +1706,16 @@ begin
   Result := NewScope(nil, nil);
   if SysU <> nil then
     Result.Units := [SysU];
+  if Fpc and (Res.Dialect in [dlObjFpc, dlDelphi]) and (Provider <> nil) and (Provider.Get('ObjPas') <> nil) then
+    Result.Units := Concat(Result.Units, [Provider.Get('ObjPas')]);
+  if Fpc then
+    for SysU in Result.Units do
+    begin
+      Me := TSym(Keep(TSym.Create(SysU.Name, skUnit)));
+      Me.UnitInfo := SysU;
+      Me.FileName := SysU.Path;
+      Result.Table.Put(LowerText(SysU.Name), Me);
+    end;
 end;
 
 function TBinder.UsesScope(Uses_: TNode; Parent: TScope): TScope;
@@ -1533,7 +1736,9 @@ begin
         Continue;
       Tok := KT(Kid(Nm, 0));
       Info := nil;
-      if Provider <> nil then
+      if (Provider <> nil) and Fpc then
+        Info := Provider.Get(UnitNameOf(TNode(Nm)))
+      else if Provider <> nil then
         Info := Provider.Get(Tok.Text);
       if Info = nil then
       begin
@@ -1614,10 +1819,24 @@ begin
         Result.Scope := Scope;
         Result.ElemNode := Kid(N, IOf + 1);
       end;
-    nkRecordType, nkObjectType:
+    nkRecordType, nkObjectType, nkClassType, nkHelperType:
       Result := RecordTi(N, Scope);
     nkStringType:
       Result := StringTi;
+    nkClassOf:
+      Result := TiNode(Kid(N, 2), Scope);
+    nkTypeAlias:
+      Result := TiNode(Kid(N, 1), Scope);
+    nkSpecialize:
+      Result := UnknownTi;
+    nkName:
+      begin
+        Sym := TypeSym(N, Scope);
+        if (Sym <> nil) and (Sym.Kind = skType) then
+          Result := TiOfSym(Sym)
+        else
+          Result := UnknownTi;
+      end;
   else
     Result := PrimTi;
   end;
@@ -1626,16 +1845,32 @@ end;
 function TBinder.RecordTi(Node: TNode; Scope: TScope): TTInfo;
 var
   Her: TNode;
+  Owner: TSym;
+  I: Integer;
 begin
   Her := FirstKid(Node, nkHeritage);
   Result := NewTInfo(tiRecord);
-  Result.Obj := Node.Kind = nkObjectType;
+  Result.Obj := Node.Kind in [nkObjectType, nkClassType];
   Result.Node := Node;
   Result.Binder := Self;
   Result.Scope := Scope;
   Result.Members := mfSource;
-  if (Her <> nil) and (Length(Her.Kids) > 1) and (Her.Kids[1] is TNode) then
-    Result.HerName := TNode(Her.Kids[1]);
+  if (Her <> nil) and (Length(Her.Kids) > 1) and IsNodeOf(Her.Kids[1], nkName) then
+    Result.HerName := TNode(Her.Kids[1])
+  else if Node.Kind = nkHelperType then
+  begin
+    for I := 0 to High(Node.Kids) - 1 do
+      if IsTok(Node.Kids[I], 'for') and IsNodeOf(Node.Kids[I + 1], nkName) then
+        Result.HerName := TNode(Node.Kids[I + 1]);
+  end
+  else if (Her = nil) and (Node.Kind = nkClassType) then
+  begin
+    Owner := TSym(Owners.Get(Node));
+    if IsTok(Kid(Node, 0), 'class') and ((Owner = nil) or (LowerText(Owner.Name) <> 'tobject')) then
+      Result.ImplicitAnc := 'tobject'
+    else if IsTok(Kid(Node, 0), 'interface') and ((Owner = nil) or (LowerText(Owner.Name) <> 'iunknown')) then
+      Result.ImplicitAnc := 'iunknown';
+  end;
 end;
 
 function TBinder.TypeTi(Sym: TSym): TTInfo;
@@ -1647,7 +1882,8 @@ begin
   Inner := Sym.TNode;
   while IsNodeOf(Inner, nkPackedType) and (Length(TNode(Inner).Kids) > 1) do
     Inner := TNode(Inner).Kids[1];
-  if not (IsNodeOf(Inner, nkRecordType) or IsNodeOf(Inner, nkObjectType)) then
+  if not (IsNodeOf(Inner, nkRecordType) or IsNodeOf(Inner, nkObjectType) or IsNodeOf(Inner, nkClassType)
+    or IsNodeOf(Inner, nkHelperType)) then
     Exit(nil);
   Result := TiNode(Inner, Sym.Scope);
 end;
@@ -1667,7 +1903,12 @@ function TBinder.TypeSym(NameNode: TObject; Scope: TScope; DoRewrite: Boolean): 
 var
   Toks: TTokens;
   K: TObject;
+  I: Integer;
 begin
+  if NameNode = nil then
+    Exit(nil);
+  if Fpc and IsNodeOf(NameNode, nkSpecialize) then
+    Exit(TypeSym(FirstKid(TNode(NameNode), nkName), Scope, DoRewrite));
   Toks := nil;
   for K in KN(NameNode).Kids do
     if (K is TToken) and (TToken(K).Kind = tkIdent) then
@@ -1682,7 +1923,163 @@ begin
     Result := TSym(Result.UnitInfo.Exports_.Get(LowerText(Toks[1].Text)));
     if DoRewrite then
       Note(Toks[1], Result);
+    Delete(Toks, 0, 1);
   end;
+  if Fpc then
+    for I := 1 to High(Toks) do
+    begin
+      if (Result = nil) or (Result.Kind <> skType) or (TypeTi(Result) = nil) then
+        Exit(nil);
+      Result := TSym(TypeTi(Result).GetOwn.Get(LowerText(Toks[I].Text)));
+      if DoRewrite and (Result <> nil) then
+        Note(Toks[I], Result);
+    end;
+end;
+
+function TBinder.HelperSyms: TSyms;
+var
+  Seen: TPtrMap;
+
+  procedure Scan(Table: TSymTable);
+  var
+    I: Integer;
+    S: TSym;
+  begin
+    if (Table = nil) or Seen.Has(Table) then
+      Exit;
+    Seen.Put(Table, Table);
+    for I := 0 to Table.Count - 1 do
+    begin
+      S := TSym(Table.At(I));
+      if (S <> nil) and (S.Kind = skType) and IsNodeOf(S.TNode, nkHelperType) then
+      begin
+        SetLength(FHelpers, Length(FHelpers) + 1);
+        FHelpers[High(FHelpers)] := S;
+      end;
+    end;
+  end;
+
+var
+  P: TSymNodePair;
+  Sc: TScope;
+  U: TUnitInfo;
+begin
+  if not FHelpersDone then
+  begin
+    FHelpersDone := True;
+    Seen := TPtrMap.Create;
+    try
+      Seen.Put(IfaceTable, IfaceTable);
+      for P in NodeScopes do
+      begin
+        Sc := P.Scope;
+        while Sc <> nil do
+        begin
+          for U in Sc.Units do
+            Scan(U.Exports_);
+          Sc := Sc.Parent;
+        end;
+      end;
+    finally
+      Seen.Free;
+    end;
+  end;
+  Result := FHelpers;
+end;
+
+function TBinder.MembersOf(T: TTInfo): TSymTable;
+var
+  H: TSym;
+  HT, Target, A: TTInfo;
+  Own: TSymTable;
+  I: Integer;
+begin
+  Result := T.GetFields;
+  if not Fpc or (T.Kind <> tiRecord) then
+    Exit;
+  if FMembersAt <> Length(HelperSyms) then
+  begin
+    FMembers.Free;
+    FMembers := TPtrMap.Create;
+    FMembersAt := Length(HelperSyms);
+  end;
+  if FMembers.Has(T) then
+    Exit(TSymTable(FMembers.Get(T)));
+  FMembers.Put(T, Result);
+  for H in HelperSyms do
+  begin
+    HT := TiOfSym(H);
+    if (HT = nil) or (HT.Kind <> tiRecord) or (HT = T) then
+      Continue;
+    Target := HT.GetAncestor;
+    A := T;
+    while (A <> nil) and (A <> Target) do
+      A := A.GetAncestor;
+    if (Target = nil) or (A = nil) then
+      Continue;
+    if Result = T.GetFields then
+    begin
+      Result := NewTable;
+      Result.Assign(T.GetFields);
+      FMembers.Put(T, Result);
+    end;
+    Own := HT.GetOwn;
+    for I := 0 to Own.Count - 1 do
+      Result.SetDefault(Own.KeyAt(I), Own.At(I));
+  end;
+end;
+
+function ArgRange(Sym: TSym; out MinA, MaxA: Integer): Boolean;
+var
+  G, X: TObject;
+  Names: Integer;
+  Default: Boolean;
+begin
+  MinA := 0;
+  MaxA := 0;
+  Result := Sym.Node <> nil;
+  if not Result or (Sym.HeaderParams = nil) then
+    Exit;
+  for G in Sym.HeaderParams.Kids do
+    if IsNodeOf(G, nkParamGroup) then
+    begin
+      Names := 0;
+      Default := False;
+      for X in TNode(G).Kids do
+        if IsNodeOf(X, nkDeclName) then
+          Inc(Names)
+        else if IsTok(X, '=') then
+          Default := True;
+      Inc(MaxA, Names);
+      if not Default then
+        Inc(MinA, Names);
+    end;
+end;
+
+function TBinder.ByArgCount(Sym: TSym; NArgs: Integer): TSym;
+var
+  C, Hit: TSym;
+  MinA, MaxA: Integer;
+begin
+  Result := Sym;
+  if (Sym = nil) or (Sym.NextOverload = nil) then
+    Exit;
+  Hit := nil;
+  C := Sym;
+  while C <> nil do
+  begin
+    if not ArgRange(C, MinA, MaxA) then
+      Exit;
+    if (NArgs >= MinA) and (NArgs <= MaxA) then
+    begin
+      if Hit <> nil then
+        Exit;
+      Hit := C;
+    end;
+    C := C.NextOverload;
+  end;
+  if Hit <> nil then
+    Result := Hit;
 end;
 
 procedure TBinder.Note(Tok: TToken; Sym: TSym);
@@ -1753,19 +2150,72 @@ var
           end;
         nkRoutine:
           begin
+            if Fpc then
+            begin
+              I := 0;
+              while (I < Length(TNode(K).Kids)) and not IsTok(TNode(K).Kids[I], '=') do
+                Inc(I);
+              if I < Length(TNode(K).Kids) then
+                Continue;
+            end;
             RoutineParts(TNode(K), NameTok, Params, Res_);
             M := MakeSym(NameTok, skRoutine, Res_, Scope, TNode(K));
             M.Owner := Owner;
             M.HasBody := False;
             M.HeaderParams := Params;
             Old := TSym(Out_.SetDefault(LowerText(NameTok.Text), M));
-            if (Old <> M) and not ExportOnly then
+            if Fpc and (Old <> M) and (Old.Kind = skRoutine) then
+            begin
+              while Old.NextOverload <> nil do
+                Old := Old.NextOverload;
+              Old.NextOverload := M;
+            end
+            else if (Old <> M) and not ExportOnly then
             begin
               SetLength(Dups, Length(Dups) + 1);
               Dups[High(Dups)].Tok := NameTok;
               Dups[High(Dups)].Old := Old;
             end;
           end;
+        nkProperty:
+          if Fpc then
+          begin
+            Kids := TNode(K).Kids;
+            NameTok := nil;
+            for I := 0 to High(Kids) do
+              if IsNodeOf(Kids[I], nkDeclName) and (NameTok = nil) then
+                NameTok := KT(Kid(Kids[I], 0));
+            X := nil;
+            for I := 0 to High(Kids) - 1 do
+              if IsTok(Kids[I], ':') then
+                X := Kids[I + 1];
+            if NameTok <> nil then
+              Field(NameTok, X);
+          end;
+        nkConstSection, nkTypeSection:
+          if Fpc then
+            for X in TNode(K).Kids do
+              if X is TNode then
+              begin
+                if TNode(K).Kind = nkConstSection then
+                begin
+                  V := nil;
+                  if (Length(TNode(X).Kids) > 2) and IsTok(TNode(X).Kids[1], ':') then
+                    V := TNode(X).Kids[2];
+                  M := MakeSym(KT(Kid(Kid(X, 0), 0)), skConst, V, Scope, TNode(X));
+                end
+                else
+                begin
+                  V := TypeDeclParts(TNode(X), NameTok, Params);
+                  if (NameTok = nil) or not (V is TNode) then
+                    Continue;
+                  M := MakeSym(NameTok, skType, V, Scope, TNode(X));
+                  if IsNodeOf(V, nkRecordType) or IsNodeOf(V, nkClassType) or IsNodeOf(V, nkObjectType) then
+                    Owners.Put(V, M);
+                end;
+                M.Owner := Owner;
+                Out_.SetDefault(LowerText(M.Name), M);
+              end;
         nkVariantPart:
           begin
             Kids := TNode(K).Kids;
@@ -1848,6 +2298,14 @@ begin
   else
     Key := LowerText(Sym.Name);
   Old := TSym(Scope.Table.SetDefault(Key, Sym));
+  if Fpc and (Old <> Sym) and (Old.Kind = skRoutine) and (Sym.Kind = skRoutine) then
+  begin
+    while (Old.NextOverload <> nil) and (Old <> Sym) do
+      Old := Old.NextOverload;
+    if Old <> Sym then
+      Old.NextOverload := Sym;
+    Exit;
+  end;
   if (Old <> Sym) and (Sym.Tok <> nil) and not ExportOnly then
   begin
     SetLength(Dups, Length(Dups) + 1);
@@ -1900,6 +2358,20 @@ begin
               ;
           end;
         end;
+      nkProperty:
+        if Fpc then
+          try
+            T := nil;
+            for I := 0 to High(Sec.Kids) - 1 do
+              if IsTok(Sec.Kids[I], ':') then
+                T := Sec.Kids[I + 1];
+            Lab := MakeSym(KT(Kid(FirstKid(Sec, nkDeclName), 0)), skVar, T, Scope, Sec);
+            Lab.MethodKind := 'property';
+            Declare(Scope, Lab);
+          except
+            on EBroken do
+              ;
+          end;
     end;
 end;
 
@@ -1909,6 +2381,10 @@ var
   TN, Inner: TObject;
   TSym_: TSym;
   Colon, I: Integer;
+  NameTok: TToken;
+  GP: TNode;
+  TS: TScope;
+  Old: TSym;
 begin
   Kids := D.Kids;
   if K = nkConstSection then
@@ -1919,6 +2395,33 @@ begin
     Declare(Scope, MakeSym(KT(Kid(Kid(D, 0), 0)), skConst, TN, Scope, D));
     if TN is TNode then
       DeclareEnums(TNode(TN), Scope);
+  end
+  else if (K = nkTypeSection) and Fpc then
+  begin
+    TN := TypeDeclParts(D, NameTok, GP);
+    if (NameTok = nil) or not (TN is TNode) then
+      Exit;
+    TS := Scope;
+    if GP <> nil then
+      TS := GenericScope(GP, Scope);
+    TSym_ := MakeSym(NameTok, skType, TN, TS, D);
+    Old := TSym(Scope.Table.Get(LowerText(NameTok.Text)));
+    if (Old <> nil) and (Old.Kind = skType) and IsForward(Old.TNode) then
+      Scope.Table.Put(LowerText(NameTok.Text), TSym_)
+    else
+      Declare(Scope, TSym_);
+    Inner := TN;
+    while IsNodeOf(Inner, nkPackedType) and (Length(TNode(Inner).Kids) > 1) do
+      Inner := TNode(Inner).Kids[1];
+    if (Inner is TNode) and (TNode(Inner).Kind in [nkRecordType, nkObjectType, nkEnumType, nkClassType,
+      nkHelperType]) then
+      Owners.Put(Inner, TSym_);
+    if IsNodeOf(Inner, nkHelperType) then
+    begin
+      SetLength(FHelpers, Length(FHelpers) + 1);
+      FHelpers[High(FHelpers)] := TSym_;
+    end;
+    DeclareEnums(TNode(TN), Scope, NameTok);
   end
   else if K = nkTypeSection then
   begin
@@ -1955,6 +2458,57 @@ begin
   end;
 end;
 
+function TBinder.TypeDeclParts(D: TNode; out NameTok: TToken; out GP: TNode): TObject;
+var
+  K: TObject;
+  Seen: Boolean;
+begin
+  NameTok := nil;
+  GP := nil;
+  Result := nil;
+  Seen := False;
+  for K in D.Kids do
+    if IsNodeOf(K, nkDeclName) and not Seen then
+    begin
+      Seen := True;
+      if (TNode(K).Kids <> nil) and (TNode(K).Kids[0] is TToken) then
+        NameTok := TToken(TNode(K).Kids[0]);
+    end
+    else if IsNodeOf(K, nkGenericParams) then
+      GP := TNode(K)
+    else if Seen and (K is TNode) and (TNode(K).Kind <> nkHints) and (Result = nil) then
+      Result := K;
+end;
+
+function TBinder.FGenScopesHas(S: TScope): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to FGenScopes.Count - 1 do
+    if FGenScopes.At(I) = S then
+      Exit(True);
+  Result := False;
+end;
+
+function TBinder.GenericScope(GP: TNode; Parent: TScope): TScope;
+var
+  K: TObject;
+  S: TSym;
+begin
+  Result := TScope(FGenScopes.Get(GP));
+  if Result <> nil then
+    Exit;
+  Result := NewScope(nil, Parent);
+  FGenScopes.Put(GP, Result);
+  for K in GP.Kids do
+    if IsNodeOf(K, nkDeclName) and (TNode(K).Kids <> nil) then
+    begin
+      S := MakeSym(KT(Kid(K, 0)), skType, nil, Result);
+      S.TfKind := tfUnknown;
+      Declare(Result, S);
+    end;
+end;
+
 procedure TBinder.DeclareEnums(TN: TNode; Scope: TScope; Owner: TToken);
 var
   N: TNode;
@@ -1988,6 +2542,15 @@ begin
     I := 4
   else
     I := 2;
+  if Fpc then
+  begin
+    I := 0;
+    while (I < Length(Kids)) and (Kids[I] <> TObject(DN)) do
+      Inc(I);
+    Inc(I);
+    if (I < Length(Kids)) and IsNodeOf(Kids[I], nkGenericParams) then
+      Inc(I);
+  end;
   Params := nil;
   if (I < Length(Kids)) and IsNodeOf(Kids[I], nkParams) then
   begin
@@ -1995,6 +2558,8 @@ begin
     Inc(I);
   end;
   Res := nil;
+  if Fpc and (I < Length(Kids)) and IsNodeOf(Kids[I], nkDeclName) then
+    Inc(I);
   if (I + 1 < Length(Kids)) and IsTok(Kids[I], ':') and (Kids[I + 1] is TNode) then
     Res := TNode(Kids[I + 1]);
 end;
@@ -2011,10 +2576,15 @@ begin
   RoutineNames(R, Owner, DN);
   if (Owner = nil) or (Owner.Kids = nil) or not (Owner.Kids[0] is TToken) then
     Exit;
-  Key := LowerText(TToken(Owner.Kids[0]).Text);
-  TSym_ := Scope.Lookup(Key);
-  if (TSym_ = nil) and (LinkTable <> nil) then
-    TSym_ := TSym(LinkTable.Get(Key));
+  if Fpc then
+    TSym_ := OwnerType(Owner, Scope, LinkTable)
+  else
+  begin
+    Key := LowerText(TToken(Owner.Kids[0]).Text);
+    TSym_ := Scope.Lookup(Key);
+    if (TSym_ = nil) and (LinkTable <> nil) then
+      TSym_ := TSym(LinkTable.Get(Key));
+  end;
   Ti := TypeTi(TSym_);
   if Ti = nil then
     Exit;
@@ -2024,6 +2594,115 @@ begin
   M := TSym(Ti.GetOwn.Get(LowerText(NameTok.Text)));
   if (M <> nil) and (M.Kind <> skRoutine) then
     M := nil;
+  if Fpc and (M <> nil) then
+    M := PickOverload(M, R);
+end;
+
+function TBinder.OwnerType(Owner: TNode; Scope: TScope; LinkTable: TSymTable): TSym;
+var
+  K: TObject;
+  Depth: Integer;
+  Ti: TTInfo;
+  First: Boolean;
+begin
+  Result := nil;
+  First := True;
+  Depth := 0;
+  for K in Owner.Kids do
+  begin
+    if IsTok(K, '<') then
+      Inc(Depth)
+    else if IsTok(K, '>') then
+      Dec(Depth);
+    if (Depth > 0) or not (K is TToken) or (TToken(K).Kind <> tkIdent) then
+      Continue;
+    if First then
+    begin
+      Result := Scope.Lookup(LowerText(TToken(K).Text));
+      if (Result = nil) and (LinkTable <> nil) then
+        Result := TSym(LinkTable.Get(LowerText(TToken(K).Text)));
+      First := False;
+    end
+    else
+    begin
+      Ti := TypeTi(Result);
+      if Ti = nil then
+        Exit(nil);
+      Result := TSym(Ti.GetOwn.Get(LowerText(TToken(K).Text)));
+    end;
+    if Result = nil then
+      Exit;
+  end;
+end;
+
+function ParamSig(Params, Res: TNode): string;
+var
+  G, X: TObject;
+  Names: Integer;
+  Part: string;
+  Typed: Boolean;
+begin
+  Result := '';
+  if Params <> nil then
+    for G in Params.Kids do
+      if IsNodeOf(G, nkParamGroup) then
+      begin
+        Names := 0;
+        Part := '';
+        Typed := False;
+        for X in TNode(G).Kids do
+          if IsNodeOf(X, nkDeclName) then
+            Inc(Names)
+          else if IsTok(X, ':') then
+            Typed := True
+          else if IsTok(X, '=') then
+            Break
+          else if (X is TToken) and not Typed then
+            Part := Part + TToken(X).Lower + ' '
+          else if (X is TNode) and Typed then
+            Part := Part + LowerText(TNode(X).Text);
+        for Names := Names downto 1 do
+          Result := Result + Part + ';';
+      end;
+  if Res <> nil then
+    Result := Result + ':' + LowerText(Res.Text);
+end;
+
+function TBinder.SameSig(A: TSym; R: TNode): Boolean;
+var
+  NameTok: TToken;
+  Params, Res_, P2, R2: TNode;
+begin
+  if A.Node = nil then
+    Exit(True);
+  RoutineParts(R, NameTok, Params, Res_);
+  if (Params = nil) and (Res_ = nil) then
+    Exit(True);
+  RoutineParts(A.Node, NameTok, P2, R2);
+  Result := ParamSig(Params, Res_) = ParamSig(P2, R2);
+end;
+
+function TBinder.PickOverload(First: TSym; R: TNode): TSym;
+var
+  NameTok: TToken;
+  Params, Res_: TNode;
+  Sig: string;
+  C: TSym;
+begin
+  RoutineParts(R, NameTok, Params, Res_);
+  Sig := ParamSig(Params, Res_);
+  C := First;
+  while C <> nil do
+  begin
+    if (C.Kind = skRoutine) and (C.Node <> nil) then
+    begin
+      RoutineParts(C.Node, NameTok, Params, Res_);
+      if ParamSig(Params, Res_) = Sig then
+        Exit(C);
+    end;
+    C := C.NextOverload;
+  end;
+  Result := First;
 end;
 
 procedure TBinder.CollectRoutine(R: TNode; Scope: TScope; LinkTable: TSymTable);
@@ -2060,7 +2739,10 @@ begin
     Existing := TSym(LinkTable.Get(Key))
   else
     Existing := TSym(Scope.Table.Get(Key));
-  if (Existing <> nil) and (Existing.Kind = skRoutine) and HasBody and not Existing.HasBody then
+  if Fpc and (Existing <> nil) and (Existing.Kind = skRoutine) then
+    Existing := PickOverload(Existing, R);
+  if (Existing <> nil) and (Existing.Kind = skRoutine) and HasBody and not Existing.HasBody and (not Fpc or
+    SameSig(Existing, R)) then
   begin
     Links.Put(R, Existing);
     Existing.HasBody := True;
@@ -2081,6 +2763,19 @@ var
 begin
   for Sec in Items do
     case Sec.Kind of
+      nkProperty:
+        if Fpc then
+          try
+            for I := 0 to High(Sec.Kids) do
+              if Sec.Kids[I] is TNode then
+                if IsNodeOf(Sec.Kids[I], nkPropSpec) then
+                  ResolveExpr(Kid(Sec.Kids[I], -1), Scope, nil)
+                else if not IsNodeOf(Sec.Kids[I], nkDeclName) then
+                  ResolveType(Sec.Kids[I], Scope);
+          except
+            on EBroken do
+              ;
+          end;
       nkRoutine:
         try
           ResolveHeader(Sec, Scope);
@@ -2106,6 +2801,8 @@ var
   Eq, Colon, I: Integer;
   X, E, V: TObject;
   T: TTInfo;
+  NameTok: TToken;
+  GP: TNode;
 begin
   Kids := D.Kids;
   if K = nkConstSection then
@@ -2129,6 +2826,14 @@ begin
     else
       ResolveExpr(Kid(D, 2), Scope, nil);
   end
+  else if (K = nkTypeSection) and Fpc then
+  begin
+    X := TypeDeclParts(D, NameTok, GP);
+    if GP <> nil then
+      ResolveType(X, GenericScope(GP, Scope))
+    else
+      ResolveType(X, Scope);
+  end
   else if K = nkTypeSection then
     ResolveType(Kid(D, 2), Scope)
   else
@@ -2150,6 +2855,8 @@ begin
         for E in TNode(X).Kids do
           if E is TNode then
             ResolveExpr(E, Scope, nil);
+      if Fpc and IsTok(X, '=') and (I < High(Kids)) then
+        ResolveValue(Kids[I + 1], TiNode(Kid(D, Colon + 1), Scope), Scope, nil);
     end;
   end;
 end;
@@ -2163,12 +2870,18 @@ begin
   RoutineParts(R, NameTok, Params, Res_);
   Link := TSym(Links.Get(R));
   RoutineNames(R, Owner, DN);
+  if Fpc and (FirstKid(R, nkGenericParams) <> nil) then
+    Scope := GenericScope(FirstKid(R, nkGenericParams), Scope);
   if Owner <> nil then
   begin
     MethodOf(R, Scope, nil, TS, M);
     Note(KT(Kid(Owner, 0)), TS);
-    if M = nil then
+    if (M = nil) and Fpc then
+      PushTok(Uncertain, NameTok)
+    else if M = nil then
       PushTok(Unresolved, NameTok);
+    if Fpc and (M <> nil) then
+      Rewrite(NameTok, M);
   end;
   if Link <> nil then
     Rewrite(NameTok, Link);
@@ -2195,7 +2908,7 @@ end;
 procedure TBinder.BindRoutine(R: TNode; Scope: TScope);
 var
   Block, Params, Res_, Owner, DN: TNode;
-  NameTok: TToken;
+  NameTok, ResName: TToken;
   Link, TS, M, Me: TSym;
   RS: TScope;
   Saved, Ti: TTInfo;
@@ -2205,6 +2918,8 @@ begin
   Block := FirstKid(R, nkBlock);
   if Block = nil then
     Exit;
+  if Fpc and (FirstKid(R, nkGenericParams) <> nil) then
+    Scope := GenericScope(FirstKid(R, nkGenericParams), Scope);
   RoutineParts(R, NameTok, Params, Res_);
   Link := TSym(Links.Get(R));
   RS := NewScope(nil, Scope);
@@ -2219,7 +2934,15 @@ begin
     Ti := TypeTi(TS);
     if Ti <> nil then
     begin
-      RS := NewScope(nil, NewScope(Ti.GetFields, Scope));
+      if Fpc then
+      begin
+        if (TS.Scope <> nil) and (TS.Scope <> Scope) and (TS.Scope.Parent <> nil) and FGenScopesHas(TS.Scope) then
+          RS := NewScope(nil, NewScope(MembersOf(Ti), NewScope(TS.Scope.Table, Scope)))
+        else
+          RS := NewScope(nil, NewScope(MembersOf(Ti), Scope));
+      end
+      else
+        RS := NewScope(nil, NewScope(Ti.GetFields, Scope));
       NodeScopes[High(NodeScopes)].Scope := RS;
       Me := TSym(Keep(TSym.Create('Self', skParam, nil, nil, Scope)));
       Me.Implicit := True;
@@ -2229,6 +2952,26 @@ begin
       RS.Table.Put('self', Me);
       CurTi := Ti;
     end;
+  end;
+  ResName := nil;
+  if Fpc and IsTok(R.Kids[0], 'operator') or (Fpc and (Length(R.Kids) > 1) and IsTok(R.Kids[1], 'operator')) then
+    for X in R.Kids do
+      if IsNodeOf(X, nkDeclName) and (X <> TObject(DN)) and (TNode(X).Kids <> nil) then
+        ResName := KT(Kid(X, 0));
+  if ResName <> nil then
+    Declare(RS, MakeSym(ResName, skVar, Res_, Scope))
+  else if Fpc and ((Res_ <> nil) or ((Link <> nil) and (Link.TNode <> nil))) and not RS.Table.Has('result') then
+  begin
+    if Res_ <> nil then
+      Me := TSym(Keep(TSym.Create('Result', skVar, nil, Res_, Scope)))
+    else
+      Me := TSym(Keep(TSym.Create('Result', skVar, nil, Link.TNode, Link.Scope)));
+    Me.Implicit := True;
+    Me.TfKind := tfNode;
+    Me.TfBinder := Self;
+    Me.TfNode := Me.TNode;
+    Me.TfScope := Me.Scope;
+    RS.Table.Put('result', Me);
   end;
   try
     if Params <> nil then
@@ -2252,6 +2995,7 @@ var
   G, X: TObject;
   TN: TObject;
   Colon: Boolean;
+  I: Integer;
 begin
   for G in Params.Kids do
     if IsNodeOf(G, nkParamGroup) then
@@ -2263,6 +3007,10 @@ begin
           Colon := True;
       if Colon and (TNode(G).Kids[High(TNode(G).Kids)] is TNode) then
         TN := TNode(G).Kids[High(TNode(G).Kids)];
+      if Fpc then
+        for I := 0 to High(TNode(G).Kids) - 1 do
+          if IsTok(TNode(G).Kids[I], ':') then
+            TN := TNode(G).Kids[I + 1];
       for X in TNode(G).Kids do
         if IsNodeOf(X, nkDeclName) then
           Declare(Into, MakeSym(KT(Kid(X, 0)), skParam, TN, TScope_));
@@ -2291,6 +3039,9 @@ begin
           else
             ResolveType(X, Scope);
     nkRecordType, nkObjectType:
+      if Fpc then
+        ResolveMemberDecls(N, Scope)
+      else
       begin
         TiNode(N, Scope).GetOwn;
         Her := FirstKid(N, nkHeritage);
@@ -2300,7 +3051,83 @@ begin
         if Body <> nil then
           ResolveFieldList(Body, Scope);
       end;
+    nkClassType, nkHelperType:
+      ResolveMemberDecls(N, Scope);
+    nkClassOf:
+      TypeSym(Kid(N, 2), Scope, True);
+    nkTypeAlias:
+      ResolveType(Kid(N, 1), Scope);
+    nkSpecialize:
+      for X in N.Kids do
+        if IsNodeOf(X, nkName) then
+          TypeSym(X, Scope, True)
+        else if X is TNode then
+          ResolveType(X, Scope);
   end;
+end;
+
+procedure TBinder.ResolveMemberDecls(FL: TNode; Scope: TScope);
+var
+  Ti: TTInfo;
+  MS: TScope;
+  Her, Body: TNode;
+  K, X: TObject;
+  I: Integer;
+  After: Boolean;
+begin
+  Ti := TiNode(FL, Scope);
+  Ti.GetOwn;
+  Her := FirstKid(FL, nkHeritage);
+  if Her <> nil then
+    for X in Her.Kids do
+      if IsNodeOf(X, nkName) then
+        TypeSym(X, Scope, True)
+      else if X is TNode then
+        ResolveType(X, Scope);
+  if FL.Kind = nkHelperType then
+  begin
+    After := False;
+    for X in FL.Kids do
+      if IsTok(X, 'for') then
+        After := True
+      else if After and IsNodeOf(X, nkName) then
+      begin
+        TypeSym(X, Scope, True);
+        Break;
+      end;
+  end;
+  Body := FieldListOf(FL);
+  if Body = nil then
+    Exit;
+  MS := NewScope(MembersOf(Ti), Scope);
+  ResolveFieldList(Body, Scope);
+  for K in Body.Kids do
+    if IsNodeOf(K, nkProperty) then
+      for I := 0 to High(TNode(K).Kids) do
+      begin
+        X := TNode(K).Kids[I];
+        if IsNodeOf(X, nkPropSpec) then
+        begin
+          if Length(TNode(X).Kids) > 1 then
+            if IsTok(Kid(X, 0), 'read') or IsTok(Kid(X, 0), 'write') then
+              ResolveExpr(Kid(X, 1), MS, nil)
+            else if not IsTok(Kid(X, 0), 'implements') then
+              ResolveExpr(Kid(X, 1), MS, nil);
+        end
+        else if IsNodeOf(X, nkParams) or ((I > 0) and IsTok(TNode(K).Kids[I - 1], ':')) then
+          ResolveType(X, Scope)
+        else if IsNodeOf(X, nkDeclName) then
+          NoteFieldDecl(TNode(X));
+      end
+    else if IsNodeOf(K, nkConstSection) or IsNodeOf(K, nkTypeSection) then
+      for X in TNode(K).Kids do
+        if X is TNode then
+          try
+            ResolveDecl(TNode(K).Kind, TNode(X), MS);
+          except
+            on EBroken do
+              ;
+          end;
 end;
 
 procedure TBinder.NoteFieldDecl(NameNode: TNode);
@@ -2376,7 +3203,7 @@ end;
 
 const
   StmtKinds = [nkCompound, nkStmtList, nkIf, nkWhile, nkRepeat, nkFor, nkCase, nkWith, nkAssign, nkProcCall, nkGoto,
-    nkLabeled, nkEmpty, nkAsm, nkInline, nkInherited];
+    nkLabeled, nkEmpty, nkAsm, nkInline, nkInherited, nkTry, nkRaise, nkForIn];
 
 procedure TBinder.ResolveStmt(S: TNode; Scope: TScope; const Withs: TWiths);
 var
@@ -2386,12 +3213,46 @@ var
   T: TTInfo;
   Lab: TToken;
   Sym: TSym;
+  HS: TScope;
 begin
   case S.Kind of
     nkCompound, nkStmtList:
       for X in S.Kids do
         if X is TNode then
           ResolveStmt(TNode(X), Scope, Withs);
+    nkTry, nkExcept:
+      for X in S.Kids do
+        if IsNodeOf(X, nkExceptHandler) then
+        begin
+          HS := Scope;
+          if (Length(TNode(X).Kids) > 3) and IsNodeOf(Kid(X, 1), nkDeclName) and IsTok(Kid(X, 2), ':') then
+          begin
+            HS := NewScope(nil, Scope);
+            Sym := MakeSym(KT(Kid(Kid(X, 1), 0)), skVar, Kid(X, 3), Scope);
+            Declare(HS, Sym);
+            TypeSym(Kid(X, 3), Scope, True);
+          end
+          else if IsNodeOf(Kid(X, 1), nkName) then
+            TypeSym(Kid(X, 1), Scope, True);
+          ResolveStmt(KN(Kid(X, -1)), HS, Withs);
+        end
+        else if X is TNode then
+          ResolveStmt(TNode(X), Scope, Withs);
+    nkRaise:
+      for X in S.Kids do
+        if X is TNode then
+          ResolveExpr(X, Scope, Withs);
+    nkForIn:
+      for I := 1 to High(S.Kids) do
+      begin
+        X := S.Kids[I];
+        if IsNodeOf(X, nkName) then
+          LookupTokens(KT(Kid(X, 0)), Scope, Withs)
+        else if (X is TNode) and (TNode(X).Kind in StmtKinds - [nkStmtList]) then
+          ResolveStmt(TNode(X), Scope, Withs)
+        else if X is TNode then
+          ResolveExpr(X, Scope, Withs);
+      end;
     nkAssign:
       begin
         ResolveExpr(Kid(S, 0), Scope, Withs);
@@ -2449,7 +3310,8 @@ begin
       begin
         New_ := Copy(Withs);
         for X in S.Kids do
-          if IsNodeOf(X, nkDesignator) then
+          if IsNodeOf(X, nkDesignator) or (Fpc and (X is TNode) and not (TNode(X).Kind in StmtKinds) and
+            (X <> S.Kids[High(S.Kids)])) then
           begin
             T := ResolveExpr(X, Scope, New_);
             SetLength(New_, Length(New_) + 1);
@@ -2546,10 +3408,22 @@ begin
     nkUnary:
       ResolveExpr(Kid(N, 1), Scope, Withs);
     nkBinary:
+      if Fpc then
+      begin
+        for X in N.Kids do
+          if X is TNode then
+            ResolveExpr(X, Scope, Withs);
+        if IsTok(Kid(N, 1), 'as') and IsNodeOf(Kid(N, 2), nkDesignator) then
+          Result := TiNode(KN(Kid(N, 2)).Kids[0], Scope);
+      end
+      else
       begin
         ResolveExpr(Kid(N, 0), Scope, Withs);
         ResolveExpr(Kid(N, 2), Scope, Withs);
       end;
+    nkSpecialize:
+      if Fpc then
+        ResolveType(N, Scope);
     nkSetCtor, nkArg, nkLabels:
       for X in N.Kids do
         if X is TNode then
@@ -2561,12 +3435,25 @@ begin
   end;
 end;
 
+function ArgsAfter(D: TNode; I: Integer): Integer;
+var
+  X: TObject;
+begin
+  Result := 0;
+  if (I < Length(D.Kids)) and IsNodeOf(D.Kids[I], nkArgs) then
+    for X in TNode(D.Kids[I]).Kids do
+      if X is TNode then
+        Inc(Result);
+end;
+
 function TBinder.ValueType(Sym: TSym; Cur: TTInfo): TTInfo;
 begin
   if Cur <> nil then
     Exit(Cur);
   if Sym = nil then
     Exit(nil);
+  if Fpc and (Sym.Kind = skType) then
+    Exit(TiOfSym(Sym));
   if Sym.Kind in [skVar, skParam, skField, skConst, skRoutine, skEnum] then
     Result := TiOfSym(Sym)
   else
@@ -2612,23 +3499,45 @@ var
   Target: TSymTable;
 begin
   Kids := D.Kids;
-  if (Kids = nil) or not (Kids[0] is TNode) or (TNode(Kids[0]).Kids = nil) or not (TNode(Kids[0]).Kids[0] is TToken) then
+  if (Kids = nil) or not (Kids[0] is TNode) or (TNode(Kids[0]).Kids = nil) then
     Exit(nil);
-  Tok := TToken(TNode(Kids[0]).Kids[0]);
-  if HasMembers then
-    Sym := TSym(Members.Get(LowerText(Tok.Text)))
-  else
-    Sym := Find(LowerText(Tok.Text), Scope, Withs);
   CurSym := nil;
   CurT := nil;
-  if Sym = UncertainSym then
-    PushTok(Uncertain, Tok)
-  else if Sym = nil then
-    PushTok(Unresolved, Tok)
+  Tok := nil;
+  if Fpc and not IsNodeOf(Kids[0], nkName) then
+  begin
+    if IsNodeOf(Kids[0], nkSpecialize) then
+      CurSym := TypeSym(Kids[0], Scope, True)
+    else
+      CurT := ResolveExpr(Kids[0], Scope, Withs);
+  end
+  else if Fpc and (TNode(Kids[0]).Kids[0] is TToken) and (TToken(TNode(Kids[0]).Kids[0]).Kind = tkKW) then
+  begin
+    if IsTok(TNode(Kids[0]).Kids[0], 'string') then
+      CurT := StringTi;
+  end
   else
   begin
-    Rewrite(Tok, Sym);
-    CurSym := Sym;
+    if not (TNode(Kids[0]).Kids[0] is TToken) then
+      Exit(nil);
+    Tok := TToken(TNode(Kids[0]).Kids[0]);
+    if HasMembers then
+      Sym := TSym(Members.Get(LowerText(Tok.Text)))
+    else
+      Sym := Find(LowerText(Tok.Text), Scope, Withs);
+    if Fpc and HasMembers and (Sym = nil) then
+      Sym := UncertainSym;
+    if Sym = UncertainSym then
+      PushTok(Uncertain, Tok)
+    else if Sym = nil then
+      PushTok(Unresolved, Tok)
+    else
+    begin
+      if Fpc and (Sym.NextOverload <> nil) then
+        Sym := ByArgCount(Sym, ArgsAfter(D, 1));
+      Rewrite(Tok, Sym);
+      CurSym := Sym;
+    end;
   end;
   for I := 1 to High(Kids) do
   begin
@@ -2636,6 +3545,13 @@ begin
     case KN(Post).Kind of
       nkField:
         begin
+          if Fpc and IsNodeOf(Kid(Post, 1), nkSpecialize) then
+          begin
+            ResolveType(Kid(Post, 1), Scope);
+            CurSym := nil;
+            CurT := nil;
+            Continue;
+          end;
           Ft := KT(Kid(Post, 1));
           if (CurSym <> nil) and (CurSym.Kind = skUnit) and (CurT = nil) then
           begin
@@ -2647,7 +3563,19 @@ begin
           else
           begin
             T := ValueType(CurSym, CurT);
-            if (T <> nil) and (T.Kind = tiRecord) then
+            if Fpc and (T <> nil) and (T.Kind = tiRecord) then
+            begin
+              F := TSym(MembersOf(T).Get(LowerText(Ft.Text)));
+              if (F <> nil) and (F.NextOverload <> nil) then
+                F := ByArgCount(F, ArgsAfter(D, I + 1));
+              if F = nil then
+                PushTok(Uncertain, Ft)
+              else
+                Rewrite(Ft, F);
+              CurSym := F;
+              CurT := nil;
+            end
+            else if (T <> nil) and (T.Kind = tiRecord) then
             begin
               F := TSym(T.GetFields.Get(LowerText(Ft.Text)));
               Note(Ft, F);
@@ -2944,7 +3872,10 @@ begin
   SysScope := SystemScope;
   IU := UsesScope(FirstKid(Iface, nkUsesClause), SysScope);
   IfS := NewScope(IfaceTable, IU);
-  Own := TSym(Keep(TSym.Create(KT(Kid(Kid(U, 1), 0)).Text, skUnit)));
+  if Fpc then
+    Own := TSym(Keep(TSym.Create(UnitNameOf(KN(Kid(U, 1))), skUnit)))
+  else
+    Own := TSym(Keep(TSym.Create(KT(Kid(Kid(U, 1), 0)).Text, skUnit)));
   Own.UnitInfo := TUnitInfo(Keep(TUnitInfo.Create));
   Own.UnitInfo.Name := Own.Name;
   Own.UnitInfo.Exports_ := IfaceTable;
@@ -2976,7 +3907,12 @@ begin
   Init := FirstKid(U, nkInitSection);
   if Init <> nil then
     for X in Init.Kids do
-      if IsNodeOf(X, nkCompound) then
+      if IsNodeOf(X, nkCompound) or (Fpc and IsNodeOf(X, nkStmtList)) then
+        ResolveStmt(TNode(X), ImS, nil);
+  Init := FirstKid(U, nkFinalSection);
+  if Init <> nil then
+    for X in Init.Kids do
+      if IsNodeOf(X, nkStmtList) then
         ResolveStmt(TNode(X), ImS, nil);
 end;
 
@@ -3070,6 +4006,7 @@ initialization
   GlobalArena.Add(EmptyTable);
 
 finalization
+  FreeAndNil(FpcLib_);
   FreeAndNil(LibLoader);
   FreeImages(LibImages_);
   GlobalArena.Free;
