@@ -34,8 +34,6 @@ function FpcSourceDir(const Root: string; const Version: string = '3.2.2';
 
 function ReadFpcSource(const Path: string): string;
 
-function StrList(const A: array of string): TStringArray;
-
 implementation
 
 uses
@@ -59,16 +57,6 @@ type
     Value: string;
     Rank: Integer;
   end;
-
-function StrList(const A: array of string): TStringArray;
-var
-  I: Integer;
-begin
-  Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do
-    Result[I] := A[I];
-end;
 
 function InList(const S: string; const L: array of string): Boolean;
 var

@@ -7,7 +7,7 @@ uses
   cthreads,
 {$ENDIF}
   consoletestrunner, tlex, tparse, tobjfpc, tfpc, tsemafpc, tinc, tfmt, tfmtfpc, ttpu, tsema, tindex, ttyperules,
-      tstubs, ttpuobj, tlsp, tchain;
+      tstubs, ttpuobj, tlsp, tchain, tmaps;
 
 var
   App: TTestRunner;

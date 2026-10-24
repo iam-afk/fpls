@@ -279,12 +279,6 @@ begin
       Result := Result + Sep + Parts[I];
 end;
 
-procedure PushStr(var A: TStringArray; const S: string);
-begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
-end;
-
 function BytesToInt(const B: TBytes; Signed: Boolean): Int64;
 var
   I: Integer;

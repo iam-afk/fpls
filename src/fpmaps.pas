@@ -22,6 +22,7 @@ type
     function Has(const Key: string): Boolean;
     procedure Put(const Key: string; V: TObject);
     function SetDefault(const Key: string; V: TObject): TObject;
+    procedure Remove(const Key: string);
     procedure Assign(Src: TStrMap);
   end;
   TPtrMap = class
@@ -164,6 +165,24 @@ begin
     Exit(FVals[I]);
   Put(Key, V);
   Result := V;
+end;
+
+procedure TStrMap.Remove(const Key: string);
+var
+  I, J: Integer;
+begin
+  I := IndexOf(Key);
+  if I < 0 then
+    Exit;
+  for J := I to FCount - 2 do
+  begin
+    FKeys[J] := FKeys[J + 1];
+    FVals[J] := FVals[J + 1];
+  end;
+  Dec(FCount);
+  FKeys[FCount] := '';
+  FVals[FCount] := nil;
+  Grow;
 end;
 
 procedure TStrMap.Assign(Src: TStrMap);

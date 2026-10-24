@@ -50,6 +50,7 @@ type
     procedure TestCloseForgetsThePendingDiagnostics;
     procedure TestARequestAboutTextThatAlreadyMovedOnIsRefused;
     procedure TestACancelledRequestIsNotAnsweredWithWork;
+    procedure TestCancellingAnAnsweredRequestLeavesNothing;
   end;
   TDependentsTest = class(TServerTestBase)
   private
@@ -98,7 +99,7 @@ type
 implementation
 
 uses
-  jsonparser, fpenc, fpos, fpsema, tp7stub, tutil;
+  jsonparser, fpchain, fpenc, fpos, fpsema, tp7stub, tutil;
 
 function JsonOf(const S: string): TJSONData;
 begin
@@ -146,7 +147,7 @@ var
   I, J: Integer;
   R: TJSONObject;
 begin
-  Lines := SplitLines(Text);
+  Lines := SplitLinesKeepEnds(Text);
   Spans := nil;
   for I := 0 to Edits.Count - 1 do
   begin
@@ -322,7 +323,7 @@ begin
   T := TFakeTransport.Create;
   S := TServer.Create(T);
   S.Initialized := True;
-  S.Tpl := TplPath;
+  S.Toolchain := DetectToolchain(TplPath);
   S.Stubs := TStubStore.Create(JoinPath(Tmp, 'stubs'));
 end;
 
@@ -517,19 +518,46 @@ end;
 
 procedure TQueueingTest.TestACancelledRequestIsNotAnsweredWithWork;
 var
-  Id: TJSONData;
+  Id, Msg: TJSONData;
+  Ended: Boolean;
   Last: TJSONObject;
 begin
+  S.Inbox.Put(JsonOf('{"jsonrpc": "2.0", "id": 9, "method": "textDocument/documentSymbol", "params": '
+      + '{"textDocument": {"uri": ' + Quote(Uri) + '}}}'));
   Id := JsonOf('9');
   try
     S.Cancel(Id);
   finally
     Id.Free;
   end;
-  Dispatch_('{"jsonrpc": "2.0", "id": 9, "method": "textDocument/documentSymbol", "params": {"textDocument": '
-      + '{"uri": ' + Quote(Uri) + '}}}');
+  AssertTrue(S.Inbox.Get(0, Msg, Ended));
+  try
+    S.DispatchMsg(TJSONObject(Msg));
+  finally
+    Msg.Free;
+  end;
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   AssertEquals(RequestCancelled, Last.Objects['error'].Integers['code']);
+end;
+
+procedure TQueueingTest.TestCancellingAnAnsweredRequestLeavesNothing;
+var
+  Id: TJSONData;
+  Last: TJSONObject;
+begin
+  Dispatch_('{"jsonrpc": "2.0", "id": 10, "method": "textDocument/documentSymbol", "params": {"textDocument": '
+      + '{"uri": ' + Quote(Uri) + '}}}');
+  Id := JsonOf('10');
+  try
+    S.Cancel(Id);
+    AssertFalse(S.IsCancelled(Id));
+  finally
+    Id.Free;
+  end;
+  Dispatch_('{"jsonrpc": "2.0", "id": 10, "method": "textDocument/documentSymbol", "params": {"textDocument": '
+      + '{"uri": ' + Quote(Uri) + '}}}');
+  Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
+  AssertNull(Last.Find('error'));
 end;
 
 { TDependentsTest }

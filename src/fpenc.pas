@@ -4,6 +4,9 @@ unit fpenc;
 
 interface
 
+uses
+  SysUtils;
+
 function Cp866ToUtf8(const S: RawByteString): string;
 
 function Utf8ToCp866(const S: string): RawByteString;
@@ -42,10 +45,15 @@ function CharOffset(const S: string; N: SizeInt): SizeInt;
 
 function CharCopy(const S: string; N: SizeInt): string;
 
+procedure PushStr(var A: TStringArray; const S: string);
+
+{ for S in StrList([...]): a literal open array in for..in is cut to the length of its first string }
+function StrList(const A: array of string): TStringArray;
+
 implementation
 
 uses
-  Classes, SysUtils, fplex;
+  Classes, fplex;
 
 const
   Cp866High: array [$80..$FF] of Word = ($0410, $0411, $0412, $0413, $0414, $0415, $0416, $0417, $0418, $0419, $041A,
@@ -614,6 +622,22 @@ end;
 function CharCopy(const S: string; N: SizeInt): string;
 begin
   Result := Copy(S, 1, CharOffset(S, N));
+end;
+
+procedure PushStr(var A: TStringArray; const S: string);
+begin
+  SetLength(A, Length(A) + 1);
+  A[High(A)] := S;
+end;
+
+function StrList(const A: array of string): TStringArray;
+var
+  I: Integer;
+begin
+  Result := nil;
+  SetLength(Result, Length(A));
+  for I := 0 to High(A) do
+    Result[I] := A[I];
 end;
 
 end.

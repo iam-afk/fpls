@@ -88,6 +88,7 @@ type
     FEvent: TEvent;
     FItems: TFPList;
     FClosed: Boolean;
+    FCancelled: TStringList;
   public
     constructor Create;
     destructor Destroy; override;
@@ -95,6 +96,8 @@ type
     procedure Close;
     function Get(Timeout: Integer; out Msg: TJSONData; out Ended: Boolean): Boolean;
     function ChangeWaiting(const Uri: string): Boolean;
+    procedure Cancel(Id: TJSONData);
+    function TakeCancelled(Id: TJSONData): Boolean;
   end;
   TServer = class;
   TReader = class(TThread)
@@ -105,8 +108,6 @@ type
   TServer = class
   private
     FGraveBounds, FGraveProvs, FGraveMisc: TObjectList;
-    FCancelLock: TCriticalSection;
-    FCancelled: TStringList;
     FReports: TJSONArray;
     FReportLines: TStringArray;
     FReader: TReader;
@@ -119,8 +120,6 @@ type
     Roots: TStringArray;
     Toolchain: TToolchain;
     ToolchainNote: string;
-    Tpl, FpcDir: string;
-    FpcProject: Boolean;
     Stubs: TStubStore;
     BoundCache: TStrMap;
     ProvCache: TObjectList;
@@ -168,15 +167,16 @@ type
     function Diagnose(Doc: TDoc): TJSONArray;
     function SemanticDiagnostics(Doc: TDoc; Bound: TBound; Prov: TProvider): TJSONArray;
     function UnusedItems(Doc: TDoc; Bound: TBound; Prov: TProvider): TObjectList;
-    procedure RefreshDependents(Changed: TDoc; OnlyUnits: Boolean = True; OnlyIncludes: Boolean = False);
+    procedure RefreshDependents(Changed: TDoc; OnlyIncludes: Boolean = False);
+    function Tpl: string;
+    function FpcDir: string;
+    function FpcProject: Boolean;
     function FormatText(Doc: TDoc): string;
   end;
 
 function Units(const S: string): Integer;
 
-function SplitLines(const Text: string): TStringArray;
-
-function SplitNL(const Text: string): TStringArray;
+function SplitLinesKeepEnds(const Text: string): TStringArray;
 
 function TokenRange(Tok: TToken; const Lines: TStringArray; Raw: Boolean = False): TLspRange;
 
@@ -298,13 +298,7 @@ begin
   Result := (C = #13) or (C = #10);
 end;
 
-procedure PushStr(var A: TStringArray; const S: string);
-begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
-end;
-
-function SplitLines(const Text: string): TStringArray;
+function SplitLinesKeepEnds(const Text: string): TStringArray;
 var
   I, Start: SizeInt;
 begin
@@ -329,32 +323,6 @@ begin
   end;
   if Start <= Length(Text) then
     PushStr(Result, Copy(Text, Start, MaxInt));
-end;
-
-function SplitNL(const Text: string): TStringArray;
-var
-  I, Start: SizeInt;
-begin
-  Result := nil;
-  I := 1;
-  Start := 1;
-  while I <= Length(Text) do
-  begin
-    if Text[I] = #13 then
-    begin
-      PushStr(Result, Copy(Text, Start, I - Start));
-      if (I < Length(Text)) and (Text[I + 1] = #10) then
-        Inc(I);
-      Start := I + 1;
-    end
-    else if Text[I] = #10 then
-    begin
-      PushStr(Result, Copy(Text, Start, I - Start));
-      Start := I + 1;
-    end;
-    Inc(I);
-  end;
-  PushStr(Result, Copy(Text, Start, MaxInt));
 end;
 
 function HasEol(const Line: string): Boolean;
@@ -449,8 +417,8 @@ var
   Same: Boolean;
 begin
   Result := TJSONArray.Create;
-  A := SplitLines(Old);
-  B := SplitLines(New);
+  A := SplitLinesKeepEnds(Old);
+  B := SplitLinesKeepEnds(New);
   Same := Length(A) = Length(B);
   if Same then
     for I := 0 to High(A) do
@@ -489,8 +457,8 @@ var
   Text: string;
 begin
   Result := TJSONArray.Create;
-  A := SplitLines(Old);
-  B := SplitLines(New);
+  A := SplitLinesKeepEnds(Old);
+  B := SplitLinesKeepEnds(New);
   Same := Length(A) = Length(B);
   if Same then
     for I := 0 to High(A) do
@@ -1485,7 +1453,7 @@ var
   Parts: TStringArray;
   I: Integer;
 begin
-  Parts := SplitNL(Tok.Text);
+  Parts := SplitLines(Tok.Text);
   for I := 0 to High(Parts) do
     if StripSpace(Parts[I]) <> '' then
       if I = 0 then
@@ -1999,7 +1967,7 @@ begin
     Res := Parse(Text, DefaultDefines, nil, '', Default);
   try
     OutlineFpc := Res.Dialect <> dlTP7;
-    Lines := SplitNL(Text);
+    Lines := SplitLines(Text);
     Root := nil;
     if (Res.Tree.Kids <> nil) and (Res.Tree.Kids[0] is TNode) then
       Root := TNode(Res.Tree.Kids[0]);
@@ -2102,7 +2070,7 @@ begin
   Res := ARes;
   Binder := ABinder;
   Prov := AProv;
-  Lines := SplitNL(AText);
+  Lines := SplitLines(AText);
 end;
 
 destructor TBound.Destroy;
@@ -2609,7 +2577,7 @@ var
   N, Len: Integer;
 begin
   Result := TJSONArray.Create;
-  Lines := SplitNL(Text);
+  Lines := SplitLines(Text);
   for D in Res.Diags do
     Result.Add(DiagJSON(TokenRange(D.Token, Lines), 1, D.Message));
   if Res.Dialect = dlTP7 then
@@ -3008,11 +2976,35 @@ begin
     FOut.WriteBuffer(Body[1], Length(Body));
 end;
 
+function IdKey(D: TJSONData): string;
+begin
+  if D = nil then
+    Exit('null');
+  case D.JSONType of
+    jtNumber:
+      if Frac(D.AsFloat) = 0 then
+        Result := 'n' + IntToStr(D.AsInt64)
+      else
+        Result := 'f' + D.AsString;
+    jtString: Result := 's' + D.AsString;
+    jtBoolean:
+      if D.AsBoolean then
+        Result := 'n1'
+      else
+        Result := 'n0';
+    jtNull: Result := 'null';
+    else Result := 'x' + D.AsJSON;
+  end;
+end;
+
 constructor TInbox.Create;
 begin
   FLock := TCriticalSection.Create;
   FEvent := TEvent.Create(nil, True, False, '');
   FItems := TFPList.Create;
+  FCancelled := TStringList.Create;
+  FCancelled.Sorted := True;
+  FCancelled.Duplicates := dupIgnore;
 end;
 
 destructor TInbox.Destroy;
@@ -3022,6 +3014,7 @@ begin
   for I := 0 to FItems.Count - 1 do
     TObject(FItems[I]).Free;
   FItems.Free;
+  FCancelled.Free;
   FEvent.Free;
   FLock.Free;
   inherited;
@@ -3105,6 +3098,46 @@ begin
       if (TD is TJSONObject) and (TJSONObject(TD).Get('uri', '') = Uri) then
         Exit(True);
     end;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+{ a cancel is kept only for a request still waiting: a request being handled or answered is not cancelled anyway }
+procedure TInbox.Cancel(Id: TJSONData);
+var
+  I: Integer;
+  M: TJSONData;
+  Key: string;
+begin
+  Key := IdKey(Id);
+  FLock.Enter;
+  try
+    for I := 0 to FItems.Count - 1 do
+    begin
+      M := TJSONData(FItems[I]);
+      if (M is TJSONObject) and (TJSONObject(M).Find('method') <> nil) and (TJSONObject(M).Find('id') <> nil) and
+          (IdKey(TJSONObject(M).Find('id')) = Key) then
+      begin
+        FCancelled.Add(Key);
+        Exit;
+      end;
+    end;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TInbox.TakeCancelled(Id: TJSONData): Boolean;
+var
+  I: Integer;
+begin
+  FLock.Enter;
+  try
+    I := FCancelled.IndexOf(IdKey(Id));
+    Result := I >= 0;
+    if Result then
+      FCancelled.Delete(I);
   finally
     FLock.Leave;
   end;
@@ -3200,27 +3233,6 @@ begin
     jtString: Result := D.AsString <> '';
     jtArray, jtObject: Result := D.Count > 0;
     else Result := True;
-  end;
-end;
-
-function IdKey(D: TJSONData): string;
-begin
-  if D = nil then
-    Exit('null');
-  case D.JSONType of
-    jtNumber:
-      if Frac(D.AsFloat) = 0 then
-        Result := 'n' + IntToStr(D.AsInt64)
-      else
-        Result := 'f' + D.AsString;
-    jtString: Result := 's' + D.AsString;
-    jtBoolean:
-      if D.AsBoolean then
-        Result := 'n1'
-      else
-        Result := 'n0';
-    jtNull: Result := 'null';
-    else Result := 'x' + D.AsJSON;
   end;
 end;
 
@@ -3334,10 +3346,6 @@ begin
   FGraveBounds := TObjectList.Create(True);
   FGraveProvs := TObjectList.Create(True);
   FGraveMisc := TObjectList.Create(True);
-  FCancelLock := TCriticalSection.Create;
-  FCancelled := TStringList.Create;
-  FCancelled.Sorted := True;
-  FCancelled.Duplicates := dupIgnore;
 end;
 
 destructor TServer.Destroy;
@@ -3364,14 +3372,30 @@ begin
   FGraveBounds.Free;
   FGraveProvs.Free;
   FGraveMisc.Free;
-  FCancelled.Free;
-  FCancelLock.Free;
   if FReader <> nil then
   begin
     FReader.WaitFor;
     FReader.Free;
   end;
   inherited;
+end;
+
+function TServer.Tpl: string;
+begin
+  Result := Toolchain.Tpl;
+end;
+
+function TServer.FpcDir: string;
+begin
+  if FpcProject then
+    Result := Toolchain.Dir
+  else
+    Result := '';
+end;
+
+function TServer.FpcProject: Boolean;
+begin
+  Result := Toolchain.Kind = tcFpc;
 end;
 
 procedure TServer.Bury;
@@ -3384,16 +3408,13 @@ end;
 procedure TServer.DropProvider(P: TProvider);
 var
   I: Integer;
-  Keep: TStrMap;
 begin
-  Keep := TStrMap.Create;
-  for I := 0 to BoundCache.Count - 1 do
+  for I := BoundCache.Count - 1 downto 0 do
     if TBound(BoundCache.At(I)).Prov = P then
-      FGraveBounds.Add(BoundCache.At(I))
-    else
-      Keep.Put(BoundCache.KeyAt(I), BoundCache.At(I));
-  BoundCache.Free;
-  BoundCache := Keep;
+    begin
+      FGraveBounds.Add(BoundCache.At(I));
+      BoundCache.Remove(BoundCache.KeyAt(I));
+    end;
   FGraveProvs.Add(P);
 end;
 
@@ -3447,27 +3468,12 @@ end;
 
 procedure TServer.Cancel(Id: TJSONData);
 begin
-  FCancelLock.Enter;
-  try
-    FCancelled.Add(IdKey(Id));
-  finally
-    FCancelLock.Leave;
-  end;
+  Inbox.Cancel(Id);
 end;
 
 function TServer.IsCancelled(Id: TJSONData): Boolean;
-var
-  I: Integer;
 begin
-  FCancelLock.Enter;
-  try
-    I := FCancelled.IndexOf(IdKey(Id));
-    Result := I >= 0;
-    if Result then
-      FCancelled.Delete(I);
-  finally
-    FCancelLock.Leave;
-  end;
+  Result := Inbox.TakeCancelled(Id);
 end;
 
 function TServer.Run: Integer;
@@ -3816,6 +3822,8 @@ begin
     begin
       DropProvider(Stale.Prov);
       Stale.Prov := Result;
+      ProvCache.Extract(Stale);
+      ProvCache.Add(Stale);
     end
     else
     begin
@@ -3978,7 +3986,7 @@ begin
   Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path, Prov.DefaultDialect);
   try
     Result := DiagnosticsFor(Doc.Text, Res);
-    AddAll(Result, InactiveHints(Res, SplitNL(Doc.Text)));
+    AddAll(Result, InactiveHints(Res, SplitLines(Doc.Text)));
   finally
     Res.Free;
   end;
@@ -4447,7 +4455,7 @@ begin
   Result := False;
 end;
 
-procedure TServer.RefreshDependents(Changed: TDoc; OnlyUnits: Boolean; OnlyIncludes: Boolean);
+procedure TServer.RefreshDependents(Changed: TDoc; OnlyIncludes: Boolean);
 var
   Name: string;
   I: Integer;
@@ -4695,11 +4703,6 @@ begin
           + 'Pascal (source/rtl, units) - Free Pascal assumed. ', [JStr(Opts, 'toolchain')]);
     Toolchain := DefaultToolchain;
   end;
-  FpcProject := Toolchain.Kind = tcFpc;
-  Tpl := Toolchain.Tpl;
-  FpcDir := '';
-  if FpcProject then
-    FpcDir := Toolchain.Dir;
   StubDir := JStr(Opts, 'stubDir');
   if StubDir = '' then
     StubDir := GetEnvironmentVariable('FPLS_STUB_DIR');
@@ -4806,7 +4809,7 @@ begin
   Docs.Put(Doc.Uri, Doc);
   DropPending(Doc.Uri);
   Publish(Doc);
-  RefreshDependents(Doc, True, True);
+  RefreshDependents(Doc, True);
 end;
 
 function THandlerServer.OnDidChange(P: TJSONObject): TJSONData;
@@ -4839,7 +4842,7 @@ begin
   if UnitHead(Doc.Text) then
     RefreshDependents(Doc)
   else
-    RefreshDependents(Doc, True, True);
+    RefreshDependents(Doc, True);
 end;
 
 function THandlerServer.OnDidSave(P: TJSONObject): TJSONData;
@@ -4849,7 +4852,7 @@ begin
   Result := nil;
   Doc := TDoc(Docs.Get(JStr(JObj(P, 'textDocument'), 'uri')));
   if Doc <> nil then
-    RefreshDependents(Doc, False);
+    RefreshDependents(Doc);
 end;
 
 function THandlerServer.OnDidChangeWatchedFiles(P: TJSONObject): TJSONData;
@@ -4865,8 +4868,6 @@ var
   Uri: string;
   Closed: TDoc;
   B: TObject;
-  Keep: TStrMap;
-  I: Integer;
 begin
   Result := nil;
   Uri := JStr(JObj(P, 'textDocument'), 'uri');
@@ -4874,26 +4875,16 @@ begin
   B := BoundCache.Get(Uri);
   if B <> nil then
   begin
-    Keep := TStrMap.Create;
-    for I := 0 to BoundCache.Count - 1 do
-      if BoundCache.KeyAt(I) <> Uri then
-        Keep.Put(BoundCache.KeyAt(I), BoundCache.At(I));
-    BoundCache.Free;
-    BoundCache := Keep;
+    BoundCache.Remove(Uri);
     FGraveBounds.Add(B);
   end;
   Closed := TDoc(Docs.Get(Uri));
   if Closed <> nil then
   begin
-    Keep := TStrMap.Create;
-    for I := 0 to Docs.Count - 1 do
-      if Docs.KeyAt(I) <> Uri then
-        Keep.Put(Docs.KeyAt(I), Docs.At(I));
-    Docs.Free;
-    Docs := Keep;
+    Docs.Remove(Uri);
     FGraveMisc.Add(Closed);
     Notify('textDocument/publishDiagnostics', TJSONObject.Create(['uri', Uri, 'diagnostics', TJSONArray.Create]));
-    RefreshDependents(Closed, True, True);
+    RefreshDependents(Closed, True);
   end;
 end;
 
@@ -5101,7 +5092,7 @@ begin
   else
   begin
     try
-      DLines := SplitNL(Prov.ReadText(Path));
+      DLines := SplitLines(Prov.ReadText(Path));
     except
       on EStreamError do
         Exit(nil);
@@ -5871,7 +5862,7 @@ begin
     SetLength(Lab, Length(Lab) - 1);
   Params := SignatureParams(Lab);
   Note := '';
-  Parts := SplitNL(Rest);
+  Parts := SplitLines(Rest);
   for X in Parts do
     if StripSpace(X) <> '' then
     begin
@@ -5979,7 +5970,7 @@ begin
   if Params = nil then
     Exit(nil);
   Note := '';
-  Parts := SplitNL(Rest);
+  Parts := SplitLines(Rest);
   for X in Parts do
     if StripSpace(X) <> '' then
     begin
@@ -6271,7 +6262,7 @@ end;
 function ReadLinesOf(Prov: TProvider; const Path: string; out Lines: TStringArray): Boolean;
 begin
   try
-    Lines := SplitNL(Prov.ReadText(Path));
+    Lines := SplitLines(Prov.ReadText(Path));
     Result := True;
   except
     on EStreamError do
@@ -7031,7 +7022,7 @@ begin
   Res := Parse(Doc.Text);
   Arr := TJSONArray.Create;
   try
-    Lines := SplitNL(Doc.Text);
+    Lines := SplitLines(Doc.Text);
     Ps := P.Find('positions');
     if Ps is TJSONArray then
       for I := 0 to Ps.Count - 1 do
@@ -7623,7 +7614,7 @@ begin
     end;
   end;
   Result := TJSONObject.Create(['data',
-      SemanticData(Bound.Res, Bound.Binder, SplitNL(Doc.Text), First, HasLast, Last)]);
+      SemanticData(Bound.Res, Bound.Binder, SplitLines(Doc.Text), First, HasLast, Last)]);
 end;
 
 initialization
