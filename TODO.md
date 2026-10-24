@@ -8,7 +8,6 @@
   `tests/tsemafpc.pas`, `ObjFpcWithFpc` — выполниться, а не быть пропущенными.
 - В git лежат бинарники Borland (`testdata/TURBO.TPL`, `GRAPH.TPU`, `python/samples/OBJECTS.TPU`, `VIEWS.TPU`):
   если репозиторий публичный — вопрос лицензии.
-- 4 файла RTL / FCL форматируются дольше 20 секунд.
 
 ## Устройство
 - Биндер переписывает `Tok.Text` (`TBinder.Rewrite`) при любой привязке, не только при нормализации; `ValuePeek`

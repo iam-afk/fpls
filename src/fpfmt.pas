@@ -272,19 +272,23 @@ end;
 
 function Cuts(const S: string; Depth: Integer): TCuts;
 var
-  I, N, J: SizeInt;
+  I, N, J, Counted, Chars: SizeInt;
   C: Char;
 
 procedure Add(At: SizeInt; Rank: Integer);
 begin
+  Inc(Chars, Utf8Length(S, Counted + 1, At));
+  Counted := At;
   SetLength(Result, Length(Result) + 1);
   Result[High(Result)].Pos := At;
-  Result[High(Result)].CharPos := Utf8Length(S, 1, At);
+  Result[High(Result)].CharPos := Chars;
   Result[High(Result)].Depth := Depth;
   Result[High(Result)].Rank := Rank;
 end;
 begin
   Result := nil;
+  Counted := 0;
+  Chars := 0;
   N := Length(S);
   I := 0;
   while I < N do
@@ -349,13 +353,15 @@ begin
   end;
 end;
 
+{ the current line is Indent spaces + Line[P..]; cuts are looked for in a window of it, wide enough for every cut
+  within Width, and widened only while it has no cut to take }
 function WrapLine(const Line: string; Width: Integer; Step: Integer): TStringArray;
 var
-  Cur, Next, Rest: string;
-  D0, Base, Ind: SizeInt;
+  Win: string;
+  P, Indent, Rem, CurChars, D0, Base, Ind, WinBytes, Trusted, RS, Lead, NewRem: SizeInt;
   All, Fit, Good: TCuts;
   C, Pick: TCut;
-  Found: Boolean;
+  Found, Whole: Boolean;
 
 function Better(const A, B: TCut): Boolean;
 begin
@@ -371,30 +377,54 @@ begin
   SetLength(A, Length(A) + 1);
   A[High(A)] := X;
 end;
+
+function SpacesAt(I: SizeInt): SizeInt;
+begin
+  Result := 0;
+  while (I + Result <= Length(Line)) and (Line[I + Result] = ' ') do
+    Inc(Result);
+end;
 begin
   Result := nil;
-  Cur := Line;
+  P := 1;
+  Indent := 0;
+  Rem := CharLen(Line);
   D0 := 0;
   Base := LeadingSpaces(Line);
-  while CharLen(Cur) > Width do
+  WinBytes := (Width + 16) * 4;
+  while Indent + Rem > Width do
   begin
-    Ind := LeadingSpaces(Cur);
-    All := nil;
-    for C in Cuts(Cur, D0) do
-      if C.CharPos > Ind then
-        Push(All, C);
-    Fit := nil;
-    Good := nil;
-    for C in All do
-    begin
-      Rest := Copy(Cur, C.Pos + 1, MaxInt);
-      if (C.CharPos <= Width) and ((C.Rank = 0) or (Base + Step + CharLen(Rest) - LeadingSpaces(Rest) <= Width)) then
+    CurChars := Indent + Rem;
+    repeat
+      Win := StringOfChar(' ', Indent) + Copy(Line, P, WinBytes);
+      Whole := P + WinBytes > Length(Line);
+      if Whole then
+        Trusted := Length(Win)
+      else
+        Trusted := Length(Win) - 8;
+      Ind := LeadingSpaces(Win);
+      All := nil;
+      for C in Cuts(Win, D0) do
+        if (C.CharPos > Ind) and (C.Pos <= Trusted) then
+          Push(All, C);
+      Fit := nil;
+      Good := nil;
+      Found := False;
+      for C in All do
       begin
-        Push(Fit, C);
-        if C.CharPos >= Ind + 24 then
-          Push(Good, C);
+        RS := P + C.Pos - Indent;
+        if (C.CharPos <= Width) and ((C.Rank = 0) or (Base + Step + CurChars - C.CharPos - SpacesAt(RS) <= Width)) then
+        begin
+          Push(Fit, C);
+          if C.CharPos >= Ind + 24 then
+            Push(Good, C);
+        end;
+        Found := Found or (C.Rank = 0);
       end;
-    end;
+      if (Fit <> nil) or Found or Whole then
+        Break;
+      WinBytes := WinBytes * 2;
+    until False;
     Found := False;
     if Good <> nil then
     begin
@@ -421,15 +451,18 @@ begin
         end;
     if not Found then
       Break;
-    Rest := Copy(Cur, Pick.Pos + 1, MaxInt);
-    Next := StringOfChar(' ', Base + Step) + Copy(Rest, LeadingSpaces(Rest) + 1, MaxInt);
-    if CharLen(Next) >= CharLen(Cur) then
+    RS := P + Pick.Pos - Indent;
+    Lead := SpacesAt(RS);
+    NewRem := Rem - (Pick.CharPos - Indent) - Lead;
+    if Base + Step + NewRem >= CurChars then
       Break;
-    PushStr(Result, TrimSpacesRight(Copy(Cur, 1, Pick.Pos)));
-    Cur := Next;
+    PushStr(Result, TrimSpacesRight(StringOfChar(' ', Indent) + Copy(Line, P, Pick.Pos - Indent)));
+    P := RS + Lead;
+    Indent := Base + Step;
+    Rem := NewRem;
     D0 := Pick.Depth;
   end;
-  PushStr(Result, Cur);
+  PushStr(Result, StringOfChar(' ', Indent) + Copy(Line, P, MaxInt));
 end;
 
 { trivia }

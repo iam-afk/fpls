@@ -26,6 +26,7 @@ type
     procedure TestTP7StyleIsUnchanged;
     procedure TestTP7ManualBreaks;
     procedure TestCaseBranchAfterConditional;
+    procedure TestLongConstantWrapsInLinearTime;
   end;
 
 implementation
@@ -225,6 +226,26 @@ begin
   AssertEquals(Src, Fmt(Src));
   AssertEquals(StringReplace(Src, 'program p;'#10#10, ProgHead, []),
       Fmt(StringReplace(Src, 'program p;'#10#10, ProgHead, [])));
+end;
+
+procedure TFpcFormatTest.TestLongConstantWrapsInLinearTime;
+var
+  Src, Out_: string;
+  I: Integer;
+  Start: QWord;
+begin
+  Src := Header + 'interface'#10#10'const'#10'  Map: array [0..2999] of TR = (';
+  for I := 0 to 2999 do
+  begin
+    if I > 0 then
+      Src := Src + ','#10;
+    Src := Src + '  (Code: ' + IntToStr(I) + '; Flag: umfNoInfo; Reserved: 0)';
+  end;
+  Src := Src + ');'#10#10'implementation'#10#10'end.'#10;
+  Start := GetTickCount64;
+  Out_ := Fmt(Src);
+  AssertTrue('took ' + IntToStr(GetTickCount64 - Start) + ' ms', GetTickCount64 - Start < 5000);
+  AssertEquals(Out_, Fmt(Out_));
 end;
 
 initialization
