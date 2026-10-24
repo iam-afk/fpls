@@ -690,6 +690,7 @@ type
     procedure EmitPart(Part: TNode);
     procedure EmitInit(Init: TNode);
     procedure EmitProgram(P: TNode);
+    procedure EmitIgnored(N: TNode);
   public
     constructor Create(ARes: TParseResult; AWidth: Integer; AWarnings: TStrings);
     function Run: string;
@@ -922,6 +923,16 @@ end;
 function IsLineComment(T: TToken): Boolean;
 begin
   Result := (T.Kind = tkComment) and (Copy(T.Text, 1, 2) = '//');
+end;
+
+function HasConditional(T: TToken): Boolean;
+var
+  L: TToken;
+begin
+  for L in T.Leading do
+    if not L.Active or (CondKind(L) <> ckNone) then
+      Exit(True);
+  Result := False;
 end;
 
 function HasLineComment(T: TToken): Boolean;
@@ -2159,21 +2170,26 @@ procedure TFormatter.EmitAsm(A: TNode; Indent: Integer; const Term: string);
 var
   Toks: TTokens;
   AsmTok, EndTok: TToken;
-  Start, I: SizeInt;
-  RawText, First: string;
+  Start, I, Last: SizeInt;
+  RawText, First, Regs: string;
   Parts: TStringArray;
   HasEnd: Boolean;
 begin
   Toks := A.Tokens;
   AsmTok := Toks[0];
-  EndTok := Toks[High(Toks)];
+  Last := High(Toks);
+  while (Last > 0) and (Toks[Last].Lower <> 'end') do
+    Dec(Last);
+  if Last = 0 then
+    Last := High(Toks);
+  EndTok := Toks[Last];
   HasEnd := EndTok.Lower = 'end';
   Start := AsmTok.Pos + Length(AsmTok.Text);
   if HasEnd then
     RawText := Copy(Res.Source, Start, EndTok.Pos - Start)
   else
     RawText := Copy(Res.Source, Start, MaxInt);
-  for I := 1 to High(Toks) do
+  for I := 1 to Last do
     MarkUsed(Toks[I]);
   Parts := SplitLines(RawText);
   First := StripSpace(Parts[0]);
@@ -2187,7 +2203,13 @@ begin
   begin
     if (Count > 0) and (StripSpace(LastLine) = '') then
       Dec(Count);
-    Line(Indent, EndTok.Text + Term);
+    Regs := '';
+    for I := Last + 1 to High(Toks) do
+      if (I = Last + 1) or (Toks[I - 1].Text = ',') then
+        Regs := Regs + ' ' + Tx(Toks[I])
+      else
+        Regs := Regs + Tx(Toks[I]);
+    Line(Indent, EndTok.Text + Regs + Term);
   end;
 end;
 
@@ -2274,7 +2296,7 @@ begin
   if HasElse then
   begin
     Lead(K[4], Indent, False);
-    if IsNode(K[5], nkIf) then
+    if IsNode(K[5], nkIf) and not (Fpc and HasConditional(FirstTok(K[5]))) then
     begin
       Lead(K[5], Indent, False, False, True);
       EmitIf(Nd(K[5]), Indent, Term, Tok(K[4]).Text + ' ');
@@ -2645,7 +2667,8 @@ procedure TFormatter.CheckTokens(const Output: string);
 var
   A, B: TTokens;
 
-  procedure Expand(const Tokens: TTokens; Kinds: TTokenKindSet; out Keys: TStringArray; out Owners: TTokens);
+  procedure Expand(const Tokens: TTokens; Kinds: TTokenKindSet; Conds: Boolean; out Keys: TStringArray;
+    out Owners: TTokens);
   var
     T: TToken;
     C: Char;
@@ -2653,7 +2676,7 @@ var
     Keys := nil;
     Owners := nil;
     for T in Tokens do
-      if not (T.Kind in Kinds) or (T.Text = ';') then
+      if (not (T.Kind in Kinds) or (T.Text = ';')) and not (Conds and (CondKind(T) <> ckNone)) then
         Continue
       else if T.Kind = tkSym then
         for C in T.Text do
@@ -2668,14 +2691,14 @@ var
       end;
   end;
 
-  procedure Compare(Kinds: TTokenKindSet);
+  procedure Compare(Kinds: TTokenKindSet; Conds: Boolean);
   var
     KA, KB: TStringArray;
     TA, TB: TTokens;
     I: SizeInt;
   begin
-    Expand(A, Kinds, KA, TA);
-    Expand(B, Kinds, KB, TB);
+    Expand(A, Kinds, Conds, KA, TA);
+    Expand(B, Kinds, Conds, KB, TB);
     for I := 0 to High(KA) do
       if I > High(KB) then
         raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA[I])])
@@ -2689,8 +2712,8 @@ begin
   A := Lex(Res.Source, Res.Dialect);
   B := Lex(Output, Res.Dialect);
   try
-    Compare([tkComment, tkDirective]);
-    Compare([Low(TTokenKind)..High(TTokenKind)] - Trivia - [tkEOF]);
+    Compare([tkComment, tkDirective], False);
+    Compare([Low(TTokenKind)..High(TTokenKind)] - Trivia - [tkEOF], True);
   finally
     FreeTokens(A);
     FreeTokens(B);
@@ -2731,14 +2754,6 @@ begin
         EmitPart(Nd(K[I]));
       nkInitSection, nkFinalSection:
         EmitInit(Nd(K[I]));
-      nkIgnored:
-        begin
-          AppendLast(Tx(K[I - 1]));
-          Raw(Copy(Res.Source, FirstTok(K[I]).Pos, MaxInt));
-          for X in Nd(K[I]).Tokens do
-            MarkUsed(X);
-          Exit;
-        end;
       nkError:
         raise EFormatError.Create('syntax error');
     end;
@@ -2841,6 +2856,30 @@ begin
       raise EFormatError.Create('syntax error');
 end;
 
+procedure TFormatter.EmitIgnored(N: TNode);
+var
+  T: TToken;
+  Text: string;
+  P: SizeInt;
+begin
+  T := FirstTok(N);
+  Text := JoinText(T.Leading) + Copy(Res.Source, T.Pos, MaxInt);
+  for T in N.Tokens do
+    MarkUsed(T);
+  MarkUsed(Res.Sig[High(Res.Sig)]);
+  while (Text <> '') and (Text[Length(Text)] in [#10, #13, #26]) do
+    SetLength(Text, Length(Text) - 1);
+  P := 1;
+  while (P <= Length(Text)) and not (Text[P] in [#13, #10]) do
+    Inc(P);
+  if Trim(Copy(Text, 1, P - 1)) <> '' then
+    AppendLast(' ' + Trim(Copy(Text, 1, P - 1)));
+  if (P < Length(Text)) and (Text[P] = #13) and (Text[P + 1] = #10) then
+    Inc(P);
+  if P < Length(Text) then
+    Raw(Copy(Text, P + 1, MaxInt));
+end;
+
 function TFormatter.Run: string;
 var
   Root: TObject;
@@ -2855,7 +2894,10 @@ begin
     EmitProgram(Nd(Root))
   else
     raise EFormatError.Create('unsupported file structure');
-  Lead(Res.Sig[High(Res.Sig)], 0, False);
+  if (Length(Res.Tree.Kids) > 1) and IsNode(Res.Tree.Kids[1], nkIgnored) then
+    EmitIgnored(Nd(Res.Tree.Kids[1]))
+  else
+    Lead(Res.Sig[High(Res.Sig)], 0, False);
   Result := JoinStr(Wrapped, Eol);
   Src := Res.Source;
   Body := Src;

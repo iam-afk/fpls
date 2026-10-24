@@ -19,6 +19,9 @@ type
     procedure TestWrapping;
     procedure TestManualBreaks;
     procedure TestLineComments;
+    procedure TestAsmRegisters;
+    procedure TestTextAfterEnd;
+    procedure TestElseIfAcrossConditional;
     procedure TestUsesWithConditionals;
     procedure TestTP7StyleIsUnchanged;
   end;
@@ -161,6 +164,28 @@ begin
   AssertEquals(Header + 'interface'#10#10 + Variant + 'implementation'#10#10'end.'#10,
     Fmt(Header + 'interface'#10#10'type'#10'  TS = record'#10'    case Integer of'#10'      0: ('#10 +
     '        A: Integer; // count'#10'      );'#10'  end;'#10#10'implementation'#10#10'end.'#10));
+end;
+
+procedure TFpcFormatTest.TestAsmRegisters;
+const
+  Src = 'program p;'#10#10'{$mode objfpc}{$H+}'#10#10'begin'#10'  if X then'#10'    asm'#10'      nop'#10 +
+    '    end [''eax'',''ecx'']'#10'  else'#10'    Y := 1;'#10'end.'#10;
+begin
+  AssertEquals(StringReplace(Src, '''eax'',''ecx''', '''eax'', ''ecx''', []), Fmt(Src));
+end;
+
+procedure TFpcFormatTest.TestTextAfterEnd;
+begin
+  AssertEquals('program p;'#10#10'{$mode objfpc}{$H+}'#10#10'begin'#10'end. // done'#10#10'{ notes }'#10'end.'#10,
+    Fmt('program p;'#10#10'{$mode objfpc}{$H+}'#10#10'begin'#10'end. // done'#10#10'{ notes }'#10'end.'#10));
+end;
+
+procedure TFpcFormatTest.TestElseIfAcrossConditional;
+begin
+  AssertEquals('program p;'#10#10'{$mode objfpc}{$H+}'#10#10'begin'#10'  if A then'#10'    B'#10'  else'#10 +
+    '{$ifdef X}'#10'  C;'#10'{$else}'#10'    if D then'#10'      E;'#10'{$endif}'#10'end.'#10,
+    Fmt('program p;'#10#10'{$mode objfpc}{$H+}'#10#10'begin'#10'  if A then B else'#10'  {$ifdef X}'#10 +
+    '  C;'#10'  {$else}'#10'  if D then E;'#10'  {$endif}'#10'end.'#10));
 end;
 
 procedure TFpcFormatTest.TestUsesWithConditionals;
