@@ -72,6 +72,7 @@ type
     Source: string;
     Dialect: TDialect;
     MacroNames: TStringArray;
+    ScopedEnums: TTokens;
     Approximate: Boolean;
     MaybeNames: TStringList;
     constructor Create;
@@ -818,6 +819,7 @@ type
 var
   Defs: TStringList;
   Switches: array['A'..'Z'] of Char;
+  Scoped: Boolean;
   Stack: array of TCond;
   Active: Boolean;
   Pending: TTokens;
@@ -1078,6 +1080,9 @@ var
                 end;
               dkSwitch:
                 ApplySwitches(Arg);
+              dkOther:
+                if Active and (Dialect <> dlTP7) and (Pos('SCOPEDENUMS', UpperText(T.Text)) in [3, 4]) then
+                  Scoped := (Pos(' ON', UpperText(T.Text)) > 0) or (Pos('+', T.Text) > 0);
             end;
         end;
         if Own then
@@ -1110,6 +1115,8 @@ var
           T.Leading := Pending;
           Pending := nil;
         end;
+        if Scoped and (Res <> nil) and (T.Text = '(') then
+          AddToken(Res.ScopedEnums, T);
         AddSig(T);
       end;
     end;
@@ -1133,6 +1140,7 @@ begin
     for D in Defines do
       Defs.Add(UpperText(D));
     FillChar(Switches, SizeOf(Switches), 0);
+    Scoped := False;
     ApplySwitches('A+B-D+E+F-G-I+L+N-O-P-Q-R-S+T-V+X+Y+');
     Feed(Tokens, [Path], nil);
   finally

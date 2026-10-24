@@ -133,6 +133,27 @@ class ObjFpcWithFpc(FpcBase):
             st, en = r['range']['start']['character'], r['range']['end']['character']
             self.assertEqual(text[st:en].lower(), word.lower(), (method, text))
 
+    def test_definition_picks_the_overload_by_argument_types(self):
+        c = self.start_fpc()
+        src = ('program p;\n{$mode objfpc}{$H+}\n'
+               'procedure F(A: Integer); overload; begin end;\n'
+               'procedure F(const S: string); overload; begin end;\n'
+               'procedure G(A: Int64); overload; begin end;\n'
+               'procedure G(A: QWord); overload; begin end;\n'
+               'var S: string;\nbegin\n  F(S);\n  F(1);\n  G(1);\nend.\n')
+        u = c.open(os.path.join(self.ws, 'p.pas'), src)
+        self.diags(c, u)
+        r = c.request('textDocument/definition', self.at(u, 8, 2))['result']
+        r = r[0] if isinstance(r, list) else r
+        self.assertEqual((r['uri'], r['range']['start']['line']), (u, 3))
+        r = c.request('textDocument/definition', self.at(u, 9, 2))['result']
+        r = r[0] if isinstance(r, list) else r
+        self.assertEqual((r['uri'], r['range']['start']['line']), (u, 2))
+        r = c.request('textDocument/definition', self.at(u, 10, 2))['result']
+        self.assertEqual(sorted(x['range']['start']['line'] for x in r), [4, 5])
+        h = c.request('textDocument/signatureHelp', self.at(u, 8, 4))['result']
+        self.assertEqual(h['activeSignature'], 1)
+
     def test_references_and_rename_across_files(self):
         self.write_utf8('u.pas', UNIT)
         c = self.start_fpc()

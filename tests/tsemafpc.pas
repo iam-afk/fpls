@@ -19,6 +19,7 @@ type
     function Names(const Toks: TTokens): string;
     function Target(const Text: string; N: Integer = 1): TSym;
     function DeclLine(const Text: string; N: Integer = 1): Integer;
+    function Occurrence(const Text: string; N: Integer): TToken;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -26,6 +27,8 @@ type
     procedure TestPortSourcesHaveNoUnknownNames;
     procedure TestClassMembersInMethods;
     procedure TestOverloads;
+    procedure TestOverloadsByArgumentTypes;
+    procedure TestScopedEnums;
     procedure TestHelpersNestedTypesAndGenerics;
     procedure TestStatementScopes;
     procedure TestUnknownNamesAreStillReported;
@@ -97,7 +100,7 @@ begin
   Result := Trim(Result);
 end;
 
-function TFpcSemaTest.Target(const Text: string; N: Integer): TSym;
+function TFpcSemaTest.Occurrence(const Text: string; N: Integer): TToken;
 var
   T: TToken;
 begin
@@ -106,10 +109,15 @@ begin
     begin
       Dec(N);
       if N = 0 then
-        Exit(TSym(FBinder.Refs.Get(T)));
+        Exit(T);
     end;
   Fail('no occurrence of ' + Text);
   Result := nil;
+end;
+
+function TFpcSemaTest.Target(const Text: string; N: Integer): TSym;
+begin
+  Result := TSym(FBinder.Refs.Get(Occurrence(Text, N)));
 end;
 
 function TFpcSemaTest.DeclLine(const Text: string; N: Integer): Integer;
@@ -218,6 +226,58 @@ begin
   AssertEquals(5, Target('Sum', 3).Tok.Line);
   AssertEquals(4, Target('Sum', 4).Tok.Line);
   AssertEquals(5, Target('Sum', 5).Tok.Line);
+end;
+
+procedure TFpcSemaTest.TestOverloadsByArgumentTypes;
+var
+  Alts: TOverloads;
+begin
+  Bind('program p;'#10 + Header + 'uses SysUtils;'#10 +
+    'type TBase = class end; TKid = class(TBase) end; TColor = (Red, Green);'#10 +
+    'procedure F(A: Integer); overload; begin end;'#10 +
+    'procedure F(const S: string); overload; begin end;'#10 +
+    'procedure F(O: TBase); overload; begin end;'#10 +
+    'procedure F(C: TColor); overload; begin end;'#10 +
+    'procedure F(X: Double; Y: Boolean); overload; begin end;'#10 +
+    'procedure F(X: Double; Y: TColor); overload; begin end;'#10 +
+    'procedure G(A: Int64); overload; begin end;'#10 +
+    'procedure G(A: QWord); overload; begin end;'#10 +
+    'var I: Integer; S: string; K: TKid;'#10 +
+    'begin'#10 +
+    '  F(I); F(''abc''); F(S + ''x''); F(K); F(Green); F(nil); F(1.5, True); F(Length(S)); F(TBase(K)); F(2, Red);'#10 +
+    '  G(1); WriteLn(IntToStr(I));'#10 +
+    'end.');
+  AssertEquals('', Names(FBinder.Unresolved));
+  AssertEquals(5, DeclLine('F', 7));
+  AssertEquals(6, DeclLine('F', 8));
+  AssertEquals(6, DeclLine('F', 9));
+  AssertEquals(7, DeclLine('F', 10));
+  AssertEquals(8, DeclLine('F', 11));
+  AssertEquals(7, DeclLine('F', 12));
+  AssertEquals(9, DeclLine('F', 13));
+  AssertEquals(5, DeclLine('F', 14));
+  AssertEquals(7, DeclLine('F', 15));
+  AssertEquals(10, DeclLine('F', 16));
+  AssertEquals(115, DeclLine('IntToStr'));
+  AssertTrue(BaseName(Target('IntToStr').FileName) = 'sysstrh.inc');
+  AssertNull(FBinder.Overloads.Get(Occurrence('F', 7)));
+  Alts := TOverloads(FBinder.Overloads.Get(Occurrence('G', 3)));
+  AssertNotNull(Alts);
+  AssertEquals(2, Length(Alts.Syms));
+end;
+
+procedure TFpcSemaTest.TestScopedEnums;
+begin
+  Bind('program p;'#10 + Header + 'uses SysUtils;'#10 +
+    '{$SCOPEDENUMS ON}'#10'type TMode = (Read, Write);'#10'{$SCOPEDENUMS OFF}'#10'type TOld = (Up, Down);'#10 +
+    'var M: TMode; B: Boolean;'#10 +
+    'begin'#10 +
+    '  B := True; M := TMode.Write; WriteLn(Up);'#10 +
+    'end.');
+  AssertEquals('', Names(FBinder.Unresolved));
+  AssertTrue(Target('True').Tok = nil);
+  AssertTrue(Target('True').Kind = skConst);
+  AssertEquals(7, DeclLine('Up', 2));
 end;
 
 procedure TFpcSemaTest.TestHelpersNestedTypesAndGenerics;

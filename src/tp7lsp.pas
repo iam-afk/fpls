@@ -5216,8 +5216,11 @@ var
   Bound: TBound;
   Tok, Target: TToken;
   Pos_: TLspPos;
-  Sym: TSym;
+  Sym, Alt: TSym;
   Path: string;
+  Alts: TOverloads;
+  Arr: TJSONArray;
+  Loc: TJSONData;
 begin
   Doc := DocOf(P);
   Pos_ := PosOf(P);
@@ -5230,6 +5233,23 @@ begin
   Sym := RefOrDecl(Bound.Binder, Tok);
   if Sym = nil then
     Exit(nil);
+  Alts := TOverloads(Bound.Binder.Overloads.Get(Tok));
+  if Alts <> nil then
+  begin
+    Arr := TJSONArray.Create;
+    for Alt in Alts.Syms do
+    begin
+      if Alt.Tok = nil then
+        Continue;
+      if Definition and (Alt.ImplTok <> nil) then
+        Loc := Location(Doc, Prov, Bound.Lines, TokFile(Alt, Alt.ImplTok), Alt.ImplTok)
+      else
+        Loc := Location(Doc, Prov, Bound.Lines, Alt.FileName, Alt.Tok);
+      if Loc <> nil then
+        Arr.Add(Loc);
+    end;
+    Exit(Arr);
+  end;
   if Sym.Implicit then
   begin
     if (Sym.Owner = nil) or (Sym.Owner.Tok = nil) then
