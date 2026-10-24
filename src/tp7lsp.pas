@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, Contnrs, SysUtils, SyncObjs, fpjson, tp7lex, tp7parse, tp7sema, tp7fmt, tp7stub, tp7index, tp7types,
-  tp7maps, tp7os;
+  tp7maps, tp7os, tp7fpc;
 
 const
   ServerName = 'tp7ls';
@@ -131,6 +131,8 @@ type
     Docs: TStrMap;
     Roots: TStringArray;
     Tp7Dir, Tpl: string;
+    FpcDir: string;
+    FpcProject: Boolean;
     Stubs: TStubStore;
     BoundCache: TStrMap;
     ProvCache: TObjectList;
@@ -162,6 +164,8 @@ type
     procedure FlushDiagnostics(Force: Boolean = False);
     procedure DispatchMsg(Msg: TJSONObject);
     function IsObjFpcDoc(P: TJSONObject): Boolean;
+    function IsFpc(Doc: TDoc): Boolean;
+    function DialectOf(Doc: TDoc): TDialect;
     function Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
     function DocOf(P: TJSONObject; Required: Boolean = True): TDoc;
     function IsStub(const Path: string): Boolean;
@@ -171,6 +175,7 @@ type
     function DocKey(Doc: TDoc): string;
     procedure Publish(Doc: TDoc);
     function SyntaxDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
+    function FpcDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
     function Diagnose(Doc: TDoc): TJSONArray;
     function SemanticDiagnostics(Doc: TDoc; Bound: TBound; Prov: TProvider): TJSONArray;
     function UnusedItems(Doc: TDoc; Bound: TBound; Prov: TProvider): TObjectList;
@@ -3608,21 +3613,22 @@ var
   O: TDoc;
   Keys: TStringList;
   E, Stale: TProvEntry;
-  Found: Boolean;
+  Found, Fpc: Boolean;
 begin
   Dirs := nil;
+  Fpc := (FpcDir <> '') and IsFpc(Doc);
   if (Doc.Path <> '') and not IsStub(Doc.Path) then
     PushStr(Dirs, DirName(Doc.Path));
   for D in Roots do
     PushStr(Dirs, D);
-  if Tp7Dir <> '' then
+  if (Tp7Dir <> '') and not Fpc then
   begin
     U := ListCi(Tp7Dir, 'units');
     if U <> '' then
       PushStr(Dirs, U);
     PushStr(Dirs, Tp7Dir);
   end;
-  if Tpl <> '' then
+  if (Tpl <> '') and not Fpc then
   begin
     TplDir := DirName(Tpl);
     if LowerText(BaseName(TplDir)) = 'bin' then
@@ -3667,7 +3673,10 @@ begin
     Key := '';
     for K in Seen do
       Key := Key + K + #1;
-    Key := Key + #2 + Tpl + #2;
+    if Fpc then
+      Key := Key + #2 + 'fpc:' + FpcDir + #2
+    else
+      Key := Key + #2 + Tpl + #2;
     for I := 0 to Keys.Count - 1 do
     begin
       if Overlay.Get(Keys[I]) is TDoc then
@@ -3691,7 +3700,13 @@ begin
       Stale := E;
       Break;
     end;
-    Result := TProvider.Create(Uniq, Tpl, Index);
+    if Fpc then
+    begin
+      Result := TProvider.Create(Uniq, '', Index);
+      Result.UseFpc(FpcDir);
+    end
+    else
+      Result := TProvider.Create(Uniq, Tpl, Index);
     Result.Near := Doc.Path;
     for I := 0 to Overlay.Count - 1 do
       if Overlay.At(I) is TDoc then
@@ -3733,10 +3748,10 @@ begin
       Path := Key
     else
       Path := '';
-    Res := Parse(Text, DefaultDefines, Prov.IncludeResolver(Path), Path);
+    Res := Parse(Text, DefaultDefines, Prov.IncludeResolver(Path), Path, Prov.DefaultDialect);
   end
   else
-    Res := Parse(Text);
+    Res := Parse(Text, DefaultDefines, nil, '', Prov.DefaultDialect);
   B := nil;
   try
     B := TBinder.Create(Res, Prov);
@@ -3759,7 +3774,7 @@ begin
   Got := TBound(BoundCache.Get(Doc.Uri));
   if (Got <> nil) and (Got.Prov = Prov) and (Got.Text = Doc.Text) then
     Exit(Got);
-  Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path);
+  Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path, Prov.DefaultDialect);
   B := nil;
   try
     B := TBinder.Create(Res, Prov);
@@ -3823,6 +3838,53 @@ begin
   Flush_;
 end;
 
+function DefaultFpcDir: string;
+const
+  Places: array[0..2] of string = ('/usr/lib/fpc/3.2.2', '/usr/local/lib/fpc/3.2.2', '/usr/lib64/fpc/3.2.2');
+var
+  D: string;
+begin
+  for D in Places do
+    if IsDir(JoinPath(JoinPath(D, 'source'), 'rtl')) and IsDir(JoinPath(D, 'units')) then
+      Exit(D);
+  Result := '';
+end;
+
+function TServer.FpcDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
+var
+  Bound: TBound;
+  B: TBinder;
+  Tok: TToken;
+  Inc_: TInclude;
+  Blind: Boolean;
+  Seen: TPtrMap;
+begin
+  Bound := BindDoc(Doc, Prov);
+  Result := DiagnosticsFor(Doc.Text, Bound.Res);
+  AddAll(Result, InactiveHints(Bound.Res, Bound.Lines));
+  if Bound.Res.Diags <> nil then
+    Exit;
+  B := Bound.Binder;
+  Blind := (B.MissingUnits <> nil) or (Prov.Errors.Count > 0) or ((Prov.FpcLib <> nil) and
+    (Prov.FpcLib.Errors.Count > 0));
+  for Inc_ in Bound.Res.Includes do
+    if not Inc_.Resolved then
+      Blind := True;
+  if Blind then
+    Exit;
+  Seen := TPtrMap.Create;
+  try
+    for Tok in B.Unresolved do
+      if not Seen.Has(Tok) and (Tok.Kind = tkIdent) and (Tok.FileName = '') then
+      begin
+        Seen.Put(Tok, Tok);
+        Result.Add(DiagJSON(TokenRange(Tok, Bound.Lines), 1, Format('unknown identifier ''%s''', [Tok.Text])));
+      end;
+  finally
+    Seen.Free;
+  end;
+end;
+
 function TServer.SyntaxDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
 var
   Res: TParseResult;
@@ -3845,8 +3907,10 @@ begin
   if IsStub(Doc.Path) then
     Exit(TJSONArray.Create);
   Prov := ProviderFor(Doc);
-  if DetectDialect(Doc.Text) <> dlTP7 then
+  if IsFpc(Doc) and (FpcDir = '') then
     Exit(SyntaxDiagnostics(Doc, Prov));
+  if IsFpc(Doc) then
+    Exit(FpcDiagnostics(Doc, Prov));
   Bound := BindDoc(Doc, Prov);
   Result := DiagnosticsFor(Doc.Text, Bound.Res);
   AddAll(Result, InactiveHints(Bound.Res, Bound.Lines));
@@ -4392,6 +4456,24 @@ type
     function Semantic(P: TJSONObject; Ranged: Boolean): TJSONData;
   end;
 
+const
+  FpcRequests: array[0..5] of string = ('textDocument_definition', 'textDocument_declaration',
+    'textDocument_references', 'textDocument_documentHighlight', 'textDocument_prepareRename',
+    'textDocument_rename');
+
+function TServer.DialectOf(Doc: TDoc): TDialect;
+begin
+  if FpcProject then
+    Result := DetectDialect(Doc.Text, dlFpc)
+  else
+    Result := DetectDialect(Doc.Text);
+end;
+
+function TServer.IsFpc(Doc: TDoc): Boolean;
+begin
+  Result := DialectOf(Doc) <> dlTP7;
+end;
+
 function TServer.IsObjFpcDoc(P: TJSONObject): Boolean;
 var
   TD: TJSONObject;
@@ -4401,13 +4483,14 @@ begin
   if (TD = nil) or not JHas(TD, 'uri') then
     Exit(False);
   Doc := TDoc(Docs.Get(JStr(TD, 'uri')));
-  Result := (Doc <> nil) and (DetectDialect(Doc.Text) <> dlTP7);
+  Result := (Doc <> nil) and IsFpc(Doc);
 end;
 
 function TServer.Handle(const Method, Original: string; P: TJSONObject; IsRequest: Boolean): TJSONData;
 begin
   Result := nil;
-  if IsRequest and (Copy(Method, 1, 13) = 'textDocument_') and IsObjFpcDoc(P) then
+  if IsRequest and (Copy(Method, 1, 13) = 'textDocument_') and IsObjFpcDoc(P) and not ((FpcDir <> '') and
+    InList(Method, FpcRequests)) then
     Exit;
   case Method of
     'initialize': Result := OnInitialize(P);
@@ -4501,6 +4584,10 @@ begin
   Tp7Dir := JStr(Opts, 'tp7Dir');
   if Tp7Dir = '' then
     Tp7Dir := GetEnvironmentVariable('TP7_DIR');
+  FpcDir := JStr(Opts, 'fpcDir');
+  FpcProject := FpcDir <> '';
+  if not JHas(Opts, 'fpcDir') then
+    FpcDir := DefaultFpcDir;
   Bases := nil;
   if Tp7Dir <> '' then
     PushStr(Bases, Tp7Dir);
@@ -5980,10 +6067,11 @@ var
   Inside: Boolean;
   Extra: TProjectIndex;
   St: TStamp;
+  Fpc: Boolean;
 
   procedure Add(const AKey, AUri, AText: string);
   begin
-    if DetectDialect(AText) <> dlTP7 then
+    if (FpcProject or (DetectDialect(AText) <> dlTP7)) <> Fpc then
       Exit;
     SetLength(Result, Length(Result) + 1);
     Result[High(Result)].Key := AKey;
@@ -5993,6 +6081,7 @@ var
 
 begin
   Result := nil;
+  Fpc := IsFpc(Doc);
   Seen := TStrMap.Create;
   try
     Seen.Put(DocKey(Doc), Seen);
@@ -6037,7 +6126,10 @@ begin
       if St.Size > MaxScanBytes then
         Continue;
       try
-        Add(K, PathToUri(Path), ReadSource(Path));
+        if Fpc then
+          Add(K, PathToUri(Path), ReadFpcSource(Path))
+        else
+          Add(K, PathToUri(Path), ReadSource(Path));
       except
         on EStreamError do;
         on EInOutError do;
@@ -6269,11 +6361,24 @@ begin
   Result := Arr;
 end;
 
-procedure Renameable(Tok: TToken; Sym: TSym);
+function LibDirOf(Prov: TProvider): string;
+begin
+  if (Prov <> nil) and (Prov.Fpc <> nil) then
+    Result := Prov.Fpc.SourceDir
+  else
+    Result := '';
+end;
+
+procedure Renameable(Tok: TToken; Sym: TSym; const LibDir: string = '');
 var
   C: Char;
   Digits: Boolean;
 begin
+  if (Sym <> nil) and (LibDir <> '') and (Copy(AbsPath(Sym.FileName), 1, Length(LibDir) + 1) = LibDir + '/') then
+    raise ERequestError.Create(RequestFailed, 'cannot rename ' + Sym.Name +
+      ': it comes from the Free Pascal library');
+  if (Sym <> nil) and Sym.Implicit and (LowerText(Sym.Name) = 'result') then
+    raise ERequestError.Create(RequestFailed, 'cannot rename Result: it is the value a function returns');
   if Sym = nil then
     raise ERequestError.Create(RequestFailed, 'cannot rename ' + Tok.Text + ': it is not a declared name');
   if Sym.Kind = skLabel then
@@ -6362,7 +6467,7 @@ begin
   At := SymbolAt(P);
   if At.Tok = nil then
     Exit(nil);
-  Renameable(At.Tok, At.Sym);
+  Renameable(At.Tok, At.Sym, LibDirOf(At.Prov));
   Result := TJSONObject.Create(['range', RangeJSON(TokenRange(At.Tok, At.Bound.Lines)), 'placeholder', At.Sym.Name]);
 end;
 
@@ -6449,7 +6554,7 @@ begin
   Prov := ProviderFor(At.Doc, True);
   if At.Tok = nil then
     raise ERequestError.Create(RequestFailed, 'there is no identifier at this position');
-  Renameable(At.Tok, At.Sym);
+  Renameable(At.Tok, At.Sym, LibDirOf(At.Prov));
   if not IsIdent(New) or IsReserved(LowerText(New)) then
     raise ERequestError.Create(RequestFailed, PyRepr(New) + ' is not a valid identifier (or it is a reserved word)');
   if (At.Sym.Owner <> nil) and (At.Sym.Kind in [skField, skRoutine]) then
