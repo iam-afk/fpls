@@ -369,6 +369,7 @@ var
   LibImages_: TImages;
   LibLoader: TLoader;
   FpcLib_: TProvider;
+  Retired: TObjectList;
 
 { checked access: what a broken tree does to Python's indexing }
 function Kid(N: TObject; I: Integer): TObject;
@@ -759,6 +760,19 @@ begin
 end;
 
 { the library cache }
+{ superseded libraries stay alive: providers and their units still refer to them }
+procedure Retire(var Loader: TLoader; var Images: TImages);
+var
+  Im: TImage;
+begin
+  if Loader <> nil then
+    Retired.Add(Loader);
+  for Im in Images do
+    Retired.Add(Im);
+  Loader := nil;
+  Images := nil;
+end;
+
 procedure LoadLibrary(const Tpl: string; out Images: TImages; out Loader: TLoader);
 var
   St: TStamp;
@@ -768,8 +782,7 @@ begin
   Key := AbsPath(Tpl);
   if (LibLoader = nil) or (Key <> LibKey) or not SameStamp(St, LibStamp) then
   begin
-    FreeAndNil(LibLoader);
-    FreeImages(LibImages_);
+    Retire(LibLoader, LibImages_);
     LibImages_ := ReadImages(Tpl);
     LibLoader := TLoader.Create(LibImages_);
     LibKey := Key;
@@ -892,7 +905,8 @@ function FpcLibrary(const Root: string): TProvider;
 begin
   if (FpcLib_ <> nil) and (FpcLib_.Fpc.Root = ExcludeTrailingPathDelimiter(Root)) then
     Exit(FpcLib_);
-  FreeAndNil(FpcLib_);
+  if FpcLib_ <> nil then
+    Retired.Add(FpcLib_);
   FpcLib_ := TProvider.Create([]);
   FpcLib_.Fpc := TFpcInstall.Create(Root);
   FpcLib_.IsFpcLib := True;
@@ -4617,10 +4631,12 @@ initialization
   GlobalArena.Add(UncertainSym);
   EmptyTable := TSymTable.Create;
   GlobalArena.Add(EmptyTable);
+  Retired := TObjectList.Create(True);
 
 finalization
   FreeAndNil(FpcLib_);
   FreeAndNil(LibLoader);
   FreeImages(LibImages_);
+  Retired.Free;
   GlobalArena.Free;
 end.

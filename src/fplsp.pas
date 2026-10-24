@@ -3645,6 +3645,8 @@ begin
           raise ERequestError.Create(ServerNotInitialized, 'server not initialized');
         Exit;
       end;
+      if Initialized and (Method = 'initialize') then
+        raise ERequestError.Create(InvalidRequest, 'server is already initialized');
       if Shutdown and IsRequest then
         raise ERequestError.Create(InvalidRequest, 'server is shutting down');
       if IsRequest and IsCancelled(Id) then

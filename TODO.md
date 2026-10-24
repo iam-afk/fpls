@@ -1,22 +1,14 @@
 # Отложенное
 
-Замечания из обзора устройства (2026-10-24). Строки — на момент `a44f39a`.
+Замечания из обзора устройства (2026-10-24).
 
 ## Проверить
-- CI (`.github/workflows/ci.yml`): `apt install fpc` на Ubuntu кладёт модули в `/usr/lib/x86_64-linux-gnu/fpc/3.2.2`,
-  исходники — в `/usr/share/fpcsrc/3.2.2`; `DefaultFpcDir` (`src/fpchain.pas`) их не найдёт, и тесты FPC
-  (`tests/tfpc.pas` и др.), вероятно, ignored. Посмотреть в логе CI число ignored; если так — поставить исходники
-  и передать `FPLS_FPC` или научить `DefaultFpcDir` раскладке Debian.
+- CI после push: шаг «Free Pascal installation for the tests» должен пройти (раскладка Ubuntu: модули —
+  `/usr/lib/x86_64-linux-gnu/fpc/3.2.2`, исходники — `/usr/share/fpcsrc/3.2.2`), а `tests/tfpc.pas`,
+  `tests/tsemafpc.pas`, `ObjFpcWithFpc` — выполниться, а не быть пропущенными.
 - В git лежат бинарники Borland (`testdata/TURBO.TPL`, `GRAPH.TPU`, `python/samples/OBJECTS.TPU`, `VIEWS.TPU`):
   если репозиторий публичный — вопрос лицензии.
 - 4 файла RTL / FCL форматируются дольше 20 секунд.
-
-## Владение памятью
-- `LoadLibrary` (`src/fpsema.pas`) при изменении TURBO.TPL на диске освобождает старые `TLoader` / образы, а
-  провайдеры в `ProvCache` и их `TUnitInfo` на них ещё ссылаются. `FpcLibrary` так же освобождает `FpcLib_` при
-  другом корне. Освобождать через «кладбище» или держать ссылку в провайдере.
-- Повторный `initialize`: `Index.Free` / `Stubs.Free` при живых провайдерах в кеше (у них ссылка на `Index`),
-  `Roots` копится. Отвечать ошибкой на второй `initialize`.
 
 ## Устройство
 - Биндер переписывает `Tok.Text` (`TBinder.Rewrite`) при любой привязке, не только при нормализации; `ValuePeek`

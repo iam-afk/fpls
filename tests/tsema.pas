@@ -39,6 +39,7 @@ type
     procedure TestTpuFileAndSourceUnitInSearchPath;
     procedure TestMissingUnitIsReportedAndItsNamesStay;
     procedure TestLastUnitInUsesWins;
+    procedure TestChangedTplKeepsEarlierProviders;
   end;
   TUnitFilesTest = class(TSemaTestBase)
   published
@@ -75,7 +76,7 @@ type
 implementation
 
 uses
-  Classes, SysUtils, fpenc, fplex, fpparse, fpfmt, fpsema, tutil;
+  Classes, SysUtils, fpenc, fplex, fpparse, fpfmt, fpsema, fpos, tutil;
 
 function Sorted(const Tokens: TTokens): string;
 var
@@ -573,6 +574,43 @@ begin
         LowerText(FormatSource(ReadSource(DataFile('option.pas')), DefaultDefines, MaxWidth, nil, True, Prov)));
   finally
     Prov.Free;
+  end;
+end;
+
+procedure TUnitsTest.TestChangedTplKeepsEarlierProviders;
+var
+  D, Copy_: string;
+  Raw: RawByteString;
+  F: TFileStream;
+  A, B: TProvider;
+begin
+  Raw := ReadFileBytes(Tpl);
+  D := MakeTempDir;
+  try
+    Copy_ := JoinPath(D, 'TURBO.TPL');
+    F := TFileStream.Create(Copy_, fmCreate);
+    try
+      F.WriteBuffer(Raw[1], Length(Raw));
+    finally
+      F.Free;
+    end;
+    A := TProvider.Create([D], Copy_);
+    try
+      AssertTrue(A.Get('Crt').Exports_.Has('clrscr'));
+      FileSetDate(Copy_, DateTimeToFileDate(Now - 1));
+      B := TProvider.Create([D], Copy_);
+      try
+        AssertTrue(B.Get('Dos').Exports_.Has('findfirst'));
+        AssertTrue(A.Get('Dos').Exports_.Has('findfirst'));
+        AssertEquals('ClrScr', TSym(A.Get('Crt').Exports_.Get('clrscr')).Name);
+      finally
+        B.Free;
+      end;
+    finally
+      A.Free;
+    end;
+  finally
+    RemoveTree(D);
   end;
 end;
 

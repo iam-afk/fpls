@@ -236,6 +236,16 @@ class Lifecycle(Base):
         r = c.request('textDocument/formatting', {'textDocument': {'uri': 'file:///x.pas'}})
         self.assertEqual(r['error']['code'], -32002)
 
+    def test_second_initialize_is_rejected_and_changes_nothing(self):
+        c = self.start()
+        u = c.open(os.path.join(self.ws, 'a.pas'), 'program a;\nvar X: Integer;\nbegin\n  X := 1;\nend.\n')
+        pos = {'textDocument': {'uri': u}, 'position': {'line': 3, 'character': 2}}
+        self.assertEqual(c.request('textDocument/definition', pos)['result']['range']['start']['line'], 1)
+        r = c.request('initialize', {'processId': None, 'rootUri': None, 'capabilities': {}})
+        self.assertEqual(r['error']['code'], -32600)
+        c.change(u, 'program a;\nvar X: Integer;\nbegin\n  X := 2;\nend.\n', 2)
+        self.assertEqual(c.request('textDocument/definition', pos)['result']['range']['start']['line'], 1)
+
     def test_unknown_request_is_an_error_and_unknown_notification_is_ignored(self):
         c = self.start()
         self.assertEqual(c.request('foo/bar')['error']['code'], -32601)

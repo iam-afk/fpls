@@ -353,7 +353,7 @@ class Completion(Base):
         self.assertIsNone(self.comp('program a;\nprocedure |\nbegin end;\nbegin\nend.\n'))
 
     def test_capability(self):
-        c = self.start()
+        c = self.start(init=False)
         self.assertTrue(c.request('initialize', {'processId': None, 'rootUri': None, 'capabilities': {}})['result']
                         ['capabilities']['completionProvider']['triggerCharacters'] == ['.'])
 
