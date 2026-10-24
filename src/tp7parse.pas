@@ -846,6 +846,8 @@ var
   var
     Body, Name, Value: string;
     P: SizeInt;
+    Toks: TTokens;
+    Single: Boolean;
   begin
     if Copy(Text, 1, 1) = '{' then
       Body := Copy(Text, 3, Length(Text) - 3)
@@ -870,7 +872,10 @@ var
       MacroText := TStringList.Create;
       MacroText.CaseSensitive := True;
     end;
-    if (Value <> '') and (Value[1] in ['A'..'Z', 'a'..'z', '_']) and (Length(Lex(Value)) = 2) then
+    Toks := Lex(Value);
+    Single := Length(Toks) = 2;
+    FreeTokens(Toks);
+    if (Value <> '') and (Value[1] in ['A'..'Z', 'a'..'z', '_']) and Single then
       MacroText.Values[Name] := Value
     else if MacroText.IndexOfName(Name) >= 0 then
       MacroText.Delete(MacroText.IndexOfName(Name));
