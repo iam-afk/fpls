@@ -80,18 +80,16 @@ make            # build/fpls
 
 ## Разработка
 
-- `src/`, `tests/` — сервер на Free Pascal и его тесты (FPCUnit).
-- `python/` — исходный прототип на Python. Заморожен; протокольные тесты из него (`python/test_*.py`) — тесты
-  сервера (`make prototest`).
+- `src/`, `tests/` — сервер на Free Pascal и его тесты (FPCUnit); `tests/lsp/` — протокольные тесты на Python
+  (запускают `build/fpls` и говорят с ним через stdio, как редактор).
+- `samples/`, `testdata/` — образцы для тестов.
 - `nvim/` — плагин для Neovim.
-- `tools/compare.py` — сверка с прототипом; `tools/pyproto.py` — протокольные тесты против `build/fpls`.
+- `tools/fpccheck.py` — сверка диагностик с компилятором FPC.
 
 ```
 make test                  # тесты FPCUnit на образцах из testdata/ и файлах Borland Pascal из TP7=../TP
-make prototest             # протокольные тесты против build/fpls
+make lsptest               # протокольные тесты против build/fpls
 make leaks                 # тесты FPCUnit под heaptrc: утечек быть не должно
-make pytest                # тесты замороженного прототипа (справочно)
-make compare FILES="testdata python/samples"
 ```
 
 Правила и устройство кода — в [CLAUDE.md](CLAUDE.md).

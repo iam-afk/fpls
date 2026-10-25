@@ -50,7 +50,7 @@ end;
 
 function SampleDirs: TStringArray;
 begin
-  Result := [ExpandFileName(ExtractFilePath(ParamStr(0)) + '../python/samples')];
+  Result := [ExpandFileName(ExtractFilePath(ParamStr(0)) + '../samples')];
   if DataDir <> '' then
     Result := Concat(Result, [DataDir]);
 end;

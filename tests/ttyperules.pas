@@ -61,7 +61,7 @@ end;
 
 function SamplesDir: string;
 begin
-  Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + '../python/samples');
+  Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + '../samples');
 end;
 
 function GraphDir: string;

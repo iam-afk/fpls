@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Protocol tests of tp7lsp.py for object types and methods (the server runs as a subprocess).
-Run: python3 test_tp7oop.py [DIR_WITH_SAMPLES]   (DIR must contain TURBO.TPL and GRAPH.TPU, like test_tp7lsp.py)"""
+"""Protocol tests of object types and methods.
+Run: python3 tests/lsp/run.py DIR test_oop   (or this file with DIR; see test_lsp)"""
 import os
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_tp7lsp import Base, Definition, apply_edits, uri          # noqa: E402
+from test_lsp import Base, Definition, apply_edits, uri          # noqa: E402
 
 SRC = ('program a;\n'
        'uses Crt;\n'

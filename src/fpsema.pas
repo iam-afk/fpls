@@ -374,7 +374,7 @@ var
   FpcLib_: TProvider;
   Retired: TObjectList;
 
-{ checked access: what a broken tree does to Python's indexing }
+{ checked access: on a broken tree EBroken instead of garbage }
 function Kid(N: TObject; I: Integer): TObject;
 var
   K: TKids;

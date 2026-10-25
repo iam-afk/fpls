@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Protocol tests for tp7lsp.py: the server is started as a real subprocess and driven over its stdin/stdout with
-Content-Length framed JSON-RPC, exactly as an editor does.  Run: python3 test_tp7lsp.py [DIR_WITH_SAMPLES]
+"""Protocol tests of the server (build/fpls): it is started as a real subprocess and driven over its stdin/stdout with
+Content-Length framed JSON-RPC, exactly as an editor does.  Run: python3 tests/lsp/run.py DIR (all the suites) or
+python3 tests/lsp/test_lsp.py DIR.
 DIR must contain polsk.pas and polsk_formatted.pas; TURBO.TPL and GRAPH.TPU are looked for in DIR and in the Borland
 Pascal installation FPLS_TP7 (its BIN and UNITS): the tests that need them are skipped without them."""
 import json
 import os
 import pathlib
 import queue
-import random
+import re
 import shutil
 import subprocess
 import sys
@@ -15,12 +16,11 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
+import urllib.request
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-from tp7lsp import compute_edits, split_lines, utf16_len          # pure helpers
-
-SERVER = os.path.join(HERE, 'tp7lsp.py')
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SERVER = os.path.join(ROOT, 'build', 'fpls')
 D = sys.argv.pop(1) if len(sys.argv) > 1 and os.path.isdir(sys.argv[1]) else '/mnt/user-data/uploads'
 TP7 = os.environ.get('FPLS_TP7', '')
 
@@ -51,6 +51,19 @@ def uri(path):
     return pathlib.Path(path).as_uri()
 
 
+def uri_to_path(u):
+    return os.path.abspath(urllib.request.url2pathname(urllib.parse.urlparse(u).path))
+
+
+def utf16_len(s):
+    return len(s.encode('utf-16-le', 'surrogatepass')) // 2
+
+
+def split_lines(text):
+    """lines with their terminators, the line breaks LSP counts (CRLF, LF, lone CR)"""
+    return re.findall(r'[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+', text)
+
+
 def apply_edits(text, edits):
     """LSP semantics: positions are (line, UTF-16 column) in the ORIGINAL text."""
     lines = split_lines(text)
@@ -78,7 +91,7 @@ class Client:
     def __init__(self, env=None):
         e = dict(os.environ)
         e.update(env or {})
-        self.p = subprocess.Popen([sys.executable, SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.p = subprocess.Popen([SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, env=e)
         self.q = queue.Queue()
         self.seen = []
@@ -209,7 +222,7 @@ class Base(unittest.TestCase):
         tpl, graph = borland('TURBO.TPL'), borland('GRAPH.TPU')
         if cls.needs_tpl and not (tpl and graph):
             raise unittest.SkipTest('TURBO.TPL / GRAPH.TPU are neither in DIR nor in FPLS_TP7')
-        cls.tmp = tempfile.mkdtemp(prefix='tp7lsp_')
+        cls.tmp = tempfile.mkdtemp(prefix='fpls_')
         cls.ws = os.path.join(cls.tmp, 'ws')
         cls.stubs = os.path.join(cls.tmp, 'stubs')                 # generated stubs never go to the real cache
         cls.tp7 = os.path.join(cls.tmp, 'TP')
@@ -234,7 +247,7 @@ class Base(unittest.TestCase):
             c.close()
 
     def start(self, root='default', tp7='default', env=None, init=True):
-        c = Client(dict({'TP7LS_STUB_DIR': self.stubs, 'FPLS_STUB_DIR': self.stubs}, **(env or {})))
+        c = Client(dict({'FPLS_STUB_DIR': self.stubs}, **(env or {})))
         self.clients.append(c)
         if init:
             c.initialize(self.ws if root == 'default' else root, self.tp7 if tp7 == 'default' else tp7)
@@ -1488,42 +1501,6 @@ class Outline(Base):
         self.assertEqual(len(self.symbols(c, u)[0]['children']), 1)
         c.change(u, 'program a;\nvar V: Integer;\nvar W: Byte;\nbegin end.\n', 2)
         self.assertEqual([x['name'] for x in self.symbols(c, u)[0]['children']], ['V', 'W'])
-
-
-class EditComputation(unittest.TestCase):
-    CASES = [('', ''), ('', 'a\n'), ('a\n', ''), ('a', 'b'), ('a\nb', 'a\nc'), ('a\r\nb\r\n', 'a\r\nB\r\n'),
-             ('x\ny', 'x\ny\n'), ('x\ny\n', 'x\ny'), ('\n\n', '\n'), ('a\nb\nc\n', 'a\nc\n'), ('a\n', 'a\nb\nc\n'),
-             ('é😀\nz', 'é😀\nZ'), ('a\rb\r', 'a\rc\r')]
-
-    def test_cases_round_trip(self):
-        for old, new in self.CASES:
-            edits = compute_edits(old, new)
-            self.assertLessEqual(len(edits), 1)
-            self.assertEqual(apply_edits(old, edits), new, (old, new))
-
-    def test_equal_texts_give_no_edits(self):
-        self.assertEqual(compute_edits('a\nb\n', 'a\nb\n'), [])
-
-    def test_exact_ranges(self):
-        self.assertEqual(compute_edits('a\nb\nc\n', 'a\nc\n'),
-                         [{'range': {'start': {'line': 1, 'character': 0}, 'end': {'line': 2, 'character': 0}},
-                           'newText': ''}])
-        self.assertEqual(compute_edits('a', 'b'),
-                         [{'range': {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}},
-                           'newText': 'b'}])
-        self.assertEqual(compute_edits('x\ny', 'x\ny\n')[0]['range']['end'], {'line': 1, 'character': 1})
-
-    def test_end_column_counts_utf16_units(self):
-        self.assertEqual(compute_edits('😀', 'x')[0]['range']['end'], {'line': 0, 'character': 2})
-        self.assertEqual(utf16_len('é😀'), 3)
-
-    def test_fuzz(self):
-        rnd = random.Random(3)
-        parts = ['a\n', 'b\n', 'c', '\r\n', 'é\n', '😀x\n', '', '\n', 'a\r\n', 'zz']
-        for _ in range(3000):
-            old = ''.join(rnd.choice(parts) for _ in range(rnd.randint(0, 6)))
-            new = ''.join(rnd.choice(parts) for _ in range(rnd.randint(0, 6)))
-            self.assertEqual(apply_edits(old, compute_edits(old, new)), new, (old, new))
 
 
 if __name__ == '__main__':

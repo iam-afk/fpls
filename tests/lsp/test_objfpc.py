@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Protocol tests of Free Pascal ({$mode objfpc}) files in the port (build/fpls).
-Run: python3 tools/pyproto.py DIR test_objfpc   (the prototype knows only TP7 and fails these).
+Run: python3 tests/lsp/run.py DIR test_objfpc   (or this file with DIR; see test_lsp).
 The Free Pascal installation: $FPLS_FPC, else /usr/lib/fpc/3.2.2 or Debian's /usr/lib/x86_64-linux-gnu/fpc/3.2.2 with
 /usr/share/fpcsrc/3.2.2 (tests that need it are skipped without it)."""
 import os
@@ -8,9 +8,9 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_tp7lsp import Base, borland, uri                                # noqa: E402
+from test_lsp import Base, borland                                # noqa: E402
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FPC = os.environ.get('FPLS_FPC') or next((d for d in ('/usr/lib/fpc/3.2.2', '/usr/lib/x86_64-linux-gnu/fpc/3.2.2')
                                          if os.path.isdir(d + '/units') and (os.path.isdir(d + '/source/rtl') or
                                                                              os.path.isdir('/usr/share/fpcsrc/3.2.2/rtl'))), '')

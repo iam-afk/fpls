@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Protocol tests of the meaning-level diagnostics of tp7lsp.py (unknown units, unknown identifiers).
-Run: python3 test_tp7diag.py [DIR_WITH_SAMPLES]   (DIR must contain TURBO.TPL and GRAPH.TPU, like test_tp7lsp.py)"""
+"""Protocol tests of the meaning-level diagnostics (unknown units, unknown identifiers).
+Run: python3 tests/lsp/run.py DIR test_diag   (or this file with DIR; see test_lsp)"""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_tp7lsp import Base                                             # noqa: E402
+from test_lsp import Base                                             # noqa: E402
 
 
 class SemanticDiagnostics(Base):

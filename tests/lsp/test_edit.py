@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Protocol tests of selectionRange, rangeFormatting, workspace/symbol and codeAction of tp7lsp.py.
-Run: python3 test_tp7edit.py [DIR_WITH_SAMPLES]   (DIR must contain TURBO.TPL and GRAPH.TPU, like test_tp7lsp.py)"""
+"""Protocol tests of selectionRange, rangeFormatting, workspace/symbol and codeAction.
+Run: python3 tests/lsp/run.py DIR test_edit   (or this file with DIR; see test_lsp)"""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_tp7lsp import Base                                             # noqa: E402
+from test_lsp import Base                                             # noqa: E402
 
 
 def apply(text, edits):

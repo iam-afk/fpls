@@ -1,41 +1,12 @@
 #!/usr/bin/env python3
-"""Protocol tests of {$I file} include files (tp7parse.prepare splices them, tp7lsp maps positions).
-Run: python3 test_tp7inc.py [DIR_WITH_SAMPLES]"""
+"""Protocol tests of {$I file} include files.
+Run: python3 tests/lsp/run.py DIR test_inc   (or this file with DIR; see test_lsp)"""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_tp7lsp import Base, uri                                         # noqa: E402
-from tp7parse import parse                                                # noqa: E402
-
-
-class Splice(unittest.TestCase):
-    FILES = {'a.inc': 'const A = 1;\n{$I b.inc}\n', 'b.inc': 'type T = integer;\n{$I a.inc}\n'}
-
-    @staticmethod
-    def inc(name, frm):
-        n = name.strip()
-        return (os.path.abspath(n), Splice.FILES[n]) if n in Splice.FILES else None
-
-    def test_tokens_are_spliced_and_marked(self):
-        r = parse('program p;\n{$I a.inc}\nvar x: T;\nbegin end.\n', include=self.inc, path='main.pas')
-        self.assertEqual(r.diags, [])
-        words = [(t.text, os.path.basename(t.file) if t.file else None) for t in r.sig]
-        self.assertIn(('A', 'a.inc'), words)
-        self.assertIn(('T', 'b.inc'), words)
-        self.assertIn(('x', None), words)
-        self.assertTrue(all(t.via is not None for t in r.sig if t.file))
-
-    def test_loop_is_left_unresolved(self):
-        r = parse('program p;\n{$I a.inc}\nbegin end.\n', include=self.inc, path='main.pas')
-        self.assertEqual([len(x) for x in r.includes], [3, 3, 2])        # a.inc, b.inc, then a.inc again: not spliced
-
-    def test_without_a_resolver_nothing_changes(self):
-        r = parse('program p;\n{$I a.inc}\nbegin end.\n')
-        self.assertEqual(len(r.includes), 1)
-        self.assertEqual(len(r.includes[0]), 2)
-        self.assertTrue(all(t.file is None for t in r.sig))
+from test_lsp import Base                                              # noqa: E402
 
 
 class Includes(Base):
