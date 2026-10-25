@@ -1412,6 +1412,12 @@ class Outline(Base):
         self.assertEqual(syms[0]['name'], 'a')
         self.assertTrue(any(x['name'] == 'V' for x in syms[0]['children']))
         self.check_ranges(syms)
+        u = c.open(os.path.join(self.ws, 'n.pas'), 'unit a;\nend.\n')
+        self.assertEqual(self.tree(self.symbols(c, u)), [('a', 2, None, [])])
+        u = c.open(os.path.join(self.ws, 'k.pas'), 'unit a;\nconst K = 1;\nend.\n')    # interface is in an {$I} file
+        syms = self.symbols(c, u)
+        self.assertEqual(self.tree(syms), [('a', 2, None, [('K', 14, '= 1', [])])])
+        self.check_ranges(syms)
 
     def test_inactive_branches_are_not_in_the_outline(self):
         src = 'program a;\n{$IFDEF FOO}\nvar Dead: Integer;\n{$ELSE}\nvar Live: Integer;\n{$ENDIF}\nbegin end.\n'

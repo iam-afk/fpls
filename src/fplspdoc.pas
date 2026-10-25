@@ -1576,8 +1576,15 @@ begin
         begin
           Part := TNode(K);
           Kids := OutlineItems(Part.Kids, O);
-          Parts.Add(OutlineSym(KT(Kid(Part, 0)), OkNamespace, '', ExtentOf(Part.Tokens, Lines), Lines, Kids,
-              LowerText(KT(Kid(Part, 0)).Text)));
+          if (Part.Kids <> nil) and (Part.Kids[0] is TToken) then
+            Parts.Add(OutlineSym(TToken(Part.Kids[0]), OkNamespace, '', ExtentOf(Part.Tokens, Lines), Lines, Kids,
+                LowerText(TToken(Part.Kids[0]).Text)))
+          else
+          begin
+            while Kids.Count > 0 do
+              Parts.Add(Kids.Extract(0));
+            Kids.Free;
+          end;
         end;
       if Names <> nil then
         Exit(Module(Names[0], Parts, 'unit'));
