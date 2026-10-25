@@ -25,9 +25,9 @@
   include-файлы в любой подпапке); `tp7types.py` модель типов, диагностики типов, inlay hints; `tp7lsp.py` сервер
   (LSP 3.17, stdio; поток чтения, диагностики с задержкой); `tp7.lua` настройка Neovim; `tp7ls.py` точка входа.
 - Тесты: `for t in test_tp7*.py test_tpu_dump.py; do python3 $t; done` (на момент заморозки проходили все; ~16 наборов).
-  Части тестов нужны `TURBO.TPL`, `GRAPH.TPU`, `WINXP.PAS`, ... из файлов владельца: они в `../testdata`
-  (`python3 test_tp7lsp.py ../testdata`, или `make pytest` из корня).
-  В `samples/` лежат SAMPLES.PAS/.TPU, OBJECTS.TPU, TYPES_*.PAS (правильный и ошибочный код для правил типов).
+  Части тестов нужны `WINXP.PAS`, ... из файлов владельца (`../testdata`) и `TURBO.TPL`, `GRAPH.TPU`, `OBJECTS.TPU`,
+  `VIEWS.TPU` из установки Borland Pascal (в репозитории их нет; `make pytest` из корня собирает всё в одну папку).
+  В `samples/` лежат SAMPLES.PAS/.TPU, TYPES_*.PAS (правильный и ошибочный код для правил типов).
 
 ## Правила работы
 - **Никаких ложных срабатываний.** Новая диагностика молчит обо всём, что не понято (тип UNKNOWN совместим со всем).

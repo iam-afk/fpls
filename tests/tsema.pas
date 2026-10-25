@@ -150,7 +150,7 @@ function TSemaTestBase.Tpl: string;
 begin
   Result := DataFile('TURBO.TPL');
   if Result = '' then
-    Ignore('TURBO.TPL is not in FPLS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA / FPLS_TP7');
 end;
 
 function TSemaTestBase.Norm(const Src: string; const Dirs: array of string; UseTpl: Boolean): string;
@@ -337,7 +337,7 @@ var
   Tmp, Out_: string;
 begin
   if DataFile('GRAPH.TPU') = '' then
-    Ignore('GRAPH.TPU is not in FPLS_DATA');
+    Ignore('GRAPH.TPU is not in FPLS_DATA / FPLS_TP7');
   Tmp := MakeTempDir;
   try
     CopyFile(DataFile('GRAPH.TPU'), IncludeTrailingPathDelimiter(Tmp) + 'GRAPH.TPU');
@@ -628,8 +628,8 @@ begin
       'program t;'#10'type O = object X: Integer; procedure P; virtual;'#10'procedure O.P;'#10
       + 'begin'#10'  inherited;'#10'  Self.'#10'end;'#10]) do
   begin
-    R := Parse(Src);
     Prov := TProvider.Create([], Tpl);
+    R := Parse(Src);
     try
       NormalizeCase(R, Prov);
     finally

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Protocol tests for tp7lsp.py: the server is started as a real subprocess and driven over its stdin/stdout with
 Content-Length framed JSON-RPC, exactly as an editor does.  Run: python3 test_tp7lsp.py [DIR_WITH_SAMPLES]
-DIR must contain TURBO.TPL, GRAPH.TPU, polsk.pas and polsk_formatted.pas."""
+DIR must contain polsk.pas and polsk_formatted.pas; TURBO.TPL and GRAPH.TPU are looked for in DIR and in the Borland
+Pascal installation FPLS_TP7 (its BIN and UNITS): the tests that need them are skipped without them."""
 import json
 import os
 import pathlib
@@ -21,6 +22,24 @@ from tp7lsp import compute_edits, split_lines, utf16_len          # pure helpers
 
 SERVER = os.path.join(HERE, 'tp7lsp.py')
 D = sys.argv.pop(1) if len(sys.argv) > 1 and os.path.isdir(sys.argv[1]) else '/mnt/user-data/uploads'
+TP7 = os.environ.get('FPLS_TP7', '')
+
+
+def find_in(folder, name):
+    if folder and os.path.isdir(folder):
+        for n in os.listdir(folder):
+            if n.upper() == name.upper():
+                return os.path.join(folder, n)
+    return None
+
+
+def borland(name):
+    """TURBO.TPL, GRAPH.TPU, VIEWS.TPU, ...: from DIR or from FPLS_TP7 (itself, BIN, UNITS); None if there is none"""
+    for folder in (D, TP7, find_in(TP7, 'BIN'), find_in(TP7, 'UNITS')):
+        path = find_in(folder, name)
+        if path:
+            return path
+    return None
 
 
 def rd(name):
@@ -183,8 +202,13 @@ class Client:
 
 # ---------------------------------------------------------------------------------------------------
 class Base(unittest.TestCase):
+    needs_tpl = True                       # False: the class also passes with Turbo Pascal without TURBO.TPL
+
     @classmethod
     def setUpClass(cls):
+        tpl, graph = borland('TURBO.TPL'), borland('GRAPH.TPU')
+        if cls.needs_tpl and not (tpl and graph):
+            raise unittest.SkipTest('TURBO.TPL / GRAPH.TPU are neither in DIR nor in FPLS_TP7')
         cls.tmp = tempfile.mkdtemp(prefix='tp7lsp_')
         cls.ws = os.path.join(cls.tmp, 'ws')
         cls.stubs = os.path.join(cls.tmp, 'stubs')                 # generated stubs never go to the real cache
@@ -192,8 +216,11 @@ class Base(unittest.TestCase):
         os.makedirs(cls.ws)
         os.makedirs(os.path.join(cls.tp7, 'BIN'))
         os.makedirs(os.path.join(cls.tp7, 'UNITS'))
-        shutil.copy(os.path.join(D, 'TURBO.TPL'), os.path.join(cls.tp7, 'BIN', 'TURBO.TPL'))
-        shutil.copy(os.path.join(D, 'GRAPH.TPU'), os.path.join(cls.tp7, 'UNITS', 'GRAPH.TPU'))
+        if tpl and graph:
+            shutil.copy(tpl, os.path.join(cls.tp7, 'BIN', 'TURBO.TPL'))
+            shutil.copy(graph, os.path.join(cls.tp7, 'UNITS', 'GRAPH.TPU'))
+        else:
+            open(os.path.join(cls.tp7, 'BIN', 'TPC.EXE'), 'wb').close()
 
     @classmethod
     def tearDownClass(cls):
@@ -221,6 +248,8 @@ class Base(unittest.TestCase):
 
 
 class Lifecycle(Base):
+    needs_tpl = False
+
     def test_initialize_announces_capabilities(self):
         c = self.start(init=False)
         r = c.initialize(self.ws, self.tp7)['result']
@@ -403,7 +432,7 @@ class Discovery(Base):
     def test_tpl_is_not_looked_for_in_the_workspace(self):
         root = os.path.join(self.tmp, 'ws_with_tpl')
         os.makedirs(os.path.join(root, 'BIN'), exist_ok=True)
-        shutil.copy(os.path.join(D, 'TURBO.TPL'), os.path.join(root, 'BIN', 'TURBO.TPL'))
+        shutil.copy(borland('TURBO.TPL'), os.path.join(root, 'BIN', 'TURBO.TPL'))
         c = self.start(root=root, tp7=None)
         u = c.open(os.path.join(root, 'p.pas'), 'program p;\n// Free Pascal\nbegin\nend.\n')
         m = c.wait_for('textDocument/publishDiagnostics', lambda m: m['params']['uri'] == u)
@@ -420,7 +449,7 @@ class Discovery(Base):
     def test_tpl_in_a_toolchain_with_odd_case(self):
         root = os.path.join(self.tmp, 'tp_odd')
         os.makedirs(os.path.join(root, 'bin'))
-        shutil.copy(os.path.join(D, 'TURBO.TPL'), os.path.join(root, 'bin', 'turbo.tpl'))
+        shutil.copy(borland('TURBO.TPL'), os.path.join(root, 'bin', 'turbo.tpl'))
         c = self.start(root=self.ws, tp7=root)
         root = self.ws
         u = c.open(os.path.join(root, 'p.pas'), 'program p; var x: INTEGER; begin writeln(x) end.')
@@ -1317,6 +1346,7 @@ class Refactor(Base):
 
 
 class Outline(Base):
+    needs_tpl = False
     SRC = ('unit U;\r\ninterface\r\nuses Crt;\r\nconst\r\n  K = 3;\r\n  T: Integer = 4;\r\ntype\r\n  E = (A, B);\r\n'
            '  R = record\r\n    x, y: Integer;\r\n    case Tag: Byte of\r\n      0: (p: Word);\r\n      1: (q: Char; r: Byte);\r\n'
            '  end;\r\n  P = ^R;\r\n  Arr = array [1..3] of Byte;\r\nvar\r\n  V, W: Integer;\r\n'

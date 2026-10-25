@@ -32,7 +32,7 @@ def make_server(stub_dir):
     t = FakeTransport()
     s = tp7lsp.Server(t)
     s.initialized = True
-    s.tpl = os.path.join(D, 'TURBO.TPL')
+    s.tpl = test_tp7lsp.borland('TURBO.TPL')
     s.stubs = tp7lsp.StubStore(stub_dir)
     return s, t
 

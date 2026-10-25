@@ -64,6 +64,11 @@ begin
   Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + '../python/samples');
 end;
 
+function GraphDir: string;
+begin
+  Result := DirName(DataFile('GRAPH.TPU'));
+end;
+
 procedure TTypesTestBase.SetUp;
 begin
   Ts := TTypes.Create(nil);
@@ -99,7 +104,7 @@ var
 begin
   Tpl := DataFile('TURBO.TPL');
   if Tpl = '' then
-    Ignore('TURBO.TPL is not in FPLS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA / FPLS_TP7');
   Src := ReadSource(Path);
   Lines.Text := StringReplace(Src, #13#10, #10, [rfReplaceAll]);
   Dirs := [DirName(Path)];
@@ -131,7 +136,7 @@ var
 begin
   Tpl := DataFile('TURBO.TPL');
   if Tpl = '' then
-    Ignore('TURBO.TPL is not in FPLS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA / FPLS_TP7');
   Prov := TProvider.Create([], Tpl);
   Res := Parse(Src);
   B := TBinder.Create(Res, Prov);
@@ -345,7 +350,9 @@ end;
 
 procedure TFilesTest.TestMoreValidCodeWithUnitsFromTpu;
 begin
-  Collect(JoinPath(SamplesDir, 'TYPES_GOOD2.PAS'), [DataDir]);
+  if GraphDir = '' then
+    Ignore('GRAPH.TPU is not in FPLS_DATA / FPLS_TP7');
+  Collect(JoinPath(SamplesDir, 'TYPES_GOOD2.PAS'), [GraphDir]);
   AssertEquals('', Problems.Text);
 end;
 
@@ -364,7 +371,9 @@ var
   P: string;
   N: Integer;
 begin
-  Collect(JoinPath(SamplesDir, 'TYPES_NEG.PAS'), [DataDir]);
+  if GraphDir = '' then
+    Ignore('GRAPH.TPU is not in FPLS_DATA / FPLS_TP7');
+  Collect(JoinPath(SamplesDir, 'TYPES_NEG.PAS'), [GraphDir]);
   AssertTrue(At(5), Pos('argument 3 of ''Line'': cannot pass Char to Integer', At(5)) > 0);
   AssertTrue(At(6), Pos('not enough arguments in the call of ''Circle''', At(6)) > 0);
   AssertTrue(At(7), Pos('argument 1 of ''SetColor''', At(7)) > 0);

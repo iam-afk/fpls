@@ -73,18 +73,22 @@ function TTpuTest.Path(const Name: string): string;
 begin
   Result := DataFile(Name);
   if Result = '' then
-    Ignore(Name + ' is not in FPLS_DATA');
+    Ignore(Name + ' is not in FPLS_DATA / FPLS_TP7');
 end;
 
 function TTpuTest.Load(const Name: string; Lib: Boolean): TLoader;
 var
   Imgs: TImages;
   N: Integer;
+  F, Tpl: string;
 begin
-  Imgs := ReadImages(Path(Name));
+  F := Path(Name);
+  if Lib then
+    Tpl := Path('TURBO.TPL');
+  Imgs := ReadImages(F);
   N := Length(Imgs);
   if Lib then
-    Imgs := Concat(Imgs, ReadImages(Path('TURBO.TPL')));
+    Imgs := Concat(Imgs, ReadImages(Tpl));
   SetLength(FImages, Length(FImages) + 1);
   FImages[High(FImages)] := Imgs;
   Result := TLoader.Create(Imgs, N);

@@ -94,6 +94,8 @@ class Tree(unittest.TestCase):
 
 
 class Workspace(Base):
+    needs_tpl = False
+
     def fresh(self):
         d = tempfile.mkdtemp(dir=self.tmp)                     # every test its own workspace
         self.root = d

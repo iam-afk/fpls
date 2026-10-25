@@ -14,8 +14,8 @@ from tp7parse import parse                                               # noqa:
 from tp7sema import Provider                                             # noqa: E402
 from tp7stub import StubStore, render                                    # noqa: E402
 
-TPL = os.path.join(D, 'TURBO.TPL')
-GRAPH = os.path.join(D, 'GRAPH.TPU')
+TPL = test_tp7lsp.borland('TURBO.TPL')
+GRAPH = test_tp7lsp.borland('GRAPH.TPU')
 
 
 def stub_of(unit, tpu=None):

@@ -11,6 +11,7 @@ type
   TTpuObjTestBase = class(TTestCase)
   protected
     function Tpl: string;
+    function TvDir: string;
     function StubText(const Dirs: array of string; const AUnit: string): string;
     procedure AssertHas(const Text: string; const Parts: array of string);
   end;
@@ -56,7 +57,17 @@ function TTpuObjTestBase.Tpl: string;
 begin
   Result := DataFile('TURBO.TPL');
   if Result = '' then
-    Ignore('TURBO.TPL is not in FPLS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA / FPLS_TP7');
+end;
+
+function TTpuObjTestBase.TvDir: string;
+var
+  Views: string;
+begin
+  Views := DataFile('VIEWS.TPU');
+  if (Views = '') or (DataFile('OBJECTS.TPU') = '') then
+    Ignore('VIEWS.TPU / OBJECTS.TPU are not in FPLS_DATA / FPLS_TP7');
+  Result := ExtractFileDir(Views);
 end;
 
 function TTpuObjTestBase.StubText(const Dirs: array of string; const AUnit: string): string;
@@ -91,15 +102,16 @@ var
   Data: RawByteString;
   F: TFileStream;
 begin
+  TvDir;
   Tmp := MakeTempDir;
   try
     Lib := JoinPath(Tmp, 'UNITS');
     Ws := JoinPath(Tmp, 'ws');
     ForceDirectories(Lib);
     ForceDirectories(Ws);
-    CopyFile(JoinPath(SamplesDir, 'VIEWS.TPU'), JoinPath(Lib, 'VIEWS.TPU'));
-    CopyFile(JoinPath(SamplesDir, 'OBJECTS.TPU'), JoinPath(Lib, 'OBJECTS.TPU'));
-    Data := Copy(ReadFileBytes(JoinPath(SamplesDir, 'OBJECTS.TPU')), 1, 3000);
+    CopyFile(DataFile('VIEWS.TPU'), JoinPath(Lib, 'VIEWS.TPU'));
+    CopyFile(DataFile('OBJECTS.TPU'), JoinPath(Lib, 'OBJECTS.TPU'));
+    Data := Copy(ReadFileBytes(DataFile('OBJECTS.TPU')), 1, 3000);
     F := TFileStream.Create(JoinPath(Ws, 'OBJECTS.TPU'), fmCreate);
     try
       F.WriteBuffer(Data[1], Length(Data));
@@ -114,14 +126,14 @@ end;
 
 procedure TAnonymousEnumTest.TestInlineEnumerationKeepsItsMembers;
 begin
-  AssertHas(StubText([SamplesDir], 'views'), ['Phase: (phFocused, phPreProcess, phPostProcess);']);
+  AssertHas(StubText([TvDir], 'views'), ['Phase: (phFocused, phPreProcess, phPostProcess);']);
 end;
 
 procedure TStringConstantsTest.TestStringConstantsArePascalLiterals;
 var
   Text: string;
 begin
-  Text := StubText([SamplesDir], 'views');
+  Text := StubText([TvDir], 'views');
   AssertHas(StringReplace(Text, #13#10, #10, [rfReplaceAll]), ['  CFrame = #1#1#2#2#3;'#10]);
   AssertHas(Text, ['  CGrayWindow = #24#25#26#27#28#29#30#31;']);
   AssertEquals('''it''''s''#13#10''ok''', PasLiteral('it''s'#13#10'ok'));

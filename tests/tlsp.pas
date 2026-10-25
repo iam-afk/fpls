@@ -319,7 +319,7 @@ var
 begin
   TplPath := DataFile('TURBO.TPL');
   if TplPath = '' then
-    Ignore('TURBO.TPL is not in FPLS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA / FPLS_TP7');
   Tmp := MakeTempDir;
   T := TFakeTransport.Create;
   S := TServer.Create(T);
@@ -797,7 +797,7 @@ var
   Prog: string;
 begin
   if DataFile('GRAPH.TPU') = '' then
-    Ignore('GRAPH.TPU is not in FPLS_DATA');
+    Ignore('GRAPH.TPU is not in FPLS_DATA / FPLS_TP7');
   WriteText(JoinPath(Tmp, 'a.pas'), 'unit A;'#13#10'interface'#13#10'uses Graph;'#13#10'var X: Integer;'#13#10
       + 'implementation'#13#10'end.'#13#10);
   Prog := 'program q;'#13#10'uses A;'#13#10'begin'#13#10'  X := 1;'#13#10'  Zzz := 1;'#13#10'end.'#13#10;

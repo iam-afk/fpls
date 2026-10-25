@@ -8,10 +8,13 @@ PROG = ('program P;\nuses WinXP;\nvar d: pDeskTop;\n    w: tWindow;\nbegin\n'
         '  d^.run;\n  d^.sizex := 1;\n  w.Show;\nend.\n')
 
 
-HERE_SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'samples')   # VIEWS.TPU, OBJECTS.TPU
+HERE_SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'samples')   # SAMPLES.TPU
+TV = os.path.dirname(T.borland('VIEWS.TPU') or '')                                  # VIEWS.TPU, OBJECTS.TPU
 
 
 class TpuObjects(Base):
+    needs_tpl = False
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -75,13 +78,13 @@ class Dependencies(Base):
     def setUpClass(cls):
         super().setUpClass()
         for n in ('VIEWS.TPU', 'OBJECTS.TPU'):
-            src = os.path.join(HERE_SAMPLES, n)
-            if os.path.exists(src):
+            src = T.borland(n)
+            if src:
                 shutil.copy(src, os.path.join(cls.tp7, 'UNITS', n))
 
     def test_unit_found_and_types_from_objects_resolved(self):
         if not os.path.exists(os.path.join(self.tp7, 'UNITS', 'VIEWS.TPU')):
-            self.skipTest('VIEWS.TPU not in the samples')
+            self.skipTest('VIEWS.TPU / OBJECTS.TPU are neither in DIR nor in FPLS_TP7')
         text = 'program P;\nuses Views;\nvar v: PView;\nbegin\n  v^.Origin.X := 1;\nend.\n'
         c = self.start()
         path = self.write('p.pas', text)
@@ -99,11 +102,11 @@ class LocalShadow(unittest.TestCase):
         try:
             lib, ws = os.path.join(tmp, 'UNITS'), os.path.join(tmp, 'ws')
             os.makedirs(lib), os.makedirs(ws)
-            shutil.copy(os.path.join(HERE_SAMPLES, 'VIEWS.TPU'), lib)
-            shutil.copy(os.path.join(HERE_SAMPLES, 'OBJECTS.TPU'), lib)
+            shutil.copy(os.path.join(TV, 'VIEWS.TPU'), lib)
+            shutil.copy(os.path.join(TV, 'OBJECTS.TPU'), lib)
             with open(os.path.join(ws, 'OBJECTS.TPU'), 'wb') as f:         # the project's own, different Objects
-                f.write(open(os.path.join(HERE_SAMPLES, 'OBJECTS.TPU'), 'rb').read()[:3000])
-            p = Provider(dirs=[ws, lib], tpl=os.path.join(T.D, 'TURBO.TPL'))
+                f.write(open(os.path.join(TV, 'OBJECTS.TPU'), 'rb').read()[:3000])
+            p = Provider(dirs=[ws, lib], tpl=T.borland('TURBO.TPL'))
             text = render(p.get('views').tpu, 'x').text
             self.assertIn('Origin: TPoint;', text)
         finally:
@@ -114,7 +117,7 @@ class AnonymousEnum(unittest.TestCase):
     def test_inline_enumeration_keeps_its_members(self):
         from tp7sema import Provider
         from tp7stub import render
-        p = Provider(dirs=[HERE_SAMPLES], tpl=os.path.join(T.D, 'TURBO.TPL'))
+        p = Provider(dirs=[TV], tpl=T.borland('TURBO.TPL'))
         text = render(p.get('views').tpu, 'x').text
         self.assertIn('Phase: (phFocused, phPreProcess, phPostProcess);', text)
 
@@ -124,7 +127,7 @@ class StringConstants(unittest.TestCase):
         from tp7sema import Provider
         from tp7stub import render
         from tpu_dump import pas_literal
-        p = Provider(dirs=[HERE_SAMPLES], tpl=os.path.join(T.D, 'TURBO.TPL'))
+        p = Provider(dirs=[TV], tpl=T.borland('TURBO.TPL'))
         text = render(p.get('views').tpu, 'x').text
         self.assertIn('  CFrame = #1#1#2#2#3;\n', text.replace('\r\n', '\n'))
         self.assertIn('  CGrayWindow = #24#25#26#27#28#29#30#31;', text)
@@ -140,7 +143,7 @@ class SamplesUnit(unittest.TestCase):
         from tp7stub import render
         cls.tmp = tempfile.mkdtemp()                       # only the TPU: next to SAMPLES.PAS the source would win
         shutil.copy(os.path.join(HERE_SAMPLES, 'SAMPLES.TPU'), cls.tmp)
-        cls.p = Provider(dirs=[cls.tmp], tpl=os.path.join(T.D, 'TURBO.TPL'))
+        cls.p = Provider(dirs=[cls.tmp], tpl=T.borland('TURBO.TPL'))
         cls.text = render(cls.p.get('samples').tpu, 'x').text.replace('\r\n', '\n')
 
     @classmethod

@@ -19,7 +19,7 @@ SAMPLES = os.path.join(HERE, 'samples')
 def problems(path, extra_dirs=()):
     with open(path, 'rb') as f:
         src = f.read().decode('cp866')
-    prov = Provider([os.path.dirname(path)] + list(extra_dirs), os.path.join(T.D, 'TURBO.TPL'))
+    prov = Provider([os.path.dirname(path)] + list(extra_dirs), T.borland('TURBO.TPL'))
     res = parse(src, include=prov.include_resolver(path), path=path)
     b = Binder(res, prov)
     b.run()
@@ -105,11 +105,11 @@ class Files(unittest.TestCase):
             self.assertIn(frag, text)
 
     def test_more_valid_code_with_units_from_tpu(self):
-        _, out = problems(os.path.join(SAMPLES, 'TYPES_GOOD2.PAS'), [T.D])
+        _, out = problems(os.path.join(SAMPLES, 'TYPES_GOOD2.PAS'), [os.path.dirname(T.borland('GRAPH.TPU'))])
         self.assertEqual(out, [])
 
     def test_calls_of_routines_that_come_from_a_tpu(self):
-        _, out = problems(os.path.join(SAMPLES, 'TYPES_NEG.PAS'), [T.D])
+        _, out = problems(os.path.join(SAMPLES, 'TYPES_NEG.PAS'), [os.path.dirname(T.borland('GRAPH.TPU'))])
         got = {ln: m for ln, m in out}
         self.assertIn("argument 3 of 'Line': cannot pass Char to Integer", got[5])
         self.assertIn("not enough arguments in the call of 'Circle'", got[6])
@@ -144,6 +144,7 @@ class Server(T.Base):
         self.assertEqual([x for x in self.diags(c, self.SRC) if 'mismatch' in x['message'] or 'expected' in x['message']], [])
 
 class Inlay(T.Base):
+    needs_tpl = False
     SRC = ('program t;\nconst Max = 100; Ch = \'x\'; Name = \'hello\'; Big = 70000; Typed: Integer = 3;\n'
            'var w, h: Integer;\n'
            'procedure Box(Left, Top: Integer; Width: Word; const Title: string);\nbegin\nend;\n'

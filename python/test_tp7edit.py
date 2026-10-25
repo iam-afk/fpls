@@ -47,6 +47,8 @@ class EditBase(Base):
 
 
 class SelectionRange(EditBase):
+    needs_tpl = False
+
     def test_expands_from_token_to_the_whole_file(self):
         src = 'program a;\nvar X: Integer;\nbegin\n  X := (1 + 2) * 3;\nend.\n'
         c, u = self.open_doc(src)
@@ -73,6 +75,7 @@ class SelectionRange(EditBase):
 
 
 class RangeFormatting(EditBase):
+    needs_tpl = False
     SRC = 'program a;\nvar X:Integer;\nbegin\n  X:=1;\n  X:=2;\nend.\n'
 
     def test_only_the_selected_lines_change(self):
@@ -96,6 +99,8 @@ class RangeFormatting(EditBase):
 
 
 class WorkspaceSymbols(EditBase):
+    needs_tpl = False
+
     def test_finds_symbols_in_files_and_ranks_them(self):
         self.write('geom.pas', 'unit Geom;\ninterface\nprocedure MoveTo(X, Y: Integer);\nimplementation\n'
                                'procedure MoveTo(X, Y: Integer); begin end;\nend.\n')
@@ -177,6 +182,7 @@ class CodeActions(EditBase):
 
 
 class Labels(EditBase):
+    needs_tpl = False
     SRC = 'program a;\nlabel\n  m;\nbegin\n  goto m;\nm:\n  exit;\nend.\n'
 
     def go(self, method, line, col):
@@ -196,6 +202,7 @@ class Labels(EditBase):
 
 
 class NumericLabels(EditBase):
+    needs_tpl = False
     SRC = 'program a;\nlabel\n  1, Done;\nbegin\n  goto 1;\n  goto Done;\n1:\n  Inc(x);\nDone:\nend.\n'
 
     def req(self, c, u, method, line, col, **extra):

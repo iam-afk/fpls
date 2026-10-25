@@ -9,6 +9,8 @@ uses
 
 function DataDir: string;
 
+function Tp7Dir: string;
+
 function FpcDir: string;
 
 function SampleDirs: TStringArray;
@@ -84,21 +86,39 @@ begin
     Result[I] := A[I];
 end;
 
-function DataFile(const Name: string): string;
+function FindIn(const Dir, Name: string): string;
 var
   Info: TSearchRec;
 begin
   Result := '';
-  if DataDir = '' then
+  if Dir = '' then
     Exit;
-  if FindFirst(IncludeTrailingPathDelimiter(DataDir) + '*', faAnyFile, Info) = 0 then
+  if FindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile or faDirectory, Info) = 0 then
   begin
     repeat
       if SameText(Info.Name, Name) then
-        Result := IncludeTrailingPathDelimiter(DataDir) + Info.Name;
+        Result := IncludeTrailingPathDelimiter(Dir) + Info.Name;
     until (Result <> '') or (FindNext(Info) <> 0);
     FindClose(Info);
   end;
+end;
+
+function Tp7Dir: string;
+begin
+  Result := GetEnvironmentVariable('FPLS_TP7');
+end;
+
+function DataFile(const Name: string): string;
+var
+  Sub: string;
+begin
+  Result := FindIn(DataDir, Name);
+  if Result <> '' then
+    Exit;
+  Result := FindIn(Tp7Dir, Name);
+  for Sub in Strs(['BIN', 'UNITS']) do
+    if Result = '' then
+      Result := FindIn(FindIn(Tp7Dir, Sub), Name);
 end;
 
 var

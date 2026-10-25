@@ -8,7 +8,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_tp7lsp import Base, uri                                         # noqa: E402
+from test_tp7lsp import Base, borland, uri                                # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPC = os.environ.get('FPLS_FPC') or next((d for d in ('/usr/lib/fpc/3.2.2', '/usr/lib/x86_64-linux-gnu/fpc/3.2.2')
@@ -20,6 +20,8 @@ UNIT = ('unit u;\n\n{$mode objfpc}{$H+}\n\ninterface\n\nuses\n  SysUtils;\n\ntyp
 
 
 class FpcBase(Base):
+    needs_tpl = False
+
     def write_utf8(self, name, text):
         path = os.path.join(self.ws, name)
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
@@ -71,6 +73,8 @@ class ObjFpcWithoutFpc(FpcBase):
         self.assertIsNone(c.fmt(u)['result'])
 
     def test_tp7_files_next_to_it_work_and_do_not_see_it(self):
+        if not borland('TURBO.TPL'):
+            self.skipTest('TURBO.TPL is neither in DIR nor in FPLS_TP7')
         self.write_utf8('u.pas', UNIT)
         c = self.start_plain()
         text = 'program a;\nvar   X: integer;\nbegin\nx := 1;\nend.\n'

@@ -359,6 +359,8 @@ class Completion(Base):
 
 
 class InactiveCode(Base):
+    needs_tpl = False
+
     def hints(self, src):
         c = self.start()
         u = c.open(os.path.join(self.ws, 'a.pas'), src)

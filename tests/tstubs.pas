@@ -73,7 +73,7 @@ function TStubTestBase.Tpl: string;
 begin
   Result := DataFile('TURBO.TPL');
   if Result = '' then
-    Ignore('TURBO.TPL is not in FPLS_DATA');
+    Ignore('TURBO.TPL is not in FPLS_DATA / FPLS_TP7');
 end;
 
 function TStubTestBase.StubOf(const AUnit: string; Tpu: Boolean; out Info: TUnitInfo): TStub;
@@ -85,7 +85,7 @@ begin
   begin
     Graph := DataFile('GRAPH.TPU');
     if Graph = '' then
-      Ignore('GRAPH.TPU is not in FPLS_DATA');
+      Ignore('GRAPH.TPU is not in FPLS_DATA / FPLS_TP7');
     Prov := TProvider.Create([DirName(Graph)], Tpl);
   end
   else

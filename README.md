@@ -87,7 +87,7 @@ make            # build/fpls
 - `tools/compare.py` — сверка с прототипом; `tools/pyproto.py` — протокольные тесты против `build/fpls`.
 
 ```
-make test                  # тесты FPCUnit на образцах из testdata/
+make test                  # тесты FPCUnit на образцах из testdata/ и файлах Borland Pascal из TP7=../TP
 make prototest             # протокольные тесты против build/fpls
 make leaks                 # тесты FPCUnit под heaptrc: утечек быть не должно
 make pytest                # тесты замороженного прототипа (справочно)
@@ -98,6 +98,8 @@ make compare FILES="testdata python/samples"
 
 ## Лицензия
 
-MIT, см. [LICENSE](LICENSE). Не распространяется на файлы Borland в тестовых данных (`testdata/TURBO.TPL`,
-`testdata/GRAPH.TPU`, `python/samples/OBJECTS.TPU`, `python/samples/VIEWS.TPU`): они принадлежат своим
-правообладателям.
+MIT, см. [LICENSE](LICENSE).
+
+Файлов Borland в репозитории нет. Тестам, которым нужны `TURBO.TPL`, `GRAPH.TPU`, `OBJECTS.TPU` и `VIEWS.TPU`,
+нужна своя установка Borland / Turbo Pascal 7: `make test TP7=папка` (по умолчанию `../TP`; файлы ищутся в самой
+папке, в `BIN` и в `UNITS`). Без неё эти тесты пропускаются.

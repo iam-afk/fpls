@@ -1,5 +1,6 @@
 FPC      ?= fpc
 DATA     ?= testdata
+TP7      ?= ../TP
 BUILD    := build
 UNITS    := $(BUILD)/units
 FPCFLAGS ?= -O2 -gl
@@ -27,20 +28,23 @@ $(BUILD)/fptests: $(SRC) $(TESTSRC) | $(UNITS)
 	$(FPC) $(FPCFLAGS) -Futests tests/fptests.lpr
 
 test: $(BUILD)/fptests
-	FPLS_DATA=$(DATA) $(BUILD)/fptests
+	FPLS_DATA=$(DATA) FPLS_TP7=$(TP7) $(BUILD)/fptests
 
 $(BUILD)/fpleaks: $(SRC) $(TESTSRC) | $(UNITS)
 	$(FPC) $(FPCFLAGS) -O- -gh -Futests -o$@ tests/fptests.lpr
 
 leaks: $(BUILD)/fpleaks
-	FPLS_DATA=$(DATA) $(BUILD)/fpleaks 2>$(BUILD)/heaptrc.txt; rc=$$?; cat $(BUILD)/heaptrc.txt; \
+	FPLS_DATA=$(DATA) FPLS_TP7=$(TP7) $(BUILD)/fpleaks 2>$(BUILD)/heaptrc.txt; rc=$$?; cat $(BUILD)/heaptrc.txt; \
 	test $$rc = 0 && grep -q '^0 unfreed memory blocks' $(BUILD)/heaptrc.txt
 
 pytest:
-	@rc=0; for t in $(PYTESTS); do echo "== $$t"; python3 $$t $(DATA) || rc=1; done; exit $$rc
+	rm -rf $(BUILD)/pydata; mkdir -p $(BUILD)/pydata
+	cp $(DATA)/* $(BUILD)/pydata/
+	-cp $(TP7)/BIN/TURBO.TPL $(TP7)/UNITS/GRAPH.TPU $(BUILD)/pydata/
+	@rc=0; for t in $(PYTESTS); do echo "== $$t"; FPLS_TP7=$(TP7) python3 $$t $(BUILD)/pydata || rc=1; done; exit $$rc
 
 prototest: $(BUILD)/fpls
-	python3 tools/pyproto.py $(DATA)
+	FPLS_TP7=$(TP7) python3 tools/pyproto.py $(DATA)
 
 compare: all
 	python3 tools/compare.py lex $(FILES)

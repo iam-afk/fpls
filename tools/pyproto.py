@@ -4,8 +4,8 @@ against the port: every `python3 python/tp7lsp.py` the suites would start is rep
 
   python3 tools/pyproto.py DATA_DIR [-k PATTERN] [--bin DIR] [MODULE...]
 
-DATA_DIR is the folder with TURBO.TPL, GRAPH.TPU, ... (testdata).  MODULE: test_tp7lsp, test_tp7diag, ... (default: all
-of them).  Exit status 1 if a test fails."""
+DATA_DIR is the folder with the samples (testdata); TURBO.TPL, GRAPH.TPU, ... come from FPLS_TP7 (see test_tp7lsp).
+MODULE: test_tp7lsp, test_tp7diag, ... (default: all of them).  Exit status 1 if a test fails."""
 import os
 import subprocess
 import sys
