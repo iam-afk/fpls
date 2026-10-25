@@ -33,6 +33,8 @@ type
     FItems: TFPList;
     FClosed: Boolean;
     FCancelled: TStringList;
+    FCurrent: string;
+    procedure StartLocked(Id: TJSONData);
   public
     constructor Create;
     destructor Destroy; override;
@@ -42,6 +44,9 @@ type
     function ChangeWaiting(const Uri: string): Boolean;
     procedure Cancel(Id: TJSONData);
     function TakeCancelled(Id: TJSONData): Boolean;
+    procedure Start(Id: TJSONData);
+    procedure Finish;
+    function CurrentCancelled: Boolean;
   end;
 
 type
@@ -401,6 +406,10 @@ begin
       begin
         Msg := TJSONData(FItems[0]);
         FItems.Delete(0);
+        if (Msg is TJSONObject) and (TJSONObject(Msg).Find('method') <> nil) then
+          StartLocked(TJSONObject(Msg).Find('id'))
+        else
+          FCurrent := '';
         if (FItems.Count = 0) and not FClosed then
           FEvent.ResetEvent;
         Exit(True);
@@ -449,7 +458,7 @@ begin
   end;
 end;
 
-{ a cancel is kept only for a request still waiting: a request being handled or answered is not cancelled anyway }
+{ a cancel is kept only for a request still waiting or being handled: an answered request is not cancelled anyway }
 procedure TInbox.Cancel(Id: TJSONData);
 var
   I: Integer;
@@ -459,6 +468,11 @@ begin
   Key := IdKey(Id);
   FLock.Enter;
   try
+    if Key = FCurrent then
+    begin
+      FCancelled.Add(Key);
+      Exit;
+    end;
     for I := 0 to FItems.Count - 1 do
     begin
       M := TJSONData(FItems[I]);
@@ -484,6 +498,52 @@ begin
     Result := I >= 0;
     if Result then
       FCancelled.Delete(I);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TInbox.StartLocked(Id: TJSONData);
+begin
+  if (Id = nil) or (Id.JSONType = jtNull) then
+    FCurrent := ''
+  else
+    FCurrent := IdKey(Id);
+end;
+
+procedure TInbox.Start(Id: TJSONData);
+begin
+  FLock.Enter;
+  try
+    StartLocked(Id);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TInbox.Finish;
+var
+  I: Integer;
+begin
+  FLock.Enter;
+  try
+    if FCurrent <> '' then
+    begin
+      I := FCancelled.IndexOf(FCurrent);
+      if I >= 0 then
+        FCancelled.Delete(I);
+    end;
+    FCurrent := '';
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TInbox.CurrentCancelled: Boolean;
+begin
+  FLock.Enter;
+  try
+    Result := (FCurrent <> '') and (FCancelled.IndexOf(FCurrent) >= 0);
   finally
     FLock.Leave;
   end;

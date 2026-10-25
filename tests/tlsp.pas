@@ -51,6 +51,7 @@ type
     procedure TestARequestAboutTextThatAlreadyMovedOnIsRefused;
     procedure TestACancelledRequestIsNotAnsweredWithWork;
     procedure TestCancellingAnAnsweredRequestLeavesNothing;
+    procedure TestARequestIsCancelledWhileItIsHandled;
   end;
   TDependentsTest = class(TServerTestBase)
   private
@@ -558,6 +559,37 @@ begin
       + '{"uri": ' + Quote(Uri) + '}}}');
   Last := TJSONObject(T.Sent[T.Sent.Count - 1]);
   AssertNull(Last.Find('error'));
+end;
+
+procedure TQueueingTest.TestARequestIsCancelledWhileItIsHandled;
+var
+  Id, Msg: TJSONData;
+  Ended, Raised: Boolean;
+begin
+  S.Inbox.Put(JsonOf('{"jsonrpc": "2.0", "id": 11, "method": "workspace/symbol", "params": {"query": "a"}}'));
+  AssertTrue(S.Inbox.Get(0, Msg, Ended));
+  Id := JsonOf('11');
+  try
+    S.CheckCancelled;
+    S.Cancel(Id);
+    Raised := False;
+    try
+      S.CheckCancelled;
+    except
+      on E: ERequestError do
+      begin
+        AssertEquals(RequestCancelled, E.Code);
+        Raised := True;
+      end;
+    end;
+    AssertTrue(Raised);
+    S.Inbox.Finish;
+    S.CheckCancelled;
+    AssertFalse(S.IsCancelled(Id));
+  finally
+    Id.Free;
+    Msg.Free;
+  end;
 end;
 
 { TDependentsTest }

@@ -105,6 +105,7 @@ type
     procedure Notify(const Method: string; Params: TJSONData);
     procedure Cancel(Id: TJSONData);
     function IsCancelled(Id: TJSONData): Boolean;
+    procedure CheckCancelled;
     function Run: Integer;
     function ReaderFinished: Boolean;
     function PendingIndex(const Uri: string): Integer;
@@ -1019,6 +1020,12 @@ begin
   Result := Inbox.TakeCancelled(Id);
 end;
 
+procedure TServer.CheckCancelled;
+begin
+  if Inbox.CurrentCancelled then
+    raise ERequestError.Create(RequestCancelled, 'request cancelled');
+end;
+
 function TServer.Run: Integer;
 var
   Reader: TReader;
@@ -1164,6 +1171,7 @@ begin
     P := TJSONObject(PD)
   else
     P := TJSONObject.Create;
+  Inbox.Start(Id);
   try
     try
       if Method = 'exit' then
@@ -1211,6 +1219,7 @@ begin
       end;
     end;
   finally
+    Inbox.Finish;
     if P <> PD then
       P.Free;
   end;
@@ -3560,16 +3569,22 @@ begin
   Result := TObjectList.Create(True);
   Seen := TStrMap.Create;
   try
-    Collect(Bound);
-    Cands := Candidates(Doc);
-    for C in Cands do
-      if Pos('object', LowerText(C.Text)) > 0 then
-      begin
-        B := NewBound(C.Key, C.Uri, C.Text, Prov);
-        Collect(B);
-      end;
-  finally
-    Seen.Free;
+    try
+      Collect(Bound);
+      Cands := Candidates(Doc);
+      for C in Cands do
+        if Pos('object', LowerText(C.Text)) > 0 then
+        begin
+          CheckCancelled;
+          B := NewBound(C.Key, C.Uri, C.Text, Prov);
+          Collect(B);
+        end;
+    finally
+      Seen.Free;
+    end;
+  except
+    Result.Free;
+    raise;
   end;
 end;
 
@@ -3916,6 +3931,7 @@ begin
     end;
     for Path in Paths do
     begin
+      CheckCancelled;
       K := PathKey(Path);
       if Seen.Has(K) or IsStub(Path) then
         Continue;
@@ -4024,37 +4040,46 @@ begin
   Keys := NewKeySet;
   Result := TObjectList.Create(True);
   try
-    if Virtual_ then
-    begin
-      RootKey := SymKey(Root, Bound.Key);
-      Keys.Add(RootKey);
-      Keys.Add(SymKey(Sym, Bound.Key));
-      CollectFamily(Bound);
-      for C in Scan do
-        if Pos(Name, LowerText(C.Text)) > 0 then
-          CollectFamily(NewBound(C.Key, C.Uri, C.Text, Prov));
-    end
-    else
-      Keys.Add(Key);
-    O := TOccur.Create;
-    O.Key := Bound.Key;
-    O.Bound := Bound;
-    O.Hits := HitsOf(Bound, Keys);
-    Result.Add(O);
-    for C in Scan do
-    begin
-      if Pos(Name, LowerText(C.Text)) = 0 then
-        Continue;
-      Other := NewBound(C.Key, C.Uri, C.Text, Prov);
-      H := HitsOf(Other, Keys);
-      if H <> nil then
+    try
+      if Virtual_ then
       begin
-        O := TOccur.Create;
-        O.Key := C.Key;
-        O.Bound := Other;
-        O.Hits := H;
-        Result.Add(O);
+        RootKey := SymKey(Root, Bound.Key);
+        Keys.Add(RootKey);
+        Keys.Add(SymKey(Sym, Bound.Key));
+        CollectFamily(Bound);
+        for C in Scan do
+          if Pos(Name, LowerText(C.Text)) > 0 then
+          begin
+            CheckCancelled;
+            CollectFamily(NewBound(C.Key, C.Uri, C.Text, Prov));
+          end;
+      end
+      else
+        Keys.Add(Key);
+      O := TOccur.Create;
+      O.Key := Bound.Key;
+      O.Bound := Bound;
+      O.Hits := HitsOf(Bound, Keys);
+      Result.Add(O);
+      for C in Scan do
+      begin
+        if Pos(Name, LowerText(C.Text)) = 0 then
+          Continue;
+        CheckCancelled;
+        Other := NewBound(C.Key, C.Uri, C.Text, Prov);
+        H := HitsOf(Other, Keys);
+        if H <> nil then
+        begin
+          O := TOccur.Create;
+          O.Key := C.Key;
+          O.Bound := Other;
+          O.Hits := H;
+          Result.Add(O);
+        end;
       end;
+    except
+      Result.Free;
+      raise;
     end;
   finally
     Keys.Free;
@@ -4384,6 +4409,7 @@ begin
     for C in Candidates(At.Doc) do
       if not Seen.Has(C.Key) and (Pos(LowerText(New), LowerText(C.Text)) > 0) then
       begin
+        CheckCancelled;
         W := TWatch.Create;
         W.Key := C.Key;
         W.Bound := NewBound(C.Key, C.Uri, C.Text, Prov, True);
@@ -4401,6 +4427,7 @@ begin
     for I := 0 to Watch.Count - 1 do
     begin
       W := TWatch(Watch[I]);
+      CheckCancelled;
       After := NewBound(W.Key, W.Bound.Uri, TTextHolder(Texts.Get(W.Key)).Text, Prov2, True);
       KB := IdentKeys(W.Bound);
       KA := IdentKeys(After);
@@ -4628,6 +4655,7 @@ begin
     if Index <> nil then
       for Path in Index.Sources do
       begin
+        CheckCancelled;
         Key := PathKey(Path);
         if Seen.Has(Key) or IsStub(Path) then
           Continue;
