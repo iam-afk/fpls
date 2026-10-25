@@ -5,7 +5,7 @@ unit fpindex;
 interface
 
 uses
-  Classes, SysUtils, SyncObjs;
+  Classes, SysUtils, SyncObjs, fpmaps;
 
 const
   MaxIndexFiles = 5000;
@@ -13,12 +13,15 @@ const
 type
   TDirEntry = record
     Name, Full: string;
+    Dir, Link: Boolean;
   end;
   TDirEntries = array of TDirEntry;
-  TDirInfo = record
-    Key: string;
+  TDirInfo = class
     MTimeNs: Int64;
     Entries: TDirEntries;
+  end;
+  TPaths = class
+    Paths: TStringArray;
   end;
   TPathList = record
     Key: string;
@@ -27,14 +30,13 @@ type
   TPathLists = array of TPathList;
   TProjectIndex = class
   private
-    FDirs: array of TDirInfo;
-    FUnits: TPathLists;
-    FFiles: TPathLists;
+    FDirs: TStrMap;
+    FUnits: TStrMap;
+    FFiles: TStrMap;
     FSources: TStringArray;
     FChecked: Double;
     FLock: TCriticalSection;
-    function DirIndex(const Key: string): Integer;
-    procedure Rebuild(const Live: TStringArray);
+    procedure Rebuild;
     function Ranked(const Paths: TStringArray; const Near: string): TStringArray;
   public
     Roots: TStringArray;
@@ -66,27 +68,44 @@ begin
   Result := NormCase(AbsPath(P));
 end;
 
-function FindList(const L: TPathLists; const Key: string): Integer;
-begin
-  for Result := 0 to High(L) do
-    if L[Result].Key = Key then
-      Exit;
-  Result := -1;
-end;
-
-procedure AddToList(var L: TPathLists; const Key, Path: string);
+procedure FreeValues(M: TStrMap);
 var
   I: Integer;
 begin
-  I := FindList(L, Key);
-  if I < 0 then
+  if M <> nil then
+    for I := 0 to M.Count - 1 do
+      M.At(I).Free;
+  M.Free;
+end;
+
+procedure AddPath(M: TStrMap; const Key, Path: string);
+var
+  L: TPaths;
+begin
+  L := TPaths(M.Get(Key));
+  if L = nil then
   begin
-    SetLength(L, Length(L) + 1);
-    I := High(L);
-    L[I].Key := Key;
+    L := TPaths.Create;
+    M.Put(Key, L);
   end;
-  SetLength(L[I].Paths, Length(L[I].Paths) + 1);
-  L[I].Paths[High(L[I].Paths)] := Path;
+  SetLength(L.Paths, Length(L.Paths) + 1);
+  L.Paths[High(L.Paths)] := Path;
+end;
+
+function PathsOf(M: TStrMap; const Key: string): TStringArray;
+var
+  L: TPaths;
+begin
+  L := TPaths(M.Get(Key));
+  if L = nil then
+    Result := nil
+  else
+    Result := L.Paths;
+end;
+
+function CompareLowered(const A, B: string): Integer;
+begin
+  Result := CompareStr(LowerText(A), LowerText(B));
 end;
 
 function SplitSep(const S: string): TStringArray;
@@ -122,10 +141,14 @@ begin
   MaxFiles := AMaxFiles;
   Throttle := AThrottle;
   FLock := TCriticalSection.Create;
+  FDirs := TStrMap.Create;
 end;
 
 destructor TProjectIndex.Destroy;
 begin
+  FreeValues(FDirs);
+  FreeValues(FUnits);
+  FreeValues(FFiles);
   FLock.Free;
   inherited Destroy;
 end;
@@ -135,33 +158,16 @@ begin
   FChecked := 0;
 end;
 
-function TProjectIndex.DirIndex(const Key: string): Integer;
-begin
-  for Result := 0 to High(FDirs) do
-    if FDirs[Result].Key = Key then
-      Exit;
-  Result := -1;
-end;
-
 procedure TProjectIndex.Refresh(Force: Boolean);
 var
   Now: Double;
-  Changed, Stop: Boolean;
-  Seen, Stack, Names: TStringArray;
-  Count, K, I: Integer;
-  D, Key, N, Full: string;
+  Changed, Fresh: Boolean;
+  Seen: TStrMap;
+  Stack, Names: TStringArray;
+  Count, I: Integer;
+  D, Key, N: string;
   St: TStamp;
-  Kept: array of TDirInfo;
-
-function WasSeen(const X: string): Boolean;
-var
-  Y: string;
-begin
-  for Y in Seen do
-    if Y = X then
-      Exit(True);
-  Result := False;
-end;
+  Info: TDirInfo;
 begin
   Now := MonotonicSeconds;
   FLock.Acquire;
@@ -172,7 +178,7 @@ begin
     if FChecked = 0 then
       FChecked := 1e-9;
     Changed := False;
-    Seen := nil;
+    Seen := TStrMap.Create;
     Count := 0;
     Stack := Copy(Roots);
     Truncated := False;
@@ -184,45 +190,42 @@ begin
       if not St.Exists then
         Continue;
       Key := NormPath(D);
-      if WasSeen(Key) then
+      if Seen.Has(Key) then
         Continue;
-      SetLength(Seen, Length(Seen) + 1);
-      Seen[High(Seen)] := Key;
-      K := DirIndex(Key);
-      if (K < 0) or (FDirs[K].MTimeNs <> St.MTimeNs) then
+      Info := TDirInfo(FDirs.Get(Key));
+      Fresh := Info = nil;
+      if Fresh then
+        Info := TDirInfo.Create;
+      Seen.Put(Key, Info);
+      if Fresh or (Info.MTimeNs <> St.MTimeNs) then
       begin
         if not ListDir(D, Names) then
           Names := nil;
         SortStrings(Names);
-        if K < 0 then
-        begin
-          SetLength(FDirs, Length(FDirs) + 1);
-          K := High(FDirs);
-          FDirs[K].Key := Key;
-        end;
-        FDirs[K].MTimeNs := St.MTimeNs;
-        FDirs[K].Entries := nil;
-        SetLength(FDirs[K].Entries, Length(Names));
+        Info.MTimeNs := St.MTimeNs;
+        Info.Entries := nil;
+        SetLength(Info.Entries, Length(Names));
         for I := 0 to High(Names) do
-        begin
-          FDirs[K].Entries[I].Name := Names[I];
-          FDirs[K].Entries[I].Full := JoinPath(D, Names[I]);
-        end;
+          with Info.Entries[I] do
+          begin
+            Name := Names[I];
+            Full := JoinPath(D, Names[I]);
+            Dir := IsDir(Full);
+            Link := Dir and IsLink(Full);
+          end;
         Changed := True;
       end;
-      Stop := False;
-      for I := 0 to High(FDirs[K].Entries) do
+      for I := 0 to High(Info.Entries) do
       begin
-        N := FDirs[K].Entries[I].Name;
-        Full := FDirs[K].Entries[I].Full;
+        N := Info.Entries[I].Name;
         if (Copy(N, 1, 1) = '.') or (N = 'node_modules') or (N = '__pycache__') then
           Continue;
-        if IsDir(Full) then
+        if Info.Entries[I].Dir then
         begin
-          if not IsLink(Full) then
+          if not Info.Entries[I].Link then
           begin
             SetLength(Stack, Length(Stack) + 1);
-            Stack[High(Stack)] := Full;
+            Stack[High(Stack)] := Info.Entries[I].Full;
           end;
           Continue;
         end;
@@ -231,26 +234,21 @@ begin
         begin
           Truncated := True;
           Stack := nil;
-          Stop := True;
           Break;
         end;
       end;
-      if Stop then
-        Break;
     end;
-    Kept := nil;
-    for I := 0 to High(FDirs) do
-      if WasSeen(FDirs[I].Key) then
+    for I := 0 to FDirs.Count - 1 do
+      if not Seen.Has(FDirs.KeyAt(I)) then
       begin
-        SetLength(Kept, Length(Kept) + 1);
-        Kept[High(Kept)] := FDirs[I];
-      end
-      else
+        FDirs.At(I).Free;
         Changed := True;
-    FDirs := Kept;
-    if Changed or ((FUnits = nil) and (FFiles = nil)) then
+      end;
+    FDirs.Free;
+    FDirs := Seen;
+    if Changed or (FUnits = nil) then
     begin
-      Rebuild(Seen);
+      Rebuild;
       Inc(Generation);
     end;
   finally
@@ -258,12 +256,13 @@ begin
   end;
 end;
 
-procedure TProjectIndex.Rebuild(const Live: TStringArray);
+procedure TProjectIndex.Rebuild;
 var
   Keys: TStringArray;
   Key, Root, Ext, T: string;
   K, I, J: Integer;
   E: TDirEntry;
+  L: TPaths;
 
 function Before(const A, B: string): Boolean;
 var
@@ -276,45 +275,48 @@ begin
   Result := CompareStr(LowerText(A), LowerText(B)) < 0;
 end;
 begin
-  FUnits := nil;
-  FFiles := nil;
+  FreeValues(FUnits);
+  FreeValues(FFiles);
+  FUnits := TStrMap.Create;
+  FFiles := TStrMap.Create;
   FSources := nil;
-  Keys := Copy(Live);
+  Keys := nil;
+  SetLength(Keys, FDirs.Count);
+  for K := 0 to FDirs.Count - 1 do
+    Keys[K] := FDirs.KeyAt(K);
   SortStrings(Keys);
   for Key in Keys do
-  begin
-    K := DirIndex(Key);
-    if K < 0 then
-      Continue;
-    for E in FDirs[K].Entries do
+    for E in TDirInfo(FDirs.Get(Key)).Entries do
     begin
       if Copy(E.Name, 1, 1) = '.' then
         Continue;
       SplitExt(E.Name, Root, Ext);
       Ext := LowerText(Ext);
       if ((Ext = '.pas') or (Ext = '.tpu')) and IsFile(E.Full) then
-        AddToList(FUnits, LowerText(Root), E.Full);
+        AddPath(FUnits, LowerText(Root), E.Full);
       if (Ext = '.pas') and IsFile(E.Full) then
       begin
         SetLength(FSources, Length(FSources) + 1);
         FSources[High(FSources)] := E.Full;
       end;
       if (Ext = '.inc') or (Ext = '.pas') then
-        AddToList(FFiles, LowerText(E.Name), E.Full);
+        AddPath(FFiles, LowerText(E.Name), E.Full);
     end;
-  end;
-  for K := 0 to High(FUnits) do
-    for I := 1 to High(FUnits[K].Paths) do
+  for K := 0 to FUnits.Count - 1 do
+  begin
+    L := TPaths(FUnits.At(K));
+    for I := 1 to High(L.Paths) do
     begin
-      T := FUnits[K].Paths[I];
+      T := L.Paths[I];
       J := I - 1;
-      while (J >= 0) and Before(T, FUnits[K].Paths[J]) do
+      while (J >= 0) and Before(T, L.Paths[J]) do
       begin
-        FUnits[K].Paths[J + 1] := FUnits[K].Paths[J];
+        L.Paths[J + 1] := L.Paths[J];
         Dec(J);
       end;
-      FUnits[K].Paths[J + 1] := T;
+      L.Paths[J + 1] := T;
     end;
+  end;
 end;
 
 function TProjectIndex.Ranked(const Paths: TStringArray; const Near: string): TStringArray;
@@ -375,20 +377,17 @@ end;
 
 function TProjectIndex.FindUnitAll(const Name, Ext: string; const Near: string): TStringArray;
 var
-  K: Integer;
   P: string;
   Hits: TStringArray;
 begin
   Refresh;
   Hits := nil;
-  K := FindList(FUnits, LowerText(Name));
-  if K >= 0 then
-    for P in FUnits[K].Paths do
-      if EndsWithText(LowerText(P), Ext) then
-      begin
-        SetLength(Hits, Length(Hits) + 1);
-        Hits[High(Hits)] := P;
-      end;
+  for P in PathsOf(FUnits, LowerText(Name)) do
+    if EndsWithText(LowerText(P), Ext) then
+    begin
+      SetLength(Hits, Length(Hits) + 1);
+      Hits[High(Hits)] := P;
+    end;
   Result := Ranked(Hits, Near);
 end;
 
@@ -396,47 +395,32 @@ function TProjectIndex.FindFile(const Rel: string; const Near: string): string;
 var
   Slashed, Base, Tail, P: string;
   Parts: TStringArray;
-  K: Integer;
 begin
   Refresh;
   Slashed := StringReplace(Rel, '\', '/', [rfReplaceAll]);
   Parts := Slashed.Split(['/']);
   Base := LowerText(Parts[High(Parts)]);
   Tail := LowerText(Slashed);
-  K := FindList(FFiles, Base);
-  if K >= 0 then
-    for P in Ranked(FFiles[K].Paths, Near) do
-      if EndsWithText(LowerText(StringReplace(P, '\', '/', [rfReplaceAll])), Tail) then
-        Exit(P);
+  for P in Ranked(PathsOf(FFiles, Base), Near) do
+    if EndsWithText(LowerText(StringReplace(P, '\', '/', [rfReplaceAll])), Tail) then
+      Exit(P);
   Result := '';
 end;
 
 function TProjectIndex.UnitNames: TStringArray;
 var
-  L: TPathList;
   Root, Ext: string;
-  I, J: Integer;
-  T: string;
+  I: Integer;
 begin
   Refresh;
   Result := nil;
-  for L in FUnits do
+  SetLength(Result, FUnits.Count);
+  for I := 0 to FUnits.Count - 1 do
   begin
-    SplitExt(BaseName(L.Paths[0]), Root, Ext);
-    SetLength(Result, Length(Result) + 1);
-    Result[High(Result)] := Root;
+    SplitExt(BaseName(TPaths(FUnits.At(I)).Paths[0]), Root, Ext);
+    Result[I] := Root;
   end;
-  for I := 1 to High(Result) do
-  begin
-    T := Result[I];
-    J := I - 1;
-    while (J >= 0) and (CompareStr(LowerText(Result[J]), LowerText(T)) > 0) do
-    begin
-      Result[J + 1] := Result[J];
-      Dec(J);
-    end;
-    Result[J + 1] := T;
-  end;
+  SortStrings(Result, @CompareLowered);
 end;
 
 function TProjectIndex.Sources: TStringArray;
@@ -445,29 +429,44 @@ begin
   Result := Copy(FSources);
 end;
 
+procedure AddDuplicates(var L: TPathLists; const Key: string; const Paths: TStringArray);
+var
+  P: string;
+begin
+  if (L = nil) or (L[High(L)].Key <> Key) then
+  begin
+    SetLength(L, Length(L) + 1);
+    L[High(L)].Key := Key;
+  end;
+  for P in Paths do
+  begin
+    SetLength(L[High(L)].Paths, Length(L[High(L)].Paths) + 1);
+    L[High(L)].Paths[High(L[High(L)].Paths)] := P;
+  end;
+end;
+
 function TProjectIndex.Duplicates: TPathLists;
 const
   Exts: array [0..1] of string = ('.pas', '.tpu');
 var
-  L: TPathList;
+  I: Integer;
   P, Ext: string;
   Same: TStringArray;
 begin
   Refresh;
   Result := nil;
-  for L in FUnits do
+  for I := 0 to FUnits.Count - 1 do
     for Ext in Exts do
     begin
       Same := nil;
-      for P in L.Paths do
+      for P in TPaths(FUnits.At(I)).Paths do
         if EndsWithText(LowerText(P), Ext) then
         begin
           SetLength(Same, Length(Same) + 1);
           Same[High(Same)] := P;
         end;
       if Length(Same) > 1 then
-        for P in Same do
-          AddToList(Result, L.Key, P);
+        AddDuplicates(Result, FUnits.KeyAt(I), Same);
     end;
 end;
 

@@ -108,6 +108,8 @@ begin
   try
     Ix.Refresh;
     G := Ix.Generation;
+    Ix.Refresh(True);
+    AssertEquals(G, Ix.Generation);
     AssertEquals('', Ix.FindUnit('late', '.pas'));
     Put('new/dir/Late.pas', UnitText('Late'));
     AssertTrue(Ix.FindUnit('late', '.pas') <> '');

@@ -3,9 +3,6 @@
 Замечания из обзора устройства (2026-10-24).
 
 ## Проверить
-- CI после push: шаг «Free Pascal installation for the tests» должен пройти (раскладка Ubuntu: модули —
-  `/usr/lib/x86_64-linux-gnu/fpc/3.2.2`, исходники — `/usr/share/fpcsrc/3.2.2`), а `tests/tfpc.pas`,
-  `tests/tsemafpc.pas`, `ObjFpcWithFpc` — выполниться, а не быть пропущенными.
 - В git лежат бинарники Borland (`testdata/TURBO.TPL`, `GRAPH.TPU`, `python/samples/OBJECTS.TPU`, `VIEWS.TPU`):
   если репозиторий публичный — вопрос лицензии.
 
@@ -17,5 +14,4 @@
 
 ## Мелочи
 - Отмена запроса проверяется только до начала обработки: долгий запрос (references по проекту) не прервать.
-- ~200 добавлений `SetLength(A, Length(A) + 1)`, часть на горячих путях; `TProjectIndex.Refresh` — линейные
-  `WasSeen` / `DirIndex`, O(папок²) примерно раз в секунду.
+- ~200 добавлений `SetLength(A, Length(A) + 1)`, часть на горячих путях.

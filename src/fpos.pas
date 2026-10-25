@@ -42,7 +42,10 @@ function NormCase(const Path: string): string;
 
 function MonotonicSeconds: Double;
 
-procedure SortStrings(var A: TStringArray);
+type
+  TStrCompare = function(const A, B: string): Integer;
+
+procedure SortStrings(var A: TStringArray; Compare: TStrCompare = nil);
 
 implementation
 
@@ -236,22 +239,53 @@ begin
   Result := GetTickCount64 / 1000.0;
 end;
 
-procedure SortStrings(var A: TStringArray);
+procedure SortStrings(var A: TStringArray; Compare: TStrCompare);
 var
-  I, J: Integer;
-  T: string;
+  Tmp: TStringArray;
+
+procedure Merge(Lo, Hi: Integer);
+var
+  Mid, I, J, K: Integer;
 begin
-  for I := 1 to High(A) do
+  if Hi - Lo < 1 then
+    Exit;
+  Mid := (Lo + Hi) div 2;
+  Merge(Lo, Mid);
+  Merge(Mid + 1, Hi);
+  if Compare(A[Mid], A[Mid + 1]) <= 0 then
+    Exit;
+  for I := Lo to Mid do
+    Tmp[I] := A[I];
+  I := Lo;
+  J := Mid + 1;
+  K := Lo;
+  while (I <= Mid) and (J <= Hi) do
   begin
-    T := A[I];
-    J := I - 1;
-    while (J >= 0) and (CompareStr(A[J], T) > 0) do
+    if Compare(A[J], Tmp[I]) < 0 then
     begin
-      A[J + 1] := A[J];
-      Dec(J);
+      A[K] := A[J];
+      Inc(J);
+    end
+    else
+    begin
+      A[K] := Tmp[I];
+      Inc(I);
     end;
-    A[J + 1] := T;
+    Inc(K);
   end;
+  while I <= Mid do
+  begin
+    A[K] := Tmp[I];
+    Inc(I);
+    Inc(K);
+  end;
+end;
+begin
+  if Compare = nil then
+    Compare := @CompareStr;
+  Tmp := nil;
+  SetLength(Tmp, Length(A));
+  Merge(0, High(A));
 end;
 
 end.
