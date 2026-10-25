@@ -75,7 +75,7 @@ x86_64-linux). **Эталон теперь порт**, прототип замо
   у них `--lib`); `tp7Dir`, `fpcDir`, `TP7_DIR`, `--tpl`, `--fpc` убраны. Вид определяется по пути
   (`src/fpchain.pas`, `DetectToolchain`; в плагине — то же на Lua): TP7 — папка, где (или в её `BIN`) есть
   `TURBO.TPL`, `TPC.EXE` или `TURBO.EXE`, или сам `TURBO.TPL` (модули ещё в `UNITS`, `Tp7UnitDirs`); FPC — папка
-  с `units` и исходниками: `source/rtl` в ней же или (раскладка Debian / Ubuntu, пакет `fpc-source`)
+  с `units/<target>/rtl` и исходниками: `source/rtl` в ней же или (раскладка Debian / Ubuntu, пакет `fpc-source`)
   `/usr/share/fpcsrc/3.2.2` (`FpcSourceDir`). Без него (и с неопознанным путём — сервер сообщает `window/showMessage`,
   программа командной строки — ошибка) — FPC: `/usr/lib/fpc/3.2.2` (и `/usr/local/lib`, `/usr/lib64`,
   `/usr/lib/x86_64-linux-gnu`), не нашлась — FPC без

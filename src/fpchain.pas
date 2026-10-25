@@ -84,9 +84,23 @@ begin
   Result := '';
 end;
 
+function HasFpcUnits(const D: string): Boolean;
+var
+  Units: string;
+  Names: TStringArray;
+  N: string;
+begin
+  Result := False;
+  Units := JoinPath(D, 'units');
+  if ListDir(Units, Names) then
+    for N in Names do
+      if IsDir(JoinPath(JoinPath(Units, N), 'rtl')) then
+        Exit(True);
+end;
+
 function IsFpcDir(const D: string): Boolean;
 begin
-  Result := IsDir(JoinPath(FpcSourceDir(D), 'rtl')) and IsDir(JoinPath(D, 'units'));
+  Result := HasFpcUnits(D) and IsDir(JoinPath(FpcSourceDir(D), 'rtl'));
 end;
 
 function DefaultFpcDir: string;
