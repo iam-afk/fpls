@@ -34,7 +34,8 @@ make            # сервер build/fpls и утилиты командной �
 make build/fpls # только сервер
 ```
 
-Для Gentoo есть [ebuild](gentoo/dev-util/fpls/fpls-9999.ebuild): USE-флаг `neovim` устанавливает также плагин.
+Для Gentoo есть [ebuild](gentoo/dev-util/fpls/fpls-9999.ebuild): сервер устанавливается всегда, USE-флаг `tools`
+добавляет утилиты командной строки, а `neovim` — плагин.
 
 ## Подключение к редактору
 

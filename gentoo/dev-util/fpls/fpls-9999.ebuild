@@ -13,7 +13,7 @@ EGIT_REPO_URI="https://github.com/iam-afk/fpls.git"
 
 LICENSE="MIT"
 SLOT="0"
-IUSE="neovim test"
+IUSE="neovim test tools"
 RESTRICT="!test? ( test )"
 
 BDEPEND="
@@ -24,15 +24,20 @@ BDEPEND="
 # FPC ignores CFLAGS / LDFLAGS
 QA_FLAGS_IGNORED="usr/bin/.*"
 
-PROGRAMS=( fpls fplex fpparse fpfmt tpudump fpsema tp7types tp7stub )
+TOOLS=( build/fplex build/fpparse build/fpfmt build/tpudump build/fpsema build/tp7types build/tp7stub )
 
 pkg_setup() {
 	use test && python-any-r1_pkg_setup
 }
 
 src_compile() {
+	local targets=( build/fpls )
+	if use tools; then
+		targets+=( "${TOOLS[@]}" )
+	fi
+
 	# every target compiles all units into the same build/units
-	emake -j1 FPC=fpc
+	emake -j1 FPC=fpc "${targets[@]}"
 }
 
 src_test() {
@@ -41,10 +46,10 @@ src_test() {
 }
 
 src_install() {
-	local p
-	for p in "${PROGRAMS[@]}"; do
-		dobin build/${p}
-	done
+	dobin build/fpls
+	if use tools; then
+		dobin "${TOOLS[@]}"
+	fi
 	dodoc README.md
 
 	if use neovim; then

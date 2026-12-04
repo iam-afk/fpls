@@ -7,6 +7,7 @@
 	</maintainer>
 	<use>
 		<flag name="neovim">Install the Neovim plugin (<pkg>app-editors/neovim</pkg>)</flag>
+		<flag name="tools">Build and install the auxiliary command-line utilities</flag>
 	</use>
 	<upstream>
 		<remote-id type="github">iam-afk/fpls</remote-id>
