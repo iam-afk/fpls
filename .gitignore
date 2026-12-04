@@ -2,6 +2,10 @@
 __pycache__/
 *.pyc
 
+# VS Code extension
+/vscode/node_modules/
+/vscode/*.vsix
+
 # Free Pascal build output
 /build/
 *.o
