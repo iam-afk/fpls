@@ -1,0 +1,82 @@
+{
+  "name": "fpls",
+  "displayName": "fpls — Pascal Language Server",
+  "description": "Free Pascal 3.2.2 and Turbo Pascal 7 language support via fpls.",
+  "version": "0.1.0",
+  "publisher": "iam-afk",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iam-afk/fpls.git",
+    "directory": "vscode"
+  },
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./extension.js",
+  "files": ["extension.js", "LICENSE", "node_modules/**"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "pascal",
+        "aliases": ["Pascal", "pascal"],
+        "extensions": [".pas", ".pp", ".lpr", ".PAS", ".PP", ".LPR"]
+      }
+    ],
+    "configuration": {
+      "title": "fpls",
+      "properties": {
+        "fpls.serverPath": {
+          "type": "string",
+          "scope": "machine-overridable",
+          "default": "fpls",
+          "description": "Path to the fpls executable, or a command available on the extension host's PATH. Reload the window after changing this setting."
+        },
+        "fpls.toolchain": {
+          "type": "string",
+          "scope": "window",
+          "default": "",
+          "description": "Absolute path to a Turbo Pascal 7 or Free Pascal 3.2.2 installation, or to TURBO.TPL. Leave empty to auto-detect Free Pascal. Reload the window after changing this setting."
+        },
+        "fpls.stubDir": {
+          "type": "string",
+          "scope": "window",
+          "default": "",
+          "description": "Absolute path to the generated Turbo Pascal stub directory. Leave empty to use the server default. Reload the window after changing this setting."
+        },
+        "fpls.typeDiagnostics": {
+          "type": "boolean",
+          "scope": "window",
+          "default": true,
+          "description": "Enable Turbo Pascal type diagnostics. Reload the window after changing this setting."
+        },
+        "fpls.inlayHints.parameters": {
+          "type": "boolean",
+          "scope": "window",
+          "default": true,
+          "description": "Show parameter names at call sites. Reload the window after changing this setting."
+        },
+        "fpls.inlayHints.constants": {
+          "type": "boolean",
+          "scope": "window",
+          "default": true,
+          "description": "Show constant types in Turbo Pascal. Reload the window after changing this setting."
+        },
+        "fpls.inlayHints.endLabels": {
+          "type": "integer",
+          "scope": "window",
+          "minimum": 0,
+          "default": 25,
+          "description": "Minimum block length in lines for an end label; 0 disables labels. Reload the window after changing this setting."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

@@ -42,6 +42,7 @@ make build/fpls # только сервер
 `fpls` — LSP через stdin / stdout, без аргументов (`fpls --version` печатает версию).
 
 - **Neovim** — плагин в `nvim/` (установка и настройки: [nvim/README.md](nvim/README.md)).
+- **Visual Studio Code** — расширение в `vscode/` (сборка VSIX и настройки: [vscode/README.md](vscode/README.md)).
 - **Другие редакторы**: запускать `fpls` для `*.pas`, `*.pp` и `*.lpr`; корень проекта — папка с исходниками.
   Редактор должен читать и сохранять исходники Turbo Pascal в cp866 с CRLF, а Free Pascal — в UTF-8 с LF.
   По LSP текст в обоих случаях передаётся в UTF-8.
@@ -103,7 +104,7 @@ make build/fpls # только сервер
 - `src/`, `tests/` — сервер на Free Pascal и его тесты (FPCUnit); `tests/lsp/` — протокольные тесты на Python
   (запускают `build/fpls` и говорят с ним через stdio, как редактор).
 - `samples/`, `testdata/` — образцы для тестов.
-- `nvim/` — плагин для Neovim.
+- `nvim/` — плагин для Neovim, `vscode/` — расширение для Visual Studio Code.
 - `tools/fpccheck.py` — сверка диагностик с компилятором FPC.
 
 ```
