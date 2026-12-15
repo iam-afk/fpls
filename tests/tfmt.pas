@@ -68,6 +68,8 @@ type
     procedure TestCommentsAndShortLinesAreUntouched;
     procedure TestWrapLineDirectly;
     procedure TestWholeExpressionLayout;
+    procedure TestOperatorChains;
+    procedure TestBalancedBreaks;
     procedure TestBreakAfterOpeningBracket;
     procedure TestOptimalBreaks;
     procedure TestTheReferenceFilesAreNotTouched;
@@ -859,15 +861,52 @@ const
 var
   S: string;
 begin
-  { Taking the shallowest break at + would require four lines. }
+  { Both calls need wrapping. Keep the end of F separate from the start of G. }
   S := FmtW(WProg(Input), 30);
-  AssertEquals('program p;'#10#10'begin'#10'  Value := F(AAAAAA, BBBBBB,'#10'      CCCCCC) + G(DDDDD,'#10
+  AssertEquals('program p;'#10#10'begin'#10'  Value := F(AAAAAA,'#10'      BBBBBB, CCCCCC)'#10'      + G(DDDDD,'#10
       + '      EEEEE, FFFFF);'#10'end.'#10, S);
   AssertEquals(S, FmtW(S, 30));
+  AssertTrue(Contains(FmtW(WProg(Input), 37),
+      '  Value := F(AAAAAA, BBBBBB, CCCCCC)'#10'      + G(DDDDD, EEEEE, FFFFF);'));
   AssertTrue(Contains(FmtW(WProg('X := LeftOne * LeftTwo + RightOne * RightTwo;'), 37),
       '  X := LeftOne * LeftTwo'#10'      + RightOne * RightTwo;'));
   AssertTrue(Contains(FmtW(WProg('Emit(FirstName, LastName, CityName, CountryName);'), 44),
       '  Emit(FirstName, LastName,'#10'      CityName, CountryName);'));
+end;
+
+procedure TWrappingTest.TestOperatorChains;
+const
+  Chain = '  else if (FindIn(D, ''turbo.tpl'') <> '''') or (FindIn(D, ''tpc.exe'') <> '''') or '
+      + '(FindIn(D, ''turbo.exe'') <> '''') then';
+var
+  Parts: TStringArray;
+  S: string;
+begin
+  Parts := WrapLine(Chain, 70);
+  AssertEquals('  else if (FindIn(D, ''turbo.tpl'') <> '''')'#10'      or (FindIn(D, ''tpc.exe'') <> '''')'#10
+      + '      or (FindIn(D, ''turbo.exe'') <> '''') then', JoinNl(Parts, 0, Length(Parts)));
+  { The middle argument list could be split to save a line. }
+  S := FmtW(WProg('if Foo(Alpha, Beta) and Bar(Gamma, Delta) AND Baz(Epsilon, Zeta) then Halt;'), 42);
+  AssertTrue(Contains(S,
+      '  if Foo(Alpha, Beta)'#10'      and Bar(Gamma, Delta)'#10'      AND Baz(Epsilon, Zeta) then'));
+  AssertEquals(S, FmtW(S, 42));
+end;
+
+procedure TWrappingTest.TestBalancedBreaks;
+var
+  Parts: TStringArray;
+begin
+  Parts := WrapLine('  If (Owner^.x + x <= MouseX) and (MouseX <= Owner^.x + x + SizeX) and (Owner^.y + y <= MouseY) '
+      + 'and (MouseY <= Owner^.y + y + SizeY) Then');
+  AssertEquals('  If (Owner^.x + x <= MouseX) and (MouseX <= Owner^.x + x + SizeX)'#10
+      + '      and (Owner^.y + y <= MouseY) and (MouseY <= Owner^.y + y + SizeY) Then',
+      JoinNl(Parts, 0, Length(Parts)));
+  Parts := WrapLine('  Bar(10 + 32 * x - 31, 10 + 32 * y - 31, 10 + 32 * x - 1, 10 + 32 * y - 1);', 70);
+  AssertEquals('  Bar(10 + 32 * x - 31, 10 + 32 * y - 31,'#10'      10 + 32 * x - 1, 10 + 32 * y - 1);',
+      JoinNl(Parts, 0, Length(Parts)));
+  Parts := WrapLine('procedure PInt(Flags, CS, IP, AX, BX, CX, DX, SI, DI, DS, ES, BP: Word); interrupt;', 70);
+  AssertEquals('procedure PInt(Flags, CS, IP, AX, BX, CX, DX,'#10'    SI, DI, DS, ES, BP: Word); interrupt;',
+      JoinNl(Parts, 0, Length(Parts)));
 end;
 
 procedure TWrappingTest.TestBreakAfterOpeningBracket;

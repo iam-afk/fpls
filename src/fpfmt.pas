@@ -248,7 +248,6 @@ end;
   literals, directives and comments (including nested comments) are atoms. }
 function LayoutLine(const Line: string; Width, Step: Integer; Dialect: TDialect): TStringArray;
 const
-  DepthCost = 4;
   AssignmentCost = 16;
   OpeningCost = 32;
 var
@@ -262,28 +261,27 @@ var
 procedure AddToken;
 var
   Op: string;
-  After, Cost: SizeInt;
+  After: SizeInt;
   Closing: Boolean;
 begin
   After := T.Pos + Length(T.Text);
   Closing := (T.Text = ')') or (T.Text = ']') or (T.Text = '.)');
-  Cost := Depth * DepthCost;
   if Attached and (First = T.Pos) and not Closing then
-    Doc.BreakAt(First, T.Pos, Cost + OpeningCost, True)
+    Doc.BreakAt(First, T.Pos, Depth, OpeningCost, True)
   else if (First > 0) and (First < T.Pos) then
   begin
     if (Prev = ',') or ((Prev = ';') and (Depth > 0)) then
-      Doc.BreakAt(First, T.Pos, Cost)
+      Doc.BreakAt(First, T.Pos, Depth, 0)
     else if (Prev = ':=') or (Prev = '+=') or (Prev = '-=') or (Prev = '*=') or (Prev = '/=') then
-      Doc.BreakAt(First, T.Pos, Cost + AssignmentCost, True)
+      Doc.BreakAt(First, T.Pos, Depth, AssignmentCost, True)
     else if (T.Kind in [tkKW, tkSym]) and (After <= Length(Line)) and (Line[After] = ' ') then
     begin
       Op := T.Lower;
       if (Op = '+') or (Op = '-') or (Op = 'or') or (Op = 'xor') or (Op = 'in') then
-        Doc.BreakAt(First, T.Pos, Cost + 1)
+        Doc.BreakAt(First, T.Pos, Depth, 1, False, Op)
       else if (Op = '*') or (Op = '/') or (Op = 'div') or (Op = 'mod') or (Op = 'shl') or (Op = 'shr')
           or (Op = 'and') then
-        Doc.BreakAt(First, T.Pos, Cost + 2);
+        Doc.BreakAt(First, T.Pos, Depth, 2, False, Op);
     end;
   end;
   Attached := False;
