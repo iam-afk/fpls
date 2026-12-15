@@ -17,6 +17,7 @@ type
     procedure TestCase;
     procedure TestTry;
     procedure TestWrapping;
+    procedure TestWrappingAtoms;
     procedure TestManualBreaks;
     procedure TestLineComments;
     procedure TestAsmRegisters;
@@ -129,6 +130,22 @@ begin
       + '  if (Alpha = 1)'#10'      and (Beta = 2) then'#10'    S := ''abc'''#10'        + ''def'';'#10'end;'#10#10
       + 'end.'#10, Fmt(Header + 'interface implementation procedure P; begin if (Alpha = 1) and (Beta = 2) then '
       + 'S := ''abc'' + ''def'' end; end.'#10, 20));
+end;
+
+procedure TFpcFormatTest.TestWrappingAtoms;
+const
+  Braces = '{outer {inner} tail, still + protected}';
+  Stars = '(*outer (*inner*) tail, still + protected*)';
+var
+  S: string;
+begin
+  S := Fmt(ProgHead + 'begin Print(Alpha, ' + Braces + ' Beta, Gamma); Print(Alpha, ' + Stars
+      + ' Beta, Gamma); end.'#10, 30);
+  AssertTrue(Pos(Braces, S) > 0);
+  AssertTrue(Pos(Stars, S) > 0);
+  AssertEquals(S, Fmt(S, 30));
+  AssertEquals(ProgHead + 'begin'#10'  Print(''Москва'', ''Казань'','#10'      ''Омск'', ''Тула'');'#10'end.'#10,
+      Fmt(ProgHead + 'begin Print(''Москва'', ''Казань'', ''Омск'', ''Тула''); end.'#10, 28));
 end;
 
 procedure TFpcFormatTest.TestManualBreaks;

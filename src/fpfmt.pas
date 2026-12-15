@@ -31,7 +31,7 @@ function FormatSource(const Src: string; const Defines: array of string; Width: 
 implementation
 
 uses
-  fpenc;
+  fpenc, fplayout;
 
 type
   TCondKind = (ckNone, ckOpen, ckElse, ckEnd);
@@ -50,13 +50,6 @@ type
     Own: TOwnItems;
     BlankBeforeToken: Boolean;
   end;
-  TCut = record
-    Pos: SizeInt;
-    CharPos: SizeInt;
-    Depth: Integer;
-    Rank: Integer;
-  end;
-  TCuts = array of TCut;
   TPiece = record
     Text: string;
     Tok: TToken;
@@ -251,212 +244,90 @@ begin
   end;
 end;
 
-{ line wrapping }
-function OperatorFollows(const S: string; I: SizeInt): Boolean;
+{ Build a layout document for one logical line. Use the dialect lexer so
+  literals, directives and comments (including nested comments) are atoms. }
+function LayoutLine(const Line: string; Width, Step: Integer; Dialect: TDialect): TStringArray;
 const
-  Words: array [0..7] of string = ('and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'in');
+  DepthCost = 4;
+  AssignmentCost = 16;
+  OpeningCost = 32;
 var
-  W: string;
-begin
-  for W in Words do
-    if SameText(Copy(S, I, Length(W)), W) and (Copy(S, I + Length(W), 1) = ' ') then
-      Exit(True);
-  Result := (I < Length(S)) and (S[I] in ['-', '+', '*', '/']) and (S[I + 1] = ' ');
-end;
+  Doc: TLayoutDoc;
+  Lexer: TLexer;
+  T: TToken;
+  Depth, First: SizeInt;
+  Prev: string;
+  Attached: Boolean;
 
-function Cuts(const S: string; Depth: Integer): TCuts;
+procedure AddToken;
 var
-  I, N, J, Counted, Chars: SizeInt;
-  C: Char;
-
-procedure Add(At: SizeInt; Rank: Integer);
+  Op: string;
+  After, Cost: SizeInt;
+  Closing: Boolean;
 begin
-  Inc(Chars, Utf8Length(S, Counted + 1, At));
-  Counted := At;
-  SetLength(Result, Length(Result) + 1);
-  Result[High(Result)].Pos := At;
-  Result[High(Result)].CharPos := Chars;
-  Result[High(Result)].Depth := Depth;
-  Result[High(Result)].Rank := Rank;
-end;
-begin
-  Result := nil;
-  Counted := 0;
-  Chars := 0;
-  N := Length(S);
-  I := 0;
-  while I < N do
+  After := T.Pos + Length(T.Text);
+  Closing := (T.Text = ')') or (T.Text = ']') or (T.Text = '.)');
+  Cost := Depth * DepthCost;
+  if Attached and (First = T.Pos) and not Closing then
+    Doc.BreakAt(First, T.Pos, Cost + OpeningCost, True)
+  else if (First > 0) and (First < T.Pos) then
   begin
-    C := S[I + 1];
-    if C = '''' then
+    if (Prev = ',') or ((Prev = ';') and (Depth > 0)) then
+      Doc.BreakAt(First, T.Pos, Cost)
+    else if (Prev = ':=') or (Prev = '+=') or (Prev = '-=') or (Prev = '*=') or (Prev = '/=') then
+      Doc.BreakAt(First, T.Pos, Cost + AssignmentCost, True)
+    else if (T.Kind in [tkKW, tkSym]) and (After <= Length(Line)) and (Line[After] = ' ') then
     begin
-      Inc(I);
-      while I < N do
-      begin
-        if S[I + 1] = '''' then
-        begin
-          if (I + 1 < N) and (S[I + 2] = '''') then
-          begin
-            Inc(I, 2);
-            Continue;
-          end;
+      Op := T.Lower;
+      if (Op = '+') or (Op = '-') or (Op = 'or') or (Op = 'xor') or (Op = 'in') then
+        Doc.BreakAt(First, T.Pos, Cost + 1)
+      else if (Op = '*') or (Op = '/') or (Op = 'div') or (Op = 'mod') or (Op = 'shl') or (Op = 'shr')
+          or (Op = 'and') then
+        Doc.BreakAt(First, T.Pos, Cost + 2);
+    end;
+  end;
+  Attached := False;
+  if (T.Text = '(') or (T.Text = '[') or (T.Text = '(.') then
+  begin
+    Inc(Depth);
+    Attached := First = T.Pos;
+  end
+  else if Closing and (Depth > 0) then
+    Dec(Depth);
+  Prev := T.Text;
+  First := After;
+end;
+begin
+  if (Width <= 0) or (CharLen(Line) <= Width) then
+    Exit([Line]);
+  Doc := TLayoutDoc.Create(Line);
+  Lexer := TLexer.Create(Line, Dialect);
+  try
+    Depth := 0;
+    First := 0;
+    Attached := False;
+    while True do
+    begin
+      T := Lexer.Next;
+      try
+        if T.Kind = tkEOF then
           Break;
-        end;
-        Inc(I);
+        if T.Kind <> tkWS then
+          AddToken;
+      finally
+        T.Free;
       end;
-      Inc(I);
-      Continue;
     end;
-    if C = '{' then
-    begin
-      J := Pos('}', S, I + 1);
-      if J = 0 then
-        I := N
-      else
-        I := J;
-      Continue;
-    end;
-    if Copy(S, I + 1, 2) = '//' then
-      Break;
-    if (C = '(') and (Copy(S, I + 1, 2) = '(*') then
-    begin
-      J := Pos('*)', S, I + 3);
-      if J = 0 then
-        I := N
-      else
-        I := J + 1;
-      Continue;
-    end;
-    if C in ['(', '['] then
-      Inc(Depth)
-    else if C in [')', ']'] then
-      Dec(Depth)
-    else if (C = ',') and (I + 1 < N) and (S[I + 2] = ' ') then
-      Add(I + 1, 0)
-    else if (C = ';') and (Depth > 0) and (I + 1 < N) and (S[I + 2] = ' ') then
-      Add(I + 1, 0)
-    else if (C = ':') and (Copy(S, I + 1, 3) = ':= ') then
-    begin
-      Add(I + 2, 1);
-      Inc(I, 2);
-      Continue;
-    end
-    else if (C = ' ') and (I > 0) and (S[I] <> ' ') and OperatorFollows(S, I + 2) then
-      Add(I, 0);
-    Inc(I);
+    Result := Doc.Render(Width, LeadingSpaces(Line) + Step);
+  finally
+    Lexer.Free;
+    Doc.Free;
   end;
 end;
 
-{ the current line is Indent spaces + Line[P..]; cuts are looked for in a window of it, wide enough for every cut
-  within Width, and widened only while it has no cut to take }
 function WrapLine(const Line: string; Width: Integer; Step: Integer): TStringArray;
-var
-  Win: string;
-  P, Indent, Rem, CurChars, D0, Base, Ind, WinBytes, Trusted, RS, Lead, NewRem: SizeInt;
-  All, Fit, Good: TCuts;
-  C, Pick: TCut;
-  Found, Whole: Boolean;
-
-function Better(const A, B: TCut): Boolean;
 begin
-  if A.Depth <> B.Depth then
-    Exit(A.Depth < B.Depth);
-  if A.Rank <> B.Rank then
-    Exit(A.Rank < B.Rank);
-  Result := A.Pos > B.Pos;
-end;
-
-procedure Push(var A: TCuts; const X: TCut);
-begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := X;
-end;
-
-function SpacesAt(I: SizeInt): SizeInt;
-begin
-  Result := 0;
-  while (I + Result <= Length(Line)) and (Line[I + Result] = ' ') do
-    Inc(Result);
-end;
-begin
-  Result := nil;
-  P := 1;
-  Indent := 0;
-  Rem := CharLen(Line);
-  D0 := 0;
-  Base := LeadingSpaces(Line);
-  WinBytes := (Width + 16) * 4;
-  while Indent + Rem > Width do
-  begin
-    CurChars := Indent + Rem;
-    repeat
-      Win := StringOfChar(' ', Indent) + Copy(Line, P, WinBytes);
-      Whole := P + WinBytes > Length(Line);
-      if Whole then
-        Trusted := Length(Win)
-      else
-        Trusted := Length(Win) - 8;
-      Ind := LeadingSpaces(Win);
-      All := nil;
-      for C in Cuts(Win, D0) do
-        if (C.CharPos > Ind) and (C.Pos <= Trusted) then
-          Push(All, C);
-      Fit := nil;
-      Good := nil;
-      Found := False;
-      for C in All do
-      begin
-        RS := P + C.Pos - Indent;
-        if (C.CharPos <= Width) and ((C.Rank = 0) or (Base + Step + CurChars - C.CharPos - SpacesAt(RS) <= Width)) then
-        begin
-          Push(Fit, C);
-          if C.CharPos >= Ind + 24 then
-            Push(Good, C);
-        end;
-        Found := Found or (C.Rank = 0);
-      end;
-      if (Fit <> nil) or Found or Whole then
-        Break;
-      WinBytes := WinBytes * 2;
-    until False;
-    Found := False;
-    if Good <> nil then
-    begin
-      Pick := Good[0];
-      for C in Good do
-        if Better(C, Pick) then
-          Pick := C;
-      Found := True;
-    end
-    else if Fit <> nil then
-    begin
-      Pick := Fit[0];
-      for C in Fit do
-        if Better(C, Pick) then
-          Pick := C;
-      Found := True;
-    end
-    else
-      for C in All do
-        if (C.Rank = 0) and (not Found or (C.Pos < Pick.Pos)) then
-        begin
-          Pick := C;
-          Found := True;
-        end;
-    if not Found then
-      Break;
-    RS := P + Pick.Pos - Indent;
-    Lead := SpacesAt(RS);
-    NewRem := Rem - (Pick.CharPos - Indent) - Lead;
-    if Base + Step + NewRem >= CurChars then
-      Break;
-    PushStr(Result, TrimSpacesRight(StringOfChar(' ', Indent) + Copy(Line, P, Pick.Pos - Indent)));
-    P := RS + Lead;
-    Indent := Base + Step;
-    Rem := NewRem;
-    D0 := Pick.Depth;
-  end;
-  PushStr(Result, StringOfChar(' ', Indent) + Copy(Line, P, MaxInt));
+  Result := LayoutLine(Line, Width, Step, dlObjFpc);
 end;
 
 { trivia }
@@ -2423,12 +2294,7 @@ begin
   K := 1;
   while (K <= Length(Text)) and not (Text[K] in [#13, #10]) do
     Inc(K);
-  if (Width <= 0) or (CharLen(Copy(Text, 1, K - 1)) <= Width) then
-  begin
-    PushStr(Result, Text);
-    Exit;
-  end;
-  W := WrapLine(Copy(Text, 1, K - 1), Width, By);
+  W := LayoutLine(Copy(Text, 1, K - 1), Width, By, Res.Dialect);
   W[High(W)] := W[High(W)] + Copy(Text, K, MaxInt);
   for K := 0 to High(W) do
     PushStr(Result, W[K]);
@@ -2446,8 +2312,8 @@ begin
           PushWrapped(Parts[N], Step)
         else
           PushWrapped(Parts[N], 0)
-    else if (Width > 0) and Code[I] and (CharLen(Lines[I]) > Width) and not HasNewline(Lines[I]) then
-      for S in WrapLine(Lines[I], Width, Step) do
+    else if Code[I] and (Width > 0) and (Length(Lines[I]) > Width) and not HasNewline(Lines[I]) then
+      for S in LayoutLine(Lines[I], Width, Step, Res.Dialect) do
         PushStr(Result, S)
     else
       PushStr(Result, Lines[I]);

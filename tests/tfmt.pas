@@ -67,6 +67,9 @@ type
     procedure TestStringsWithCommasAndBracesAreNotCut;
     procedure TestCommentsAndShortLinesAreUntouched;
     procedure TestWrapLineDirectly;
+    procedure TestWholeExpressionLayout;
+    procedure TestBreakAfterOpeningBracket;
+    procedure TestOptimalBreaks;
     procedure TestTheReferenceFilesAreNotTouched;
     procedure TestRealSampleWithANarrowWidth;
     procedure TestNoStubLineAfterAnEarlyCut;
@@ -741,7 +744,8 @@ var
   Out_, L: string;
   Found: Boolean;
 begin
-  Out_ := Fmt(WProg(Format('case %s of'#10'1, 2, 3: PutImage(11 + (%s - 1) * 32, 11 + (%s - 1) * 32, pic[pole[%s, %s]], '
+  Out_ :=
+      Fmt(WProg(Format('case %s of'#10'1, 2, 3: PutImage(11 + (%s - 1) * 32, 11 + (%s - 1) * 32, pic[pole[%s, %s]], '
       + 'NormalPut, 1, 2, 3);'#10'end;', [WA, WB, WC, WA, WB])));
   AssertTrue(MaxLineLen(Out_) <= MaxWidth);
   Found := False;
@@ -847,6 +851,77 @@ begin
   Parts := WrapLine(StringOfChar('x', 100), 60);
   AssertEquals(1, Length(Parts));
   AssertEquals(StringOfChar('x', 100), Parts[0]);
+end;
+
+procedure TWrappingTest.TestWholeExpressionLayout;
+const
+  Input = 'Value := F(AAAAAA, BBBBBB, CCCCCC) + G(DDDDD, EEEEE, FFFFF);';
+var
+  S: string;
+begin
+  { Taking the shallowest break at + would require four lines. }
+  S := FmtW(WProg(Input), 30);
+  AssertEquals('program p;'#10#10'begin'#10'  Value := F(AAAAAA, BBBBBB,'#10'      CCCCCC) + G(DDDDD,'#10
+      + '      EEEEE, FFFFF);'#10'end.'#10, S);
+  AssertEquals(S, FmtW(S, 30));
+  AssertTrue(Contains(FmtW(WProg('X := LeftOne * LeftTwo + RightOne * RightTwo;'), 37),
+      '  X := LeftOne * LeftTwo'#10'      + RightOne * RightTwo;'));
+  AssertTrue(Contains(FmtW(WProg('Emit(FirstName, LastName, CityName, CountryName);'), 44),
+      '  Emit(FirstName, LastName,'#10'      CityName, CountryName);'));
+end;
+
+procedure TWrappingTest.TestBreakAfterOpeningBracket;
+var
+  S: string;
+begin
+  S := FmtW(WProg('WideFunctionName(FirstArgument, SecondArgument);'), 30);
+  AssertTrue(Contains(S, '  WideFunctionName('#10'      FirstArgument,'#10'      SecondArgument);'));
+  AssertEquals(S, FmtW(S, 30));
+end;
+
+procedure TWrappingTest.TestOptimalBreaks;
+const
+  Words: array [0..6] of string = ('Alpha,', 'B,', 'Charlie,', 'D,', 'Echo,', 'Foxtrot,', 'Golf');
+var
+  Width, Mask, I: Integer;
+  Chosen, Candidate: TStringArray;
+
+function Score(const Lines: TStringArray): Integer;
+var
+  L: string;
+  Excess, Squares, N: Integer;
+begin
+  Excess := 0;
+  Squares := 0;
+  for L in Lines do
+  begin
+    N := Length(L);
+    if N > Width then
+    begin
+      Inc(Excess, N - Width);
+      N := Width;
+    end;
+    Inc(Squares, N * N);
+  end;
+  { All commas have equal penalty. At most seven lines of at most 36 columns. }
+  Result := (Excess * 10 + Length(Lines)) * 10000 + Squares;
+end;
+begin
+  { Compare the pruned search with every subset of the six possible breaks. }
+  for Width := 6 to 36 do
+  begin
+    Chosen := WrapLine('Alpha, B, Charlie, D, Echo, Foxtrot, Golf', Width);
+    for Mask := 0 to 63 do
+    begin
+      Candidate := [Words[0]];
+      for I := 1 to High(Words) do
+        if Mask and (1 shl (I - 1)) <> 0 then
+          Candidate := Concat(Candidate, ['    ' + Words[I]])
+        else
+          Candidate[High(Candidate)] := Candidate[High(Candidate)] + ' ' + Words[I];
+      AssertTrue('width ' + IntToStr(Width) + ', mask ' + IntToStr(Mask), Score(Chosen) <= Score(Candidate));
+    end;
+  end;
 end;
 
 procedure TWrappingTest.TestTheReferenceFilesAreNotTouched;
@@ -1021,7 +1096,8 @@ end;
 
 procedure TFmtObjectsTest.TestSectionMarkersBecomeLowerCaseWhenNormalising;
 begin
-  AssertTrue(Contains(FormatSource('program t;'#10'type T = object'#10'  x: Integer;'#10'  PRIVATE'#10'  y: Byte;'#10'end;'#10
+  AssertTrue(
+      Contains(FormatSource('program t;'#10'type T = object'#10'  x: Integer;'#10'  PRIVATE'#10'  y: Byte;'#10'end;'#10
       + 'begin end.'#10, DefaultDefines, MaxWidth, nil, True, nil), #10'  private'#10));
 end;
 

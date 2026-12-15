@@ -720,8 +720,8 @@ end;
 { TStrayElseTest }
 procedure TStrayElseTest.TestSemicolonBeforeElseIsOneErrorWithAHint;
 begin
-  AssertEquals('5: unexpected ''else'' (the '';'' before ''else'' ended the if statement: remove it); ',
-      Diags(P('program a;'#10'begin'#10'  if x then'#10'    y := 1;'#10'  else'#10'    y := 2;'#10'  z := 3;'#10'end.'#10)));
+  AssertEquals('5: unexpected ''else'' (the '';'' before ''else'' ended the if statement: remove it); ', Diags(
+      P('program a;'#10'begin'#10'  if x then'#10'    y := 1;'#10'  else'#10'    y := 2;'#10'  z := 3;'#10'end.'#10)));
 end;
 
 procedure TStrayElseTest.TestElseWithoutSemicolonIsFine;
