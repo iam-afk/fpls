@@ -21,6 +21,7 @@ type
     procedure TestManualBreaks;
     procedure TestLineComments;
     procedure TestAsmRegisters;
+    procedure TestAsmIndent;
     procedure TestTextAfterEnd;
     procedure TestElseIfAcrossConditional;
     procedure TestUsesWithConditionals;
@@ -193,6 +194,20 @@ const
       + '    end [''eax'',''ecx'']'#10'  else'#10'    Y := 1;'#10'end.'#10;
 begin
   AssertEquals(StringReplace(Src, '''eax'',''ecx''', '''eax'', ''ecx''', []), Fmt(Src));
+end;
+
+procedure TFpcFormatTest.TestAsmIndent;
+const
+  Notes = '  more }'#10'{$ifdef NEVER}'#10'         mov eax,b'#10'{$endif}'#10;
+var
+  S: string;
+begin
+  S := Fmt(ProgHead + 'begin if x then asm // keep'#10'nop'#10'   @loop: dec ax'#10'jnz @loop'#10'{ info'#10
+      + Notes + 'end [''eax'',''ecx''] else y:=1; end.'#10);
+  AssertEquals(ProgHead + 'begin'#10'  if x then'#10'    asm // keep'#10'      nop'#10'    @loop: dec ax'#10
+      + '      jnz @loop'#10'      { info'#10 + Notes + '    end [''eax'', ''ecx'']'#10'  else'#10'    y := 1;'#10
+      + 'end.'#10, S);
+  AssertEquals(S, Fmt(S));
 end;
 
 procedure TFpcFormatTest.TestTextAfterEnd;

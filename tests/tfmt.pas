@@ -30,6 +30,7 @@ type
     procedure TestLabelBeforeEndOrSemicolon;
     procedure TestDeclarations;
     procedure TestRoutinesAndDirectives;
+    procedure TestAsmIndent;
     procedure TestUnitWithInitSection;
   end;
   TTriviaTest = class(TTestCase)
@@ -515,9 +516,21 @@ begin
       + 'function C;external ''foo'' name ''bar'';'#10'end.');
   AssertTrue(Contains(Out_, 'procedure A(x: integer; var y, z: real; const s: string); far;'));
   AssertTrue(Contains(Out_, 'function C(n: word): longint; external;'));
-  AssertTrue(Contains(Out_, 'procedure D; assembler;'#10'asm'#10'   mov ax,1   ;  keep   me'#10'@@l: dec ax'#10
-      + '     jnz @@l'#10'end;'));
+  AssertTrue(Contains(Out_, 'procedure D; assembler;'#10'asm'#10'  mov ax,1   ;  keep   me'#10'@@l: dec ax'#10
+      + '  jnz @@l'#10'end;'));
   AssertEquals(Out_, Fmt(Out_));
+end;
+
+procedure TLayoutTest.TestAsmIndent;
+var
+  S: string;
+begin
+  S := Fmt('program p;'#13#10'begin asm'#13#10#9'mov  ax,1'#13#10'@m2:mov  i,0'#13#10#13#10
+      + '       @@loop:'#13#10'jnz @@loop'#13#10'end; asm nop end; asm end; end.'#13#10);
+  AssertEquals('program p;'#13#10#13#10'begin'#13#10'  asm'#13#10'    mov  ax,1'#13#10'  @m2:mov  i,0'#13#10#13#10
+      + '  @@loop:'#13#10'    jnz @@loop'#13#10'  end;'#13#10'  asm'#13#10'    nop'#13#10'  end;'#13#10
+      + '  asm'#13#10'  end;'#13#10'end.'#13#10, S);
+  AssertEquals(S, Fmt(S));
 end;
 
 procedure TLayoutTest.TestUnitWithInitSection;

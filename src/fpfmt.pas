@@ -1908,14 +1908,28 @@ begin
   end;
 end;
 
+function StartsAsmLabel(const S: string): Boolean;
+var
+  I: SizeInt;
+begin
+  I := 1;
+  while (I <= Length(S)) and (S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '@', '.']) do
+    Inc(I);
+  if I = 1 then
+    Exit(False);
+  while (I <= Length(S)) and (S[I] in [' ', #9]) do
+    Inc(I);
+  Result := (I <= Length(S)) and (S[I] = ':');
+end;
+
 procedure TFormatter.EmitAsm(A: TNode; Indent: Integer; const Term: string);
 var
   Toks: TTokens;
-  AsmTok, EndTok: TToken;
-  Start, I, Last: SizeInt;
-  RawText, First, Regs: string;
+  AsmTok, EndTok, T: TToken;
+  Start, I, Last, Row, By: SizeInt;
+  RawText, S, Regs: string;
   Parts: TStringArray;
-  HasEnd: Boolean;
+  HasEnd, AtStart, HeaderComment: Boolean;
 begin
   Toks := A.Tokens;
   AsmTok := Toks[0];
@@ -1934,11 +1948,33 @@ begin
   for I := 1 to Last do
     MarkUsed(Toks[I]);
   Parts := SplitLines(RawText);
-  First := StripSpace(Parts[0]);
-  if First <> '' then
-    Line(Indent, AsmTok.Text + ' ' + First)
-  else
-    Line(Indent, AsmTok.Text);
+  { Only reindent the first token after a real newline. Newlines inside
+    comments belong to the token and never start a new instruction. }
+  AtStart := True;
+  HeaderComment := False;
+  for I := AsmTok.Idx + 1 to EndTok.Idx - 1 do
+  begin
+    T := Res.Tokens[I];
+    if T.Kind = tkWS then
+      Continue;
+    if AtStart and (T.Line = AsmTok.Line) and ((T.Kind in [tkComment, tkDirective]) or (T.Text = ';')) then
+      HeaderComment := True
+    else if AtStart and T.Active and not (T.Kind in [tkNL, tkDirective]) then
+    begin
+      Row := T.Line - AsmTok.Line;
+      S := StripSpace(Parts[Row]);
+      By := Indent + IndentStep;
+      if StartsAsmLabel(S) then
+        By := Indent;
+      Parts[Row] := StringOfChar(' ', By) + S;
+    end;
+    AtStart := T.Kind = tkNL;
+  end;
+  Line(Indent, AsmTok.Text);
+  if HeaderComment then
+    AppendLast(' ' + StripSpace(Parts[0]))
+  else if StripSpace(Parts[0]) <> '' then
+    Raw(Parts[0]);
   for I := 1 to High(Parts) do
     Raw(RStripSpace(Parts[I]));
   if HasEnd then
