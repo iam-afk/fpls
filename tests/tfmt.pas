@@ -40,6 +40,7 @@ type
     procedure TestBlankLineBeforeAnOwnLineCommentIsKept;
     procedure TestInlineCommentsSurvive;
     procedure TestMultilineCommentIsKeptVerbatim;
+    procedure TestTrailingCommentIndent;
     procedure TestEveryCommentInEverySampleSurvives;
     procedure TestDirectiveHugsPreviousItem;
   end;
@@ -572,6 +573,21 @@ procedure TTriviaTest.TestMultilineCommentIsKeptVerbatim;
 begin
   AssertTrue(Contains(FmtBody('{ one'#10'   two'#10' three }'#10'x := 1'),
       '  { one'#10'   two'#10' three }'#10'  x := 1;'));
+end;
+
+procedure TTriviaTest.TestTrailingCommentIndent;
+var
+  S: string;
+begin
+  S := Fmt('begin'#10 + StringOfChar(' ', 27) + 'Writeln(''Hello''); { write'#10 + StringOfChar(' ', 47)
+      + '''Hello'''#10 + StringOfChar(' ', 47) + 'and new line }'#10'end.'#10);
+  AssertEquals('begin'#10'  Writeln(''Hello''); { write'#10'                      ''Hello'''#10
+      + '                      and new line }'#10'end.'#10, S);
+  AssertEquals(S, Fmt(S));
+  S := Fmt('begin'#13#10'Writeln(''Я''); (* text'#13#10#13#10'                   more *)'#13#10'end.');
+  AssertEquals('begin'#13#10'  Writeln(''Я''); (* text'#13#10#13#10'                     more *)'#13#10'end.', S);
+  AssertEquals(S, Fmt(S));
+  AssertEquals('  x := 1; { note'#10'  flush left }', FmtBody('x:=1; { note'#10'  flush left }'));
 end;
 
 procedure TTriviaTest.TestEveryCommentInEverySampleSurvives;

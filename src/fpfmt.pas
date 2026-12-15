@@ -46,7 +46,7 @@ type
   end;
   TOwnItems = array of TOwnItem;
   TTrivia = record
-    Trailing: TStringArray;
+    Trailing: TTokens;
     Own: TOwnItems;
     BlankBeforeToken: Boolean;
   end;
@@ -397,7 +397,7 @@ begin
       end;
       tkComment, tkDirective: begin
         if not SeenNl then
-          PushStr(Result.Trailing, T.Text)
+          PushTok(Result.Trailing, T)
         else
         begin
           if Run >= 2 then
@@ -512,11 +512,10 @@ type
     procedure AppendLast(const Text: string);
     function LastLine: string;
     procedure Blank;
-    procedure Trailing(const Texts: TStringArray);
+    procedure Trailing(const Tokens: TTokens);
     procedure Comment(Indent: Integer; const Text: string);
     procedure Verbatim(const Text: string);
     procedure Lead(X: TObject; Indent: Integer; Keep: Boolean; Sep: Boolean = False; OwnTrailing: Boolean = False);
-    function InlineTrivia(T: TToken): TStringArray;
     function InlineTriviaTokens(T: TToken): TTokens;
     function Tx(X: TObject; First: Boolean = False): string;
     function R(X: TObject; First: Boolean = False): string;
@@ -532,7 +531,7 @@ type
     procedure EmitVariantEntry(V: TNode; Indent: Integer);
     procedure EmitSection(Sec: TNode; Indent: Integer; Sep: Boolean);
     procedure EmitDecl(Kind: TNodeKind; D: TNode; Indent: Integer);
-    function AfterSemicolon(Semi: TToken): TStringArray;
+    function AfterSemicolon(Semi: TToken): TTokens;
     procedure EmitUses(U: TNode; Sep: Boolean);
     function RoutineHeader(Rt: TNode; out Next: SizeInt): string;
     procedure EmitRoutine(Rt: TNode; Indent: Integer; Sep: Boolean);
@@ -626,17 +625,53 @@ begin
     Raw('');
 end;
 
-procedure TFormatter.Trailing(const Texts: TStringArray);
-var
-  Add: string;
+function CommentColumn(const Source: string; T: TToken): SizeInt;
 begin
-  if Texts = nil then
+  Result := Utf8Length(Source, T.Pos - T.Col + 1, T.Pos - 1);
+end;
+
+{ Move the shared margin with the opening delimiter. A continuation to
+  its left may have its own layout, so leave the whole comment alone. }
+function ShiftComment(const Source, Eol: string; T: TToken; Column: SizeInt): string;
+var
+  Original, I: SizeInt;
+  Parts: TStringArray;
+  Margin: string;
+begin
+  Result := T.Text;
+  if (T.Kind <> tkComment) or not HasNewline(Result) then
     Exit;
-  Add := JoinStr(Texts, ' ');
-  if (Count > 0) and (LastLine <> '') then
-    AppendLast(' ' + Add)
-  else
-    Raw(Add);
+  Original := CommentColumn(Source, T);
+  if Original = Column then
+    Exit;
+  Parts := SplitLines(Result);
+  Margin := StringOfChar(' ', Column);
+  for I := 1 to High(Parts) do
+    if StripSpace(Parts[I]) <> '' then
+    begin
+      if LeadingSpaces(Parts[I]) < Original then
+        Exit;
+      Parts[I] := Margin + Copy(Parts[I], Original + 1, MaxInt);
+    end;
+  Result := JoinStr(Parts, Eol);
+end;
+
+procedure TFormatter.Trailing(const Tokens: TTokens);
+var
+  T: TToken;
+  S: string;
+begin
+  for T in Tokens do
+    if (Count > 0) and (LastLine <> '') then
+    begin
+      S := T.Text;
+      if (T.Kind = tkComment) and HasNewline(S) then
+        S := ShiftComment(Res.Source, Eol, T, Utf8Length(LastLine, LastDelimiter(#13#10, LastLine) + 1,
+            Length(LastLine)) + 1);
+      AppendLast(' ' + S);
+    end
+    else
+      Raw(T.Text);
 end;
 
 procedure TFormatter.Comment(Indent: Integer; const Text: string);
@@ -664,7 +699,7 @@ var
   Tv: TTrivia;
   Own, Rest: TOwnItems;
   Item: TOwnItem;
-  S: string;
+  L: TToken;
   K: SizeInt;
 
 procedure EmitItem(const It: TOwnItem);
@@ -691,8 +726,8 @@ begin
   if OwnTrailing then
   begin
     Own := nil;
-    for S in Tv.Trailing do
-      PushOwn(Own, okComment, S, False, ckNone);
+    for L in Tv.Trailing do
+      PushOwn(Own, okComment, L.Text, False, ckNone);
     for Item in Tv.Own do
       PushOwn(Own, Item.Kind, Item.Text, Item.IsDirective, Item.Cond);
   end
@@ -739,15 +774,6 @@ begin
     else if L.Kind = tkComment then
       PushTok(Result, L);
   end;
-end;
-
-function TFormatter.InlineTrivia(T: TToken): TStringArray;
-var
-  L: TToken;
-begin
-  Result := nil;
-  for L in InlineTriviaTokens(T) do
-    PushStr(Result, L.Text);
 end;
 
 function IsLineComment(T: TToken): Boolean;
@@ -1705,10 +1731,10 @@ begin
     Trailing(AfterSemicolon(Semi));
 end;
 
-function TFormatter.AfterSemicolon(Semi: TToken): TStringArray;
+function TFormatter.AfterSemicolon(Semi: TToken): TTokens;
 begin
   MarkUsed(Semi);
-  Result := InlineTrivia(Semi);
+  Result := InlineTriviaTokens(Semi);
 end;
 
 procedure TFormatter.EmitUses(U: TNode; Sep: Boolean);
@@ -2423,7 +2449,8 @@ begin
   for I := 0 to High(KA) do
     if I > High(KB) then
       raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA[I])])
-    else if KA[I] <> KB[I] then
+    else if (KA[I] <> KB[I]) and not ((TA[I].Kind = tkComment) and (TB[I].Kind = tkComment)
+        and (ShiftComment(Res.Source, Eol, TA[I], CommentColumn(Output, TB[I])) = TB[I].Text)) then
       raise EFormatBug.CreateFmt('output changes %s into %s', [TokenRepr(TA[I]), TokenRepr(TB[I])]);
   if Length(KB) > Length(KA) then
     raise EFormatBug.CreateFmt('output adds %s at the end of the file', [TokenRepr(TB[Length(KA)])]);
