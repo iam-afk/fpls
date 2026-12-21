@@ -1109,6 +1109,8 @@ var
   Close: Boolean;
 begin
   Kids := N.Kids;
+  if (N.Kind = nkIndex) and (Length(Kids) = 5) and IsTok(Kids[2], [':']) then
+    Exit(JoinKids(N, First));
   Close := IsTok(Kids[High(Kids)], [')', ']', '.)']);
   Result := Tx(Kids[0], First);
   if Close then

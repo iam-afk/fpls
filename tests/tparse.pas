@@ -43,6 +43,7 @@ type
     procedure TestControlFlow;
     procedure TestEmptyStatementsAndSemicolons;
     procedure TestCallsAndDesignators;
+    procedure TestSegmentedMemoryAccess;
     procedure TestExpressionPrecedence;
     procedure TestInlineAsmStatementIsRaw;
     procedure TestStringsSeparatedBySpaceAreNotJoined;
@@ -403,6 +404,19 @@ begin
   D := TNode(S.Nodes(nkAssign)[0].Kids[0]);
   AssertEquals('Name Deref Field Deref Index Field', NodeKinds(D));
   AssertEquals(2, Length(S.Nodes(nkProcCall)));
+end;
+
+procedure TStatementsTest.TestSegmentedMemoryAccess;
+var
+  S, Index: TNode;
+begin
+  S := Stmt('memw[$0000:$41c] := MEMW[$0000:$41a]; Mem[Seg(p^):Ofs(p^) + 1] := System.MemL[segment:offset]');
+  AssertEquals(4, Length(S.Nodes(nkIndex)));
+  Index := S.Nodes(nkIndex)[2];
+  AssertEquals('Designator Binary', NodeKinds(Index));
+  AssertEquals(':', TToken(Index.Kids[2]).Text);
+  AssertTrue('ordinary array indices reject a colon', Length(P(Prog('x := a[1:2]')).Diags) > 0);
+  AssertTrue('segmented access requires an offset', Length(P(Prog('x := MemW[1:]')).Diags) > 0);
 end;
 
 procedure TStatementsTest.TestExpressionPrecedence;

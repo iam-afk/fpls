@@ -1788,6 +1788,7 @@ var
   Included, Blind, IsMissing: Boolean;
   Seen: TPtrMap;
   D: TDup;
+  Diagnostic: TDiag;
   Sym: TSym;
   Items: TObjectList;
 
@@ -1802,6 +1803,8 @@ begin
   if Res.Diags <> nil then
     Exit;
   Lines := Bound.Lines;
+  for Diagnostic in B.Diags do
+    Add(Diagnostic.Token, 1, Diagnostic.Message);
   for Tok in B.MissingUnits do
     Add(Tok, 1,
         Format('unit ''%s'' not found: there is no %s.pas or %s.tpu in the search path (Turbo Pascal: file not found)',

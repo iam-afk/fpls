@@ -3419,6 +3419,20 @@ begin
   Result := DesignatorFrom(Name);
 end;
 
+function SegmentedMemory(const K: TKids): Boolean;
+var
+  Base: TToken;
+begin
+  if TNode(K[0]).Kind <> nkName then
+    Exit(False);
+  Base := TToken(TNode(K[0]).Kids[0]);
+  if (Length(K) = 2) and (Base.Lower = 'system') and (TNode(K[1]).Kind = nkField) then
+    Base := TToken(TNode(K[1]).Kids[1])
+  else if Length(K) <> 1 then
+    Exit(False);
+  Result := InNames(Base.Text, ['mem', 'memw', 'meml']);
+end;
+
 function TParser.DesignatorFrom(First: TNode): TNode;
 var
   K, Sub, G: TKids;
@@ -3449,6 +3463,17 @@ begin
       begin
         P := I;
         AddKid(Sub, Expr);
+        if Sym([':']) and not Fpc and (Length(Sub) = 2) and SegmentedMemory(K) then
+        begin
+          AddKid(Sub, Take);
+          AddKid(Sub, Expr);
+          if not Rbr and not Eof then
+          begin
+            Diag('expected '']''');
+            AddKid(Sub, ErrorSkip(stBracket, False));
+          end;
+          Break;
+        end;
         if Sym([',']) then
           AddKid(Sub, Take)
         else if not Rbr then

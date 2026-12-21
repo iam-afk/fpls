@@ -445,6 +445,9 @@ begin
       + '  w := @p;'#10'  z := [1, 3..5, c];'#10'  q := a[i, j].f^.n;',
       FmtBody('x:=-a*2+b div 3; y:=not(a)or b; s:=''a''+#13#10''b''; w:=@p; z:=[1,3..5,c]; q:=a[i,j].f^.n'));
   AssertEquals('  Writeln(x:8:2, y);', FmtBody('Writeln(x:8:2,y)'));
+  AssertEquals('  MemW[$0000:$41c] := MemW[$0000:$41a];'#10'  b := Mem[Seg(p^):Ofs(p^) + 1];'#10
+      + '  l := MemL[segment:offset];',
+      FmtBody('MemW[$0000 : $41c]:=MemW[$0000 : $41a]; b:=Mem[Seg(p^) : Ofs(p^)+1]; l:=MemL[segment : offset]'));
 end;
 
 procedure TLayoutTest.TestMissingLastSemicolonAndStraySemicolons;

@@ -290,6 +290,7 @@ type
       actions; otherwise only Refs are filled }
     Normalize: Boolean;
     Unresolved, Uncertain, MissingUnits: TTokens;
+    Diags: TDiags;
     Renamed: Integer;
     IfaceTable: TSymTable;
     Links: TPtrMap;
@@ -1742,14 +1743,13 @@ begin
   if Fpc and (Res.Dialect in [dlObjFpc, dlDelphi]) and not IsSystemUnit(Res) and (Provider <> nil)
       and (Provider.Get('ObjPas') <> nil) then
     Result.Units := Concat(Result.Units, [Provider.Get('ObjPas')]);
-  if Fpc then
-    for SysU in Result.Units do
-    begin
-      Me := TSym(Keep(TSym.Create(SysU.Name, skUnit)));
-      Me.UnitInfo := SysU;
-      Me.FileName := SysU.Path;
-      Result.Table.Put(LowerText(SysU.Name), Me);
-    end;
+  for SysU in Result.Units do
+  begin
+    Me := TSym(Keep(TSym.Create(SysU.Name, skUnit)));
+    Me.UnitInfo := SysU;
+    Me.FileName := SysU.Path;
+    Result.Table.Put(LowerText(SysU.Name), Me);
+  end;
 end;
 
 function TBinder.UsesScope(Uses_: TNode; Parent: TScope): TScope;
@@ -4168,6 +4168,18 @@ begin
         end;
       end;
       nkIndex: begin
+        if (Length(TNode(Post).Kids) > 2) and IsTok(Kid(Post, 2), ':') then
+        begin
+          S2 := CurSym;
+          if (S2 = nil) and (Tok <> nil) then
+            S2 := TSym(Refs.Get(Tok));
+          if (S2 <> nil) and ((S2.Kind <> skBuiltin) or not S2.Lib or (LowerText(S2.Home) <> 'system')) then
+          begin
+            SetLength(Diags, Length(Diags) + 1);
+            Diags[High(Diags)].Token := KT(Kid(Post, 2));
+            Diags[High(Diags)].Message := 'segment:offset indexing requires a System memory array';
+          end;
+        end;
         N := 0;
         for X in TNode(Post).Kids do
           if X is TNode then

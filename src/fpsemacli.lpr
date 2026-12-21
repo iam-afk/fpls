@@ -73,6 +73,7 @@ var
   T: TToken;
   S: TObject;
   D: TDup;
+  Diagnostic: TDiag;
 begin
   for T in Res.Sig do
   begin
@@ -94,6 +95,8 @@ begin
     Lines.Add('MISSING ' + Pos_(T) + ' ' + Escape(T.Text));
   for D in B.Dups do
     Lines.Add('DUP ' + Pos_(D.Tok) + ' ' + Escape(D.Tok.Text) + ' -> ' + Where(D.Old));
+  for Diagnostic in B.Diags do
+    Lines.Add('DIAG ' + Pos_(Diagnostic.Token) + ' ' + Escape(Diagnostic.Message));
   Lines.Add('RENAMED ' + IntToStr(B.Renamed));
   Lines.Add('ERRORS ' + IntToStr(Prov.Errors.Count));
   Lines.Add('TEXT ' + Escape(Reconstruct(Res)));

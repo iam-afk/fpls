@@ -27,6 +27,25 @@ class SemanticDiagnostics(Base):
                'begin\n  ClrScr;\n  V.X := 1;\n  Regs.AX := 2;\n  WriteLn(V.X, Regs.AH);\nend.\n')
         self.assertEqual(self.open(src)[2], [])
 
+    def test_segmented_indices_require_system_memory_arrays(self):
+        src = ('program a;\nuses Other;\nvar MemW: array [0..1, 0..1] of Word;\nbegin\n'
+               '  MemW[0, 1] := System.MemW[0:1];\n'
+               '  Mem[0:1] := System.Mem[0:1];\n'
+               '  System.MemL[0:1] := 1;\n'
+               '  MemW[0:1] := 1;\n'
+               '  MemL[0:1] := 1;\nend.\n')
+        unit = 'unit Other;\ninterface\nvar MemL: array [0..1, 0..1] of Longint;\nimplementation\nend.\n'
+        diagnostics = self.open(src, files={'other.pas': unit})[2]
+        self.assertEqual([(d['range']['start']['line'], d['severity'], d['message']) for d in diagnostics],
+                         [(7, 1, 'segment:offset indexing requires a System memory array'),
+                          (8, 1, 'segment:offset indexing requires a System memory array')])
+
+    def test_segmented_indices_reject_a_record_named_system(self):
+        src = ('program a;\nvar System: record MemW: array [0..1, 0..1] of Word end;\nbegin\n'
+               '  System.MemW[0:1] := 1;\nend.\n')
+        self.assertEqual([d['message'] for d in self.open(src)[2]],
+                         ['segment:offset indexing requires a System memory array'])
+
     def test_unknown_identifier_is_an_error_at_its_place(self):
         src = 'program a;\nvar Total: Integer;\nbegin\n  Totl := 1;\n  Total := Count;\nend.\n'
         c, u, d = self.open(src)
