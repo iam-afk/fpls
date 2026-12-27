@@ -802,7 +802,7 @@ var
   Scoped: Boolean;
   Stack: array of TCond;
   Active: Boolean;
-  Pending: TTokens;
+  LeadingStart: SizeInt;
   D: string;
   C: TCond;
   TokCount, SigCount: SizeInt;
@@ -979,6 +979,8 @@ begin
   Count := 0;
   repeat
     Lx.Dialect := Dialect;
+    if not Own and (TokenArena <> nil) then
+      Lx.SkipLayout(Count);
     T := Lx.Next;
     T.Idx := Count;
     Inc(Count);
@@ -1101,10 +1103,7 @@ begin
                   Sub := TLexer.Create(IncText, Dialect, TokenArena);
                   try
                     if Own then
-                    begin
-                      AddToken(Pending, T);
-                      Feed(Sub, Concat(Chain, [IncPath]), T);
-                    end
+                      Feed(Sub, Concat(Chain, [IncPath]), T)
                     else
                       Feed(Sub, Concat(Chain, [IncPath]), Via);
                   finally
@@ -1121,8 +1120,6 @@ begin
                   Scoped := (Pos(' ON', UpperText(T.Text)) > 0) or (Pos('+', T.Text) > 0);
             end;
       end;
-      if Own then
-        AddToken(Pending, T);
       Continue;
     end;
     T.Active := Active;
@@ -1139,17 +1136,13 @@ begin
       end;
       Res.MaybeNames.Add(LowerText(T.Text));
     end;
-    if (T.Kind <> tkEOF) and ((T.Kind in Trivia) or not Active) then
-    begin
-      if Own then
-        AddToken(Pending, T);
-    end
-    else
+    if (T.Kind = tkEOF) or (Active and not (T.Kind in Trivia)) then
     begin
       if Own then
       begin
-        T.Leading := Pending;
-        Pending := nil;
+        if T.Idx > LeadingStart then
+          T.Leading := Copy(Tokens, LeadingStart, T.Idx - LeadingStart);
+        LeadingStart := TokCount;
       end;
       if Scoped and (Res <> nil) and (T.Text = '(') then
         AddToken(Res.ScopedEnums, T);
@@ -1165,7 +1158,7 @@ begin
   Diags := nil;
   Includes := nil;
   Stack := nil;
-  Pending := nil;
+  LeadingStart := 0;
   TokCount := 0;
   SigCount := 0;
   Given := nil;

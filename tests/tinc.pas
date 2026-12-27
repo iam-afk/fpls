@@ -13,6 +13,7 @@ type
     function Resolve(const Name, FromPath: string; out Path, Text: string): Boolean;
   published
     procedure TestTokensAreSplicedAndMarked;
+    procedure TestIncludeLayoutPreservesPositions;
     procedure TestLoopIsLeftUnresolved;
     procedure TestResolverExceptionReleasesPartialParse;
     procedure TestWithoutAResolverNothingChanges;
@@ -32,7 +33,9 @@ begin
   Result := True;
   if N = 'fail.inc' then
     raise EInOutError.Create('include failed');
-  if N = 'a.inc' then
+  if N = 'layout.inc' then
+    Text := ' '#9#13#10#10#13'  const K = 1;'#13#10
+  else if N = 'a.inc' then
     Text := 'const A = 1;'#10'{$I b.inc}'#10
   else if N = 'b.inc' then
     Text := 'type T = integer;'#10'{$I a.inc}'#10
@@ -59,6 +62,25 @@ begin
     AssertTrue(Words, Pos(' A/a.inc ', Words) > 0);
     AssertTrue(Words, Pos(' T/b.inc ', Words) > 0);
     AssertTrue(Words, Pos(' x/ ', Words) > 0);
+  finally
+    R.Free;
+  end;
+end;
+
+procedure TSpliceTest.TestIncludeLayoutPreservesPositions;
+var
+  R: TParseResult;
+  T: TToken;
+begin
+  R := Parse('program p; {before} {$I layout.inc} {after} begin end.', DefaultDefines, @Resolve, 'main.pas');
+  try
+    T := R.Sig[3];
+    AssertEquals('const', T.Text);
+    AssertEquals(4, T.Line);
+    AssertEquals(3, T.Col);
+    AssertEquals(5, T.Idx);
+    AssertEquals('begin', R.Sig[8].Text);
+    AssertEquals(' {before} {$I layout.inc} {after} ', JoinText(R.Sig[8].Leading));
   finally
     R.Free;
   end;

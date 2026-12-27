@@ -52,7 +52,7 @@ type
     function Skip(K: SizeInt; const Chars: TSysCharSet): SizeInt;
     procedure Add(Kind: TTokenKind; Stop: SizeInt);
     procedure AddMultiline(Kind: TTokenKind; Stop: SizeInt; LoneCR: Boolean);
-    procedure AddNewline;
+    procedure AddNewline(Emit: Boolean);
     function NestedClose(const Open, Close: string; From: SizeInt): SizeInt;
     procedure AddComment(const Open, Close: string);
     procedure AddString;
@@ -69,6 +69,7 @@ type
   public
     Dialect: TDialect;
     constructor Create(const ASrc: string; ADialect: TDialect; AArena: TParseArena = nil);
+    procedure SkipLayout(var Count: SizeInt);
     function Next: TToken;
     function Finish: TToken;
   end;
@@ -306,12 +307,17 @@ begin
     end;
 end;
 
-procedure TLexer.AddNewline;
+procedure TLexer.AddNewline(Emit: Boolean);
+var
+  Stop: SizeInt;
 begin
-  if (Src[I] = #13) and IsAt(I + 1, [#10]) then
-    Add(tkNL, I + 2)
+  Stop := I + 1;
+  if (Src[I] = #13) and IsAt(Stop, [#10]) then
+    Inc(Stop);
+  if Emit then
+    Add(tkNL, Stop)
   else
-    Add(tkNL, I + 1);
+    I := Stop;
   Inc(Line);
   LineStart := I;
 end;
@@ -508,6 +514,19 @@ begin
   Add(tkError, J);
 end;
 
+procedure TLexer.SkipLayout(var Count: SizeInt);
+begin
+  while I <= N do
+  begin
+    case Src[I] of
+      ' ', #9, #11, #12: I := Skip(I, Blanks);
+      #13, #10: AddNewline(False);
+      else Break;
+    end;
+    Inc(Count);
+  end;
+end;
+
 function TLexer.Next: TToken;
 begin
   if I > N then
@@ -517,7 +536,7 @@ begin
   else
     case Src[I] of
       ' ', #9, #11, #12: Add(tkWS, Skip(I, Blanks));
-      #13, #10: AddNewline;
+      #13, #10: AddNewline(True);
       '{': AddComment('{', '}');
       '(':
         if IsAt(I + 1, ['*']) then
