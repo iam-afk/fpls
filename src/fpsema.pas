@@ -221,6 +221,7 @@ type
   private
     FArena: TObjectList;
     FTiCache: TPtrMap;
+    FParamTypes: TPtrMap;
     FGenScopes: TPtrMap;
     FHelpers: TSyms;
     FHelpersDone: Boolean;
@@ -272,6 +273,7 @@ type
     function HelperSyms: TSyms;
     function ByArgCount(Sym: TSym; NArgs: Integer): TSym;
     function TypeClass(Node: TObject; Scope: TScope; Depth: Integer): TArgType;
+    function ParamType(Node: TObject; Routine: TSym): TArgType;
     function TypeClassOfSym(Sym: TSym; Depth: Integer): TArgType;
     function ValueClass(Sym: TSym; Depth: Integer): TArgType;
     function ArgClass(E: TObject; Depth: Integer): TArgType;
@@ -1676,6 +1678,7 @@ destructor TBinder.Destroy;
 begin
   FArena.Free;
   FTiCache.Free;
+  FParamTypes.Free;
   FGenScopes.Free;
   FMembers.Free;
   Links.Free;
@@ -2465,6 +2468,33 @@ begin
   end;
 end;
 
+type
+  TParamTypeEntry = class
+    Scope: TScope;
+    Arg: TArgType;
+  end;
+
+function TBinder.ParamType(Node: TObject; Routine: TSym): TArgType;
+var
+  Entry: TParamTypeEntry;
+begin
+  if (Node = nil) or (Routine.Binder = nil) or not Routine.Binder.ExportOnly then
+    Exit(TypeClass(Node, Routine.Scope, 0));
+  if FParamTypes = nil then
+    FParamTypes := TPtrMap.Create;
+  Entry := TParamTypeEntry(FParamTypes.Get(Node));
+  if (Entry <> nil) and (Entry.Scope = Routine.Scope) then
+    Exit(Entry.Arg);
+  Result := TypeClass(Node, Routine.Scope, 0);
+  if (Result.C <> acUnknown) and (Entry = nil) then
+  begin
+    Entry := TParamTypeEntry(Keep(TParamTypeEntry.Create));
+    Entry.Scope := Routine.Scope;
+    Entry.Arg := Result;
+    FParamTypes.Put(Node, Entry);
+  end;
+end;
+
 function TBinder.ByArgTypes(Tok: TToken; Head: TSym; Args: TNode): TSym;
 var
   ArgNodes: array of TObject;
@@ -2525,7 +2555,7 @@ begin
             for I := 0 to High(TNode(G).Kids) - 1 do
               if IsTok(TNode(G).Kids[I], ':') then
                 TypeNode := TNode(G).Kids[I + 1];
-            P := TypeClass(TypeNode, C.Scope, 0);
+            P := ParamType(TypeNode, C);
             for X in TNode(G).Kids do
               if IsNodeOf(X, nkDeclName) and (K < Length(ArgTypes)) then
               begin

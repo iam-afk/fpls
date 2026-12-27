@@ -153,6 +153,23 @@ class ObjFpcWithFpc(FpcBase):
         lib = c.open(path, src)
         self.assertEqual(self.errors(c, lib), [(7, "unknown identifier 'UnknownInBody'")])
 
+    def test_repeated_imported_overloads_use_each_calls_arguments(self):
+        self.write_utf8('choices.pas', 'unit choices;\n{$mode objfpc}\ninterface\ntype TNumber = Integer;\n'
+                        'procedure Pick(A, B: TNumber); overload;\nprocedure Pick(A, B: string); overload;\n'
+                        'implementation\nprocedure Pick(A, B: TNumber); begin end;\n'
+                        'procedure Pick(A, B: string); begin end;\nend.\n')
+        c = self.start_fpc()
+        src = ('program p;\n{$mode objfpc}\nuses choices;\nvar S: string;\nbegin\n'
+               '  Pick(1, 2);\n  Pick(S, S);\n  Pick(3, 4);\nend.\n')
+        u = c.open(os.path.join(self.ws, 'p.pas'), src)
+        self.assertEqual(self.errors(c, u), [])
+        for line, target in [(5, 4), (6, 5), (7, 4)]:
+            r = c.request('textDocument/declaration', self.at(u, line, 2))['result']
+            if isinstance(r, list):
+                self.assertEqual(len(r), 1)
+                r = r[0]
+            self.assertEqual((os.path.basename(r['uri']), r['range']['start']['line']), ('choices.pas', target))
+
     def test_definition_picks_the_overload_by_argument_types(self):
         c = self.start_fpc()
         src = ('program p;\n{$mode objfpc}{$H+}\n'
