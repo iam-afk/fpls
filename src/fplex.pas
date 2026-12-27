@@ -34,6 +34,7 @@ type
     N, I, LineStart: SizeInt;
     Line: Integer;
     Tok: TToken;
+    SingleChars: array [Char] of string;
     function IsAt(K: SizeInt; const Chars: TSysCharSet): Boolean;
     function Skip(K: SizeInt; const Chars: TSysCharSet): SizeInt;
     procedure Add(Kind: TTokenKind; Stop: SizeInt);
@@ -212,8 +213,18 @@ begin
 end;
 
 procedure TLexer.Add(Kind: TTokenKind; Stop: SizeInt);
+var
+  C: Char;
 begin
-  Tok := TToken.Create(Kind, Copy(Src, I, Stop - I), I, Line, I - LineStart + 1);
+  if Stop = I + 1 then
+  begin
+    C := Src[I];
+    if SingleChars[C] = '' then
+      SingleChars[C] := C;
+    Tok := TToken.Create(Kind, SingleChars[C], I, Line, I - LineStart + 1);
+  end
+  else
+    Tok := TToken.Create(Kind, Copy(Src, I, Stop - I), I, Line, I - LineStart + 1);
   I := Stop;
 end;
 
@@ -360,14 +371,10 @@ begin
 end;
 
 procedure TLexer.AddIdent;
-var
-  J: SizeInt;
 begin
-  J := Skip(I, IdentChars);
-  if IsReserved(Copy(Src, I, J - I), Dialect) then
-    Add(tkKW, J)
-  else
-    Add(tkIdent, J);
+  Add(tkIdent, Skip(I, IdentChars));
+  if IsReserved(Tok.Text, Dialect) then
+    Tok.Kind := tkKW;
 end;
 
 procedure TLexer.AddSym(const Pairs: string);

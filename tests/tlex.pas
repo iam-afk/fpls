@@ -18,6 +18,7 @@ type
     procedure TestNumbers;
     procedure TestStrings;
     procedure TestSymbols;
+    procedure TestSingleCharTokensAreIndependent;
     procedure TestKeywordsCaseInsensitiveAndDirectivesAreIdents;
     procedure TestAsmLabels;
     procedure TestErrorsAreTokens;
@@ -169,6 +170,20 @@ begin
   AssertEquals('IDENT(a) SYM(:=) IDENT(b)', Kinds('a:=b'));
   AssertEquals('SYM(() IDENT(a) SYM())', Kinds('(a)'));
   AssertEquals('ERROR((*))', Kinds('(*)'));
+end;
+
+procedure TLexerTest.TestSingleCharTokensAreIndependent;
+var
+  Tokens: TTokens;
+begin
+  Tokens := Lex('x+x');
+  try
+    Tokens[0].Text[1] := 'X';
+    AssertEquals('x', Tokens[2].Text);
+    AssertEquals(3, Tokens[2].Col);
+  finally
+    FreeTokens(Tokens);
+  end;
 end;
 
 procedure TLexerTest.TestKeywordsCaseInsensitiveAndDirectivesAreIdents;
