@@ -11,17 +11,19 @@ type
   TDialect = (dlTP7, dlFpc, dlObjFpc, dlDelphi);
   TTokenKind = (tkWS, tkNL, tkComment, tkDirective, tkCtrlZ, tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal,
       tkString, tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
+  TToken = class;
   TParseArena = class
   private
     ItemClass: TClass;
     Blocks: array of PByte;
     Used: SizeInt;
+    IdentCache: array of TToken;
   public
+    procedure ClearIdentCache;
     constructor Create(AClass: TClass);
     destructor Destroy; override;
     function Allocate: TObject;
   end;
-  TToken = class;
   TTokens = array of TToken;
   TToken = class
   private
@@ -440,9 +442,40 @@ begin
     Add(tkError, I + 1);
 end;
 
-procedure TLexer.AddIdent;
+procedure TParseArena.ClearIdentCache;
 begin
-  Add(tkIdent, Skip(I, IdentChars));
+  IdentCache := nil;
+end;
+
+procedure TLexer.AddIdent;
+const
+  CacheSize = 1024;
+var
+  Stop, L, H: SizeInt;
+  Prev: TToken;
+begin
+  Stop := Skip(I, IdentChars);
+  L := Stop - I;
+  if (L > 1) and (Arena <> nil) then
+  begin
+    if Arena.IdentCache = nil then
+      SetLength(Arena.IdentCache, CacheSize);
+    H := (L * 97 + Ord(Src[I]) * 31 + Ord(Src[Stop - 1]) * 7 + Ord(Src[I + 1])) and (CacheSize - 1);
+    Prev := Arena.IdentCache[H];
+    if (Prev <> nil) and (Length(Prev.Text) = L) and (CompareByte(Prev.Text[1], Src[I], L) = 0) then
+    begin
+      Tok := TToken(Arena.Allocate);
+      Tok.Init(tkIdent, Prev.Text, I, Line, I - LineStart + 1);
+      I := Stop;
+    end
+    else
+    begin
+      Add(tkIdent, Stop);
+      Arena.IdentCache[H] := Tok;
+    end;
+  end
+  else
+    Add(tkIdent, Stop);
   if IsReserved(Tok.Text, Dialect) then
     Tok.Kind := tkKW;
 end;

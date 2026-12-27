@@ -17,6 +17,7 @@ type
     procedure TestSampleParsesCleanly;
     procedure TestDialectAndDefines;
     procedure TestMacroRedefinition;
+    procedure TestRepeatedIdentifiers;
     procedure TestUnitSections;
     procedure TestLibraryBodies;
     procedure TestLibraryBodyFallback;
@@ -131,6 +132,18 @@ begin
   AssertEquals('First ; Second ; WordName ; Other ;', R.Tree.First(nkStmtList).Text);
   R := Fpc(Src);
   AssertEquals('wordname ; WordName ; WordName ; Other ;', R.Tree.First(nkStmtList).Text);
+end;
+
+procedure TObjFpcParserTest.TestRepeatedIdentifiers;
+var
+  Stmts: TNode;
+  T: TTokens;
+begin
+  Stmts := FpcStmt('Alpha := Alpha + AlPha + Alxxa + Alpha;');
+  AssertEquals('Alpha := Alpha + AlPha + Alxxa + Alpha ;', Stmts.Text);
+  T := Stmts.Tokens;
+  T[0].Text[1] := 'Z';
+  AssertEquals('Zlpha := Alpha + AlPha + Alxxa + Alpha ;', Stmts.Text);
 end;
 
 procedure TObjFpcParserTest.TestLibraryBodies;

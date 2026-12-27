@@ -3618,6 +3618,7 @@ begin
     Result.Dialect := Default;
     Prepare(Src, Defines, Include, Path, nil, Result.Tokens, Sig, Diags, Includes, Result.Dialect, Result, Substitute,
         Result.FTokens);
+    Result.FTokens.ClearIdentCache;
     Result.Sig := Sig;
     Result.Includes := Includes;
     P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);
