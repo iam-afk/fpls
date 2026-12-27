@@ -103,6 +103,7 @@ type
   TRefusalsTest = class(TTestCase)
   published
     procedure TestSyntaxErrorsAreNotFormatted;
+    procedure TestTokenConservation;
     procedure TestConditionalDirectiveInsideAStatementIsRefused;
   end;
 
@@ -1208,6 +1209,35 @@ begin
 end;
 
 { TRefusalsTest }
+procedure TRefusalsTest.TestTokenConservation;
+var
+  R: TParseResult;
+
+procedure Rejected(const Src, Reason: string);
+begin
+  R.Source := Src;
+  try
+    FormatParsed(R);
+    Fail('expected a token mismatch');
+  except
+    on E: EFormatBug do
+      AssertTrue(E.Message, Pos(Reason, E.Message) > 0);
+  end;
+end;
+begin
+  R := Parse('begin X := 1 end.');
+  try
+    R.Source := 'BEGIN x : = 1; END.';
+    FormatParsed(R);
+    Rejected('begin X :< 1 end.', 'output changes');
+    Rejected('begin X := 1 end', 'output adds');
+    Rejected('begin X := 1 end. extra', 'output loses');
+    Rejected('begin {missing} X := 1 end.', 'output loses');
+  finally
+    R.Free;
+  end;
+end;
+
 procedure TRefusalsTest.TestSyntaxErrorsAreNotFormatted;
 var
   Bad: string;

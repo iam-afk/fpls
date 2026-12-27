@@ -2416,46 +2416,61 @@ procedure TFormatter.CheckTokens(const Output: string);
 var
   A, B: TTokens;
 
-procedure Expand(const Tokens: TTokens; Kinds: TTokenKindSet; Conds: Boolean; out Keys: TStringArray;
-    out Owners: TTokens);
-var
-  T: TToken;
-  C: Char;
-begin
-  Keys := nil;
-  Owners := nil;
-  for T in Tokens do
-    if (not (T.Kind in Kinds) or (T.Text = ';')) and not (Conds and (CondKind(T) <> ckNone)) then
-      Continue
-    else if T.Kind = tkSym then
-      for C in T.Text do
-      begin
-        PushStr(Keys, C);
-        PushTok(Owners, T);
-      end
-    else
-    begin
-      PushStr(Keys, TokenKey(T));
-      PushTok(Owners, T);
-    end;
-end;
-
 procedure Compare(Kinds: TTokenKindSet; Conds: Boolean);
 var
-  KA, KB: TStringArray;
-  TA, TB: TTokens;
-  I: SizeInt;
+  IA, IB, CA, CB: SizeInt;
+  TA, TB: TToken;
+
+function Next(const Tokens: TTokens; var I, C: SizeInt): TToken;
 begin
-  Expand(A, Kinds, Conds, KA, TA);
-  Expand(B, Kinds, Conds, KB, TB);
-  for I := 0 to High(KA) do
-    if I > High(KB) then
-      raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA[I])])
-    else if (KA[I] <> KB[I]) and not ((TA[I].Kind = tkComment) and (TB[I].Kind = tkComment)
-        and (ShiftComment(Res.Source, Eol, TA[I], CommentColumn(Output, TB[I])) = TB[I].Text)) then
-      raise EFormatBug.CreateFmt('output changes %s into %s', [TokenRepr(TA[I]), TokenRepr(TB[I])]);
-  if Length(KB) > Length(KA) then
-    raise EFormatBug.CreateFmt('output adds %s at the end of the file', [TokenRepr(TB[Length(KA)])]);
+  while I < Length(Tokens) do
+  begin
+    Result := Tokens[I];
+    if ((Result.Kind in Kinds) and (Result.Text <> ';')) or (Conds and (CondKind(Result) <> ckNone)) then
+    begin
+      if Result.Kind <> tkSym then
+      begin
+        Inc(I);
+        Exit;
+      end;
+      if C < Length(Result.Text) then
+      begin
+        Inc(C);
+        Exit;
+      end;
+    end;
+    Inc(I);
+    C := 0;
+  end;
+  Result := nil;
+end;
+begin
+  IA := 0;
+  IB := 0;
+  CA := 0;
+  CB := 0;
+  repeat
+    TA := Next(A, IA, CA);
+    TB := Next(B, IB, CB);
+    if TA = nil then
+    begin
+      if TB <> nil then
+        raise EFormatBug.CreateFmt('output adds %s at the end of the file', [TokenRepr(TB)]);
+      Exit;
+    end;
+    if TB = nil then
+      raise EFormatBug.CreateFmt('output loses %s', [TokenRepr(TA)]);
+    if TA.Kind = TB.Kind then
+      if TA.Kind = tkSym then
+      begin
+        if TA.Text[CA] = TB.Text[CB] then
+          Continue;
+      end
+      else if (TA.Text = TB.Text) or (TokenKey(TA) = TokenKey(TB))
+          or ((TA.Kind = tkComment) and (ShiftComment(Res.Source, Eol, TA, CommentColumn(Output, TB)) = TB.Text)) then
+        Continue;
+    raise EFormatBug.CreateFmt('output changes %s into %s', [TokenRepr(TA), TokenRepr(TB)]);
+  until False;
 end;
 begin
   A := Lex(Res.Source, Res.Dialect);
