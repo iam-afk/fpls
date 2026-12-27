@@ -126,6 +126,9 @@ function Parse(const Src: string): TParseResult;
 function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver = nil;
     const Path: string = ''; Default: TDialect = dlTP7; Substitute: Boolean = False): TParseResult;
 
+function ParseLibrary(const Src: string; Include: TIncludeResolver; const Path: string;
+    Default: TDialect): TParseResult;
+
 function Reconstruct(R: TParseResult): string;
 
 procedure RoutineNames(R: TNode; out Owner, Decl: TNode);
@@ -1248,6 +1251,8 @@ type
     I: SizeInt;
     Depth: Integer;
     Arena: TParseArena;
+    LibraryExports: Boolean;
+    function FlatBody: TNode;
   public
     Diags: TDiags;
     Dialect: TDialect;
@@ -2464,14 +2469,56 @@ begin
   Result := NewNode(nkInline, K);
 end;
 
+{ Only for library exports. Keep the tokens and block marker, but no statement tree. }
+function TParser.FlatBody: TNode;
+var
+  J, Level, N: SizeInt;
+  S: string;
+begin
+  Result := nil;
+  Level := 1;
+  for J := I + 1 to High(T) - 1 do
+    if T[J].Kind = tkKW then
+    begin
+      S := T[J].Text;
+      if SameText(S, 'end') then
+      begin
+        Dec(Level);
+        if Level = 0 then
+        begin
+          if (T[J + 1].Kind <> tkSym) or (T[J + 1].Text <> ';') then
+            Exit;
+          Result := NewNode(nkCompound, []);
+          SetLength(Result.Kids, J - I + 1);
+          for N := I to J do
+            Result.Kids[N - I] := T[N];
+          I := J + 1;
+          Exit;
+        end;
+      end
+      else if InNames(S, ['begin', 'try', 'case']) then
+        Inc(Level)
+      else if SameText(S, 'asm') or InNames(S, DeclKw) or InNames(S, FpcDeclKw) then
+        Exit;
+    end;
+end;
+
 function TParser.Block: TNode;
 var
   K: TKids;
+  Body: TNode;
 begin
   K := nil;
   Declarations(K, False);
   if Kw(['begin']) then
-    AddKid(K, Compound)
+  begin
+    Body := nil;
+    if LibraryExports and (Diags = nil) then
+      Body := FlatBody;
+    if Body = nil then
+      Body := Compound;
+    AddKid(K, Body);
+  end
   else if Kw(['asm']) then
     AddKid(K, AsmBlock)
   else
@@ -3555,8 +3602,8 @@ begin
   Result := Parse(Src, DefaultDefines);
 end;
 
-function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver; const Path: string;
-    Default: TDialect; Substitute: Boolean): TParseResult;
+function ParseCore(const Src: string; const Defines: array of string; Include: TIncludeResolver; const Path: string;
+    Default: TDialect; Substitute, LibraryExports: Boolean): TParseResult;
 var
   Sig: TTokens;
   Diags: TDiags;
@@ -3576,6 +3623,7 @@ begin
     P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);
     try
       try
+        P.LibraryExports := LibraryExports and P.Fpc and P.Kw(['unit']);
         Result.Tree := P.ParseFile;
       except
         on ENestingTooDeep do
@@ -3595,6 +3643,18 @@ begin
     Result.Free;
     raise;
   end;
+end;
+
+function Parse(const Src: string; const Defines: array of string; Include: TIncludeResolver; const Path: string;
+    Default: TDialect; Substitute: Boolean): TParseResult;
+begin
+  Result := ParseCore(Src, Defines, Include, Path, Default, Substitute, False);
+end;
+
+function ParseLibrary(const Src: string; Include: TIncludeResolver; const Path: string;
+    Default: TDialect): TParseResult;
+begin
+  Result := ParseCore(Src, DefaultDefines, Include, Path, Default, True, True);
 end;
 
 function Reconstruct(R: TParseResult): string;

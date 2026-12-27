@@ -140,6 +140,19 @@ class ObjFpcWithFpc(FpcBase):
             st, en = r['range']['start']['character'], r['range']['end']['character']
             self.assertEqual(text[st:en].lower(), word.lower(), (method, text))
 
+    def test_open_library_buffer_gets_full_body_analysis(self):
+        c = self.start_fpc()
+        u = c.open(os.path.join(self.ws, 'p.pas'), 'program p; uses SysUtils; begin end.')
+        self.assertEqual(self.errors(c, u), [])
+        root = os.path.join(FPC, 'source')
+        if not os.path.isdir(os.path.join(root, 'rtl')):
+            root = '/usr/share/fpcsrc/3.2.2'
+        path = os.path.join(root, 'rtl', 'unix', 'sysutils.pp')
+        src = ('unit SysUtils;\n{$mode objfpc}\ninterface\nprocedure A;\nimplementation\n'
+               'procedure A;\nbegin\n  UnknownInBody;\nend;\nend.\n')
+        lib = c.open(path, src)
+        self.assertEqual(self.errors(c, lib), [(7, "unknown identifier 'UnknownInBody'")])
+
     def test_definition_picks_the_overload_by_argument_types(self):
         c = self.start_fpc()
         src = ('program p;\n{$mode objfpc}{$H+}\n'

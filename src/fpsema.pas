@@ -1342,7 +1342,11 @@ var
   Root: TObject;
   B: TBinder;
 begin
-  Res := TParseResult(Keep(Parse(Src, DefaultDefines, Include, Path, Default, IsFpcLib)));
+  if IsFpcLib then
+    Res := ParseLibrary(Src, Include, Path, Default)
+  else
+    Res := Parse(Src, DefaultDefines, Include, Path, Default);
+  Keep(Res);
   if Res.Tree.Kids = nil then
     Exit(nil);
   Root := Res.Tree.Kids[0];

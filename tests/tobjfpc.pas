@@ -18,6 +18,8 @@ type
     procedure TestDialectAndDefines;
     procedure TestMacroRedefinition;
     procedure TestUnitSections;
+    procedure TestLibraryBodies;
+    procedure TestLibraryBodyFallback;
     procedure TestClassForms;
     procedure TestSectionsAndMembers;
     procedure TestProperties;
@@ -129,6 +131,42 @@ begin
   AssertEquals('First ; Second ; WordName ; Other ;', R.Tree.First(nkStmtList).Text);
   R := Fpc(Src);
   AssertEquals('wordname ; WordName ; WordName ; Other ;', R.Tree.First(nkStmtList).Text);
+end;
+
+procedure TObjFpcParserTest.TestLibraryBodies;
+var
+  Src: string;
+  Full, Lib: TParseResult;
+begin
+  Src := FpcUnit('procedure A; procedure B;', 'procedure A;'#10'  procedure Nested; begin X := 1 end;'#10
+      + 'begin try case X of 1: begin WriteLn(''end;'') end; end; finally Nested end; end;'#10
+      + 'procedure B; begin {$ifdef MSDOS}end;{$endif} repeat X := 2 until True end;');
+  Full := Fpc(Src);
+  Lib := CheckInvariants(Keep(ParseLibrary(Src, nil, '', dlFpc)));
+  AssertEquals('', Diags(Lib));
+  AssertEquals(5, Count(Lib, nkRoutine));
+  AssertEquals(3, Count(Lib, nkBlock));
+  AssertEquals(0, Count(Lib, nkStmtList));
+  AssertEquals(2, Count(Full, nkAssign));
+  AssertEquals(Full.Tree.Text, Lib.Tree.Text);
+  AssertEquals(DeclNames(Full), DeclNames(Lib));
+end;
+
+procedure TObjFpcParserTest.TestLibraryBodyFallback;
+var
+  Src: string;
+  Full, Lib: TParseResult;
+begin
+  Src := FpcUnit('', 'procedure A; begin asm nop end; end; procedure B; asm nop end;');
+  Full := Fpc(Src);
+  Lib := Keep(ParseLibrary(Src, nil, '', dlFpc));
+  AssertEquals(Full.Tree.Sexp, Lib.Tree.Sexp);
+  Src := FpcUnit('', 'procedure A; begin X := 1; procedure B; begin end;');
+  Full := P(Src);
+  Lib := Keep(ParseLibrary(Src, nil, '', dlFpc));
+  AssertTrue(Full.Diags <> nil);
+  AssertEquals(Diags(Full), Diags(Lib));
+  AssertEquals(Full.Tree.Sexp, Lib.Tree.Sexp);
 end;
 
 procedure TObjFpcParserTest.TestUnitSections;
