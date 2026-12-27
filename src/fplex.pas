@@ -11,9 +11,21 @@ type
   TDialect = (dlTP7, dlFpc, dlObjFpc, dlDelphi);
   TTokenKind = (tkWS, tkNL, tkComment, tkDirective, tkCtrlZ, tkIdent, tkKW, tkInt, tkHex, tkBin, tkOct, tkReal,
       tkString, tkCharCode, tkSym, tkAsmLabel, tkError, tkEOF);
+  TParseArena = class
+  private
+    ItemClass: TClass;
+    Blocks: array of PByte;
+    Used: SizeInt;
+  public
+    constructor Create(AClass: TClass);
+    destructor Destroy; override;
+    function Allocate: TObject;
+  end;
   TToken = class;
   TTokens = array of TToken;
   TToken = class
+  private
+    procedure Init(AKind: TTokenKind; const AText: string; APos: SizeInt; ALine: Integer; ACol: SizeInt);
   public
     Kind: TTokenKind;
     Text: string;
@@ -31,6 +43,7 @@ type
   TLexer = class
   private
     Src: string;
+    Arena: TParseArena;
     N, I, LineStart: SizeInt;
     Line: Integer;
     Tok: TToken;
@@ -55,7 +68,7 @@ type
     procedure AddOther;
   public
     Dialect: TDialect;
-    constructor Create(const ASrc: string; ADialect: TDialect);
+    constructor Create(const ASrc: string; ADialect: TDialect; AArena: TParseArena = nil);
     function Next: TToken;
     function Finish: TToken;
   end;
@@ -109,6 +122,7 @@ const
   { the same for fpcmodeswitches (no m_class, m_except) and delphimodeswitches (no m_fpc) }
   NotInFpcMode: array [0..7] of string = ('as', 'class', 'dispinterface', 'except', 'finally', 'is', 'raise', 'try');
   NotInDelphiMode: array [0..1] of string = ('cppclass', 'operator');
+  ItemsPerBlock = 256;
   Blanks = [' ', #9, #11, #12];
   Digits = ['0'..'9'];
   HexDigits = ['0'..'9', 'A'..'F', 'a'..'f'];
@@ -116,7 +130,47 @@ const
   IdentChars = IdentStart + Digits;
   CtrlZTail = [#26, #13, #10, ' ', #9];
 
+{ Only for plain tokens and nodes: InitInstance/CleanupInstance bypass constructors and destructors. }
+constructor TParseArena.Create(AClass: TClass);
+begin
+  ItemClass := AClass;
+end;
+
+function TParseArena.Allocate: TObject;
+var
+  N: SizeInt;
+begin
+  N := Length(Blocks);
+  if (N = 0) or (Used = ItemsPerBlock) then
+  begin
+    SetLength(Blocks, N + 1);
+    Used := 0;
+    Blocks[N] := GetMem(ItemsPerBlock * ItemClass.InstanceSize);
+  end;
+  Result := ItemClass.InitInstance(Blocks[High(Blocks)] + Used * ItemClass.InstanceSize);
+  Inc(Used);
+end;
+
+destructor TParseArena.Destroy;
+var
+  I, J: SizeInt;
+begin
+  for I := High(Blocks) downto 0 do
+  begin
+    for J := 0 to Used - 1 do
+      TObject(Blocks[I] + J * ItemClass.InstanceSize).CleanupInstance;
+    FreeMem(Blocks[I]);
+    Used := ItemsPerBlock;
+  end;
+  inherited Destroy;
+end;
+
 constructor TToken.Create(AKind: TTokenKind; const AText: string; APos: SizeInt; ALine: Integer; ACol: SizeInt);
+begin
+  Init(AKind, AText, APos, ALine, ACol);
+end;
+
+procedure TToken.Init(AKind: TTokenKind; const AText: string; APos: SizeInt; ALine: Integer; ACol: SizeInt);
 begin
   Kind := AKind;
   Text := AText;
@@ -190,8 +244,10 @@ begin
   end;
 end;
 
-constructor TLexer.Create(const ASrc: string; ADialect: TDialect);
+constructor TLexer.Create(const ASrc: string; ADialect: TDialect; AArena: TParseArena);
 begin
+  Assert((AArena = nil) or (AArena.ItemClass = TToken));
+  Arena := AArena;
   Src := ASrc;
   Dialect := ADialect;
   N := Length(Src);
@@ -215,16 +271,24 @@ end;
 procedure TLexer.Add(Kind: TTokenKind; Stop: SizeInt);
 var
   C: Char;
+  Text: string;
 begin
   if Stop = I + 1 then
   begin
     C := Src[I];
     if SingleChars[C] = '' then
       SingleChars[C] := C;
-    Tok := TToken.Create(Kind, SingleChars[C], I, Line, I - LineStart + 1);
+    Text := SingleChars[C];
   end
   else
-    Tok := TToken.Create(Kind, Copy(Src, I, Stop - I), I, Line, I - LineStart + 1);
+    Text := Copy(Src, I, Stop - I);
+  if Arena = nil then
+    Tok := TToken.Create(Kind, Text, I, Line, I - LineStart + 1)
+  else
+  begin
+    Tok := TToken(Arena.Allocate);
+    Tok.Init(Kind, Text, I, Line, I - LineStart + 1);
+  end;
   I := Stop;
 end;
 

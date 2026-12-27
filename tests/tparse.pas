@@ -24,6 +24,7 @@ type
   TSamplesTest = class(TParserTestBase)
   published
     procedure TestSamplesParseCleanlyAndLosslessly;
+    procedure TestIndependentLargeTrees;
     procedure TestUnitStructureOfTestPas;
   end;
   TDeclarationsTest = class(TParserTestBase)
@@ -234,6 +235,29 @@ begin
     R := Check(ReadSource(Path));
     AssertEquals(Path, '', Diags(R));
   end;
+end;
+
+procedure TSamplesTest.TestIndependentLargeTrees;
+var
+  Body: string;
+  I: Integer;
+  A, B: TParseResult;
+begin
+  Body := '';
+  for I := 1 to 513 do
+    Body := Body + '{step} X := X + ' + IntToStr(I) + ';'#10;
+  A := Parse(Prog(Body));
+  B := P(Prog(Body + 'X := 0;'));
+  try
+    CheckInvariants(A);
+    AssertEquals(513, Count(A, nkAssign));
+    AssertTrue(A.Tree <> B.Tree);
+    AssertTrue(A.Sig[0] <> B.Sig[0]);
+  finally
+    A.Free;
+  end;
+  CheckInvariants(B);
+  AssertEquals(514, Count(B, nkAssign));
 end;
 
 procedure TSamplesTest.TestUnitStructureOfTestPas;

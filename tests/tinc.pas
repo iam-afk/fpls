@@ -14,6 +14,7 @@ type
   published
     procedure TestTokensAreSplicedAndMarked;
     procedure TestLoopIsLeftUnresolved;
+    procedure TestResolverExceptionReleasesPartialParse;
     procedure TestWithoutAResolverNothingChanges;
   end;
 
@@ -29,6 +30,8 @@ begin
   N := StripSpace(Name);
   Path := ExpandFileName(N);
   Result := True;
+  if N = 'fail.inc' then
+    raise EInOutError.Create('include failed');
   if N = 'a.inc' then
     Text := 'const A = 1;'#10'{$I b.inc}'#10
   else if N = 'b.inc' then
@@ -73,6 +76,17 @@ begin
     AssertFalse(R.Includes[2].Resolved);
   finally
     R.Free;
+  end;
+end;
+
+procedure TSpliceTest.TestResolverExceptionReleasesPartialParse;
+begin
+  try
+    Parse('program p; {$I a.inc} {$I fail.inc} begin end.', DefaultDefines, @Resolve, 'main.pas').Free;
+    Fail('expected an include error');
+  except
+    on E: EInOutError do
+      AssertEquals('include failed', E.Message);
   end;
 end;
 

@@ -50,8 +50,7 @@ type
   TIncludeResolver = function(const Name, FromPath: string; out Path, Text: string): Boolean of object;
   TParseResult = class
   private
-    FNodes: TObjectList;
-    FIncluded: TObjectList;
+    FNodes, FTokens: TParseArena;
     FDocSig: TTokens;
     FDocSigDone: Boolean;
   public
@@ -118,7 +117,7 @@ procedure ParseDirective(const Text: string; out Kind: TDirectiveKind; out Arg: 
 
 procedure Prepare(const Src: string; const Defines: array of string; Include: TIncludeResolver; const Path: string;
     Owned: TObjectList; out Tokens, Sig: TTokens; out Diags: TDiags; out Includes: TIncludes; var Dialect: TDialect;
-    Res: TParseResult = nil; Substitute: Boolean = False);
+    Res: TParseResult = nil; Substitute: Boolean = False; TokenArena: TParseArena = nil);
 
 function DialectDefines(Dialect: TDialect; const Defines: array of string): TStringArray;
 
@@ -294,16 +293,15 @@ end;
 { TParseResult }
 constructor TParseResult.Create;
 begin
-  FNodes := TObjectList.Create(True);
-  FIncluded := TObjectList.Create(True);
+  FNodes := TParseArena.Create(TNode);
+  FTokens := TParseArena.Create(TToken);
 end;
 
 destructor TParseResult.Destroy;
 begin
   MaybeNames.Free;
   FNodes.Free;
-  FIncluded.Free;
-  FreeTokens(Tokens);
+  FTokens.Free;
   inherited Destroy;
 end;
 
@@ -792,7 +790,7 @@ end;
 
 procedure Prepare(const Src: string; const Defines: array of string; Include: TIncludeResolver; const Path: string;
     Owned: TObjectList; out Tokens, Sig: TTokens; out Diags: TDiags; out Includes: TIncludes; var Dialect: TDialect;
-    Res: TParseResult; Substitute: Boolean);
+    Res: TParseResult; Substitute: Boolean; TokenArena: TParseArena);
 type
   TCond = record
     ParentActive, Taken, Approx: Boolean;
@@ -988,7 +986,8 @@ begin
       AddTok(T)
     else
     begin
-      Owned.Add(T);
+      if TokenArena = nil then
+        Owned.Add(T);
       if T.Kind = tkEOF then
         Break;
     end;
@@ -1099,7 +1098,7 @@ begin
                     AddInclude(T, Arg, IncPath, True)
                   else
                     AddInclude(Via, Arg, IncPath, True);
-                  Sub := TLexer.Create(IncText, Dialect);
+                  Sub := TLexer.Create(IncText, Dialect, TokenArena);
                   try
                     if Own then
                     begin
@@ -1187,7 +1186,7 @@ begin
     FillChar(Switches, SizeOf(Switches), 0);
     Scoped := False;
     ApplySwitches('A+B-D+E+F-G-I+L+N-O-P-Q-R-S+T-V+X+Y+');
-    Lx := TLexer.Create(Src, Dialect);
+    Lx := TLexer.Create(Src, Dialect, TokenArena);
     try
       Feed(Lx, [Path], nil);
     finally
@@ -1244,7 +1243,7 @@ type
     T: TTokens;
     I: SizeInt;
     Depth: Integer;
-    Arena: TObjectList;
+    Arena: TParseArena;
   public
     Diags: TDiags;
     Dialect: TDialect;
@@ -1267,7 +1266,7 @@ type
     function Power: TNode;
     function Shift: Boolean;
     function AtCtrlChar: Boolean;
-    constructor Create(const ASig: TTokens; const ADiags: TDiags; AArena: TObjectList; ADialect: TDialect);
+    constructor Create(const ASig: TTokens; const ADiags: TDiags; AArena: TParseArena; ADialect: TDialect);
     function NewNode(Kind: TNodeKind; const Kids: array of TObject): TNode;
     procedure Enter;
     procedure Leave;
@@ -1332,7 +1331,7 @@ type
     function Designator: TNode;
   end;
 
-constructor TParser.Create(const ASig: TTokens; const ADiags: TDiags; AArena: TObjectList; ADialect: TDialect);
+constructor TParser.Create(const ASig: TTokens; const ADiags: TDiags; AArena: TParseArena; ADialect: TDialect);
 begin
   T := ASig;
   Dialect := ADialect;
@@ -1648,8 +1647,7 @@ var
   K: TObject;
   Count: SizeInt;
 begin
-  Result := TNode.Create;
-  Arena.Add(Result);
+  Result := TNode(Arena.Allocate);
   Result.Kind := Kind;
   SetLength(Result.Kids, Length(Kids));
   Count := 0;
@@ -3564,29 +3562,34 @@ var
   Flat: TKids;
 begin
   Result := TParseResult.Create;
-  Result.Source := Src;
-  Result.Dialect := Default;
-  Prepare(Src, Defines, Include, Path, Result.FIncluded, Result.Tokens, Sig, Diags, Includes, Result.Dialect, Result,
-      Substitute);
-  Result.Sig := Sig;
-  Result.Includes := Includes;
-  P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);
   try
+    Result.Source := Src;
+    Result.Dialect := Default;
+    Prepare(Src, Defines, Include, Path, nil, Result.Tokens, Sig, Diags, Includes, Result.Dialect, Result, Substitute,
+        Result.FTokens);
+    Result.Sig := Sig;
+    Result.Includes := Includes;
+    P := TParser.Create(Sig, Diags, Result.FNodes, Result.Dialect);
     try
-      Result.Tree := P.ParseFile;
-    except
-      on ENestingTooDeep do
-      begin
-        P.AddDiag(Sig[0], 'nesting too deep');
-        Flat := nil;
-        for J := 0 to High(Sig) - 1 do
-          AddKid(Flat, Sig[J]);
-        Result.Tree := P.NewNode(nkFile, [P.NewNode(nkError, Flat)]);
+      try
+        Result.Tree := P.ParseFile;
+      except
+        on ENestingTooDeep do
+        begin
+          P.AddDiag(Sig[0], 'nesting too deep');
+          Flat := nil;
+          for J := 0 to High(Sig) - 1 do
+            AddKid(Flat, Sig[J]);
+          Result.Tree := P.NewNode(nkFile, [P.NewNode(nkError, Flat)]);
+        end;
       end;
+      Result.Diags := P.Diags;
+    finally
+      P.Free;
     end;
-    Result.Diags := P.Diags;
-  finally
-    P.Free;
+  except
+    Result.Free;
+    raise;
   end;
 end;
 
