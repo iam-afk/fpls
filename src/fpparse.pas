@@ -806,7 +806,7 @@ var
   D: string;
   C: TCond;
   TokCount, SigCount: SizeInt;
-  MacroText, MacroVals: TStringList;
+  WordMacros, MacroVals: TStringList;
   Given: TStringArray;
   Global, ModeSet: Boolean;
   Lx: TLexer;
@@ -852,18 +852,26 @@ begin
     MacroVals.CaseSensitive := True;
   end;
   MacroVals.Values[Name] := Value;
-  if MacroText = nil then
+  if not Substitute then
+    Exit;
+  if WordMacros = nil then
   begin
-    MacroText := TStringList.Create;
-    MacroText.CaseSensitive := True;
+    WordMacros := TStringList.Create;
+    WordMacros.CaseSensitive := True;
+    WordMacros.Sorted := True;
+    WordMacros.Duplicates := dupIgnore;
   end;
   Toks := Lex(Value);
   Single := Length(Toks) = 2;
   FreeTokens(Toks);
   if (Value <> '') and (Value[1] in ['A'..'Z', 'a'..'z', '_']) and Single then
-    MacroText.Values[Name] := Value
-  else if MacroText.IndexOfName(Name) >= 0 then
-    MacroText.Delete(MacroText.IndexOfName(Name));
+    WordMacros.Add(Name)
+  else
+  begin
+    P := WordMacros.IndexOf(Name);
+    if P >= 0 then
+      WordMacros.Delete(P);
+  end;
 end;
 
 function InApprox: Boolean;
@@ -878,9 +886,12 @@ end;
 
 procedure Expand(T: TToken);
 var
-  V: string;
+  Name, V: string;
 begin
-  V := MacroText.Values[UpperText(T.Text)];
+  Name := UpperText(T.Text);
+  if WordMacros.IndexOf(Name) < 0 then
+    Exit;
+  V := MacroVals.Values[Name];
   if V = '' then
     Exit;
   T.Text := V;
@@ -1123,7 +1134,7 @@ begin
       Continue;
     end;
     T.Active := Active;
-    if Substitute and Active and (T.Kind = tkIdent) and (MacroText <> nil) then
+    if Substitute and Active and (T.Kind = tkIdent) and (WordMacros <> nil) then
       Expand(T);
     if not Active and (T.Kind = tkIdent) and (Res <> nil) and InApprox then
     begin
@@ -1167,7 +1178,7 @@ begin
   Global := True;
   ModeSet := False;
   Active := True;
-  MacroText := nil;
+  WordMacros := nil;
   MacroVals := nil;
   Defs := TStringList.Create;
   try
@@ -1187,7 +1198,7 @@ begin
     end;
   finally
     Defs.Free;
-    MacroText.Free;
+    WordMacros.Free;
     MacroVals.Free;
   end;
   SetLength(Tokens, TokCount);

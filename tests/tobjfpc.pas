@@ -16,6 +16,7 @@ type
     procedure TestPortSourcesParseCleanly;
     procedure TestSampleParsesCleanly;
     procedure TestDialectAndDefines;
+    procedure TestMacroRedefinition;
     procedure TestUnitSections;
     procedure TestClassForms;
     procedure TestSectionsAndMembers;
@@ -114,6 +115,20 @@ begin
   AssertEquals('y := 2 ;', R.Tree.First(nkStmtList).Text);
   R := PD(FpcProg('{$IFDEF A}x := 1;{$ENDIF}{$IFDEF CPU86}y := 2;{$ENDIF}'), ['VER70', 'MSDOS', 'CPU86', 'A']);
   AssertEquals('x := 1 ;', R.Tree.First(nkStmtList).Text);
+end;
+
+procedure TObjFpcParserTest.TestMacroRedefinition;
+var
+  R: TParseResult;
+  Src: string;
+begin
+  Src := FpcProg('{$define WordName := First}wordname; {$define WORDNAME := Second}WordName; '
+      + '{$define wordname := 42}WordName; {$if WordName = 42}Other;{$endif}');
+  R := Keep(Parse(Src, DefaultDefines, nil, '', dlFpc, True));
+  AssertEquals('', Diags(R));
+  AssertEquals('First ; Second ; WordName ; Other ;', R.Tree.First(nkStmtList).Text);
+  R := Fpc(Src);
+  AssertEquals('wordname ; WordName ; WordName ; Other ;', R.Tree.First(nkStmtList).Text);
 end;
 
 procedure TObjFpcParserTest.TestUnitSections;
