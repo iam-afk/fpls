@@ -1646,12 +1646,21 @@ end;
 function TParser.NewNode(Kind: TNodeKind; const Kids: array of TObject): TNode;
 var
   K: TObject;
+  Count: SizeInt;
 begin
   Result := TNode.Create;
   Arena.Add(Result);
   Result.Kind := Kind;
+  SetLength(Result.Kids, Length(Kids));
+  Count := 0;
   for K in Kids do
-    AddKid(Result.Kids, K);
+    if K <> nil then
+    begin
+      Result.Kids[Count] := K;
+      Inc(Count);
+    end;
+  if Count <> Length(Kids) then
+    SetLength(Result.Kids, Count);
 end;
 
 procedure TParser.Enter;
@@ -1693,27 +1702,32 @@ end;
 
 function InNames(const S: string; const Names: array of string): Boolean;
 var
-  N: string;
+  J: SizeInt;
 begin
-  for N in Names do
-    if SameText(S, N) then
+  for J := 0 to High(Names) do
+    if (Length(S) = Length(Names[J])) and SameText(S, Names[J]) then
       Exit(True);
   Result := False;
 end;
 
 function TParser.Kw(const Names: array of string; K: SizeInt): Boolean;
+var
+  Tok: TToken;
 begin
-  Result := (La(K).Kind = tkKW) and InNames(La(K).Text, Names);
+  Tok := La(K);
+  Result := (Tok.Kind = tkKW) and InNames(Tok.Text, Names);
 end;
 
 function TParser.Sym(const S: array of string; K: SizeInt): Boolean;
 var
-  X: string;
+  Tok: TToken;
+  J: SizeInt;
 begin
-  if La(K).Kind <> tkSym then
+  Tok := La(K);
+  if Tok.Kind <> tkSym then
     Exit(False);
-  for X in S do
-    if La(K).Text = X then
+  for J := 0 to High(S) do
+    if Tok.Text = S[J] then
       Exit(True);
   Result := False;
 end;
@@ -1724,8 +1738,11 @@ begin
 end;
 
 function TParser.Idn(const Names: array of string; K: SizeInt): Boolean;
+var
+  Tok: TToken;
 begin
-  Result := (La(K).Kind = tkIdent) and InNames(La(K).Text, Names);
+  Tok := La(K);
+  Result := (Tok.Kind = tkIdent) and InNames(Tok.Text, Names);
 end;
 
 function TParser.Lbr(K: SizeInt): Boolean;
