@@ -11,12 +11,34 @@ type
   TStrMapTest = class(TTestCase)
   published
     procedure TestRemoveKeepsOrderAndLookup;
+    procedure TestReuseHash;
   end;
 
 implementation
 
 uses
   SysUtils, fpmaps;
+
+procedure TStrMapTest.TestReuseHash;
+var
+  M: TStrMap;
+  H: LongWord;
+  I: Integer;
+begin
+  H := StrHash('value');
+  M := TStrMap.Create;
+  try
+    AssertTrue(M.GetHashed('value', H) = nil);
+    M.Put('value', Self);
+    for I := 1 to 100 do
+      M.Put(IntToStr(I), M);
+    AssertTrue(M.GetHashed('value', H) = Self);
+    M.Remove('value');
+    AssertTrue(M.GetHashed('value', H) = nil);
+  finally
+    M.Free;
+  end;
+end;
 
 procedure TStrMapTest.TestRemoveKeepsOrderAndLookup;
 var

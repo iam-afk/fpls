@@ -747,17 +747,19 @@ function TScope.Lookup(const Key: string): TSym;
 var
   S: TScope;
   I: Integer;
+  Hash: LongWord;
 begin
+  Hash := StrHash(Key);
   S := Self;
   while S <> nil do
   begin
     for I := High(S.Units) downto 0 do
     begin
-      Result := TSym(S.Units[I].Exports_.Get(Key));
+      Result := TSym(S.Units[I].Exports_.GetHashed(Key, Hash));
       if Result <> nil then
         Exit;
     end;
-    Result := TSym(S.Table.Get(Key));
+    Result := TSym(S.Table.GetHashed(Key, Hash));
     if Result <> nil then
       Exit;
     S := S.Parent;

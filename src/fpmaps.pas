@@ -11,7 +11,7 @@ type
     FVals: array of TObject;
     FSlots: array of Integer;
     FCount: Integer;
-    function Slot(const Key: string): Integer;
+    function Slot(const Key: string; Hash: LongWord): Integer;
     procedure Grow;
   public
     function Count: Integer;
@@ -19,6 +19,7 @@ type
     function At(I: Integer): TObject;
     function IndexOf(const Key: string): Integer;
     function Get(const Key: string): TObject;
+    function GetHashed(const Key: string; Hash: LongWord): TObject;
     function Has(const Key: string): Boolean;
     procedure Put(const Key: string; V: TObject);
     function SetDefault(const Key: string; V: TObject): TObject;
@@ -43,6 +44,8 @@ type
     procedure Put(Key: Pointer; V: TObject);
     procedure Assign(Src: TPtrMap);
   end;
+
+function StrHash(const S: string): LongWord;
 
 implementation
 {$PUSH}
@@ -86,12 +89,12 @@ begin
   Result := FVals[I];
 end;
 
-function TStrMap.Slot(const Key: string): Integer;
+function TStrMap.Slot(const Key: string; Hash: LongWord): Integer;
 var
   Mask: Integer;
 begin
   Mask := Length(FSlots) - 1;
-  Result := StrHash(Key) and Mask;
+  Result := Hash and Mask;
   while (FSlots[Result] >= 0) and (FKeys[FSlots[Result]] <> Key) do
     Result := (Result + 1) and Mask;
 end;
@@ -107,25 +110,31 @@ begin
   for I := 0 to N - 1 do
     FSlots[I] := -1;
   for I := 0 to FCount - 1 do
-    FSlots[Slot(FKeys[I])] := I;
+    FSlots[Slot(FKeys[I], StrHash(FKeys[I]))] := I;
 end;
 
 function TStrMap.IndexOf(const Key: string): Integer;
 begin
   if FSlots = nil then
     Exit(-1);
-  Result := FSlots[Slot(Key)];
+  Result := FSlots[Slot(Key, StrHash(Key))];
 end;
 
-function TStrMap.Get(const Key: string): TObject;
+function TStrMap.GetHashed(const Key: string; Hash: LongWord): TObject;
 var
   I: Integer;
 begin
-  I := IndexOf(Key);
+  if FSlots = nil then
+    Exit(nil);
+  I := FSlots[Slot(Key, Hash)];
   if I < 0 then
-    Result := nil
-  else
-    Result := FVals[I];
+    Exit(nil);
+  Result := FVals[I];
+end;
+
+function TStrMap.Get(const Key: string): TObject;
+begin
+  Result := GetHashed(Key, StrHash(Key));
 end;
 
 function TStrMap.Has(const Key: string): Boolean;
@@ -152,7 +161,7 @@ begin
   end;
   FKeys[FCount] := Key;
   FVals[FCount] := V;
-  FSlots[Slot(Key)] := FCount;
+  FSlots[Slot(Key, StrHash(Key))] := FCount;
   Inc(FCount);
 end;
 
