@@ -2029,9 +2029,14 @@ end;
 function TServer.FormatText(Doc: TDoc): string;
 var
   Prov: TProvider;
+  Bound: TBound;
 begin
   Prov := ProviderFor(Doc);
-  Result := FormatSource(Doc.Text, DefaultDefines, MaxWidth, nil, True, Prov);
+  Bound := SyntaxBound(Doc, Prov.DefaultDialect);
+  if (Bound <> nil) and (Bound.Prov = Prov) and (Bound.Res.Diags = nil) and SyntaxCaseNormalized(Bound.Res) then
+    Result := FormatParsed(Bound.Res)
+  else
+    Result := FormatSource(Doc.Text, DefaultDefines, MaxWidth, nil, True, Prov);
   if Prov.Errors.Count > 0 then
     Log('units that could not be loaded: ' + JoinLines(Prov.Errors.ToStringArray, '; '));
   if Prov.Warnings.Count > 0 then

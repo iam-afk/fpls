@@ -352,6 +352,8 @@ function FirstKid(N: TNode; Kind: TNodeKind): TNode;
 
 function NormalizeCase(Res: TParseResult; Provider: TProvider): TReport;
 
+function SyntaxCaseNormalized(Res: TParseResult): Boolean;
+
 function NormalizeCaseKeep(Res: TParseResult; Provider: TProvider; out Binder: TBinder): TReport;
 
 procedure LoadLibrary(const Tpl: string; out Images: TImages; out Loader: TLoader);
@@ -4584,16 +4586,33 @@ begin
   Result := False;
 end;
 
-function NormalizeCaseKeep(Res: TParseResult; Provider: TProvider; out Binder: TBinder): TReport;
+function SyntaxCase(Res: TParseResult; Apply: Boolean): Boolean;
 var
   T: TToken;
   N: TNode;
   K: TObject;
-  B: TBinder;
+  Changed: Boolean;
+
+procedure LowerToken(Tok: TToken);
+var
+  S: string;
 begin
+  S := Tok.Lower;
+  if S = Tok.Text then
+    Exit;
+  Changed := True;
+  if Apply then
+    Tok.Text := S;
+end;
+begin
+  Changed := False;
   for T in Res.Sig do
     if T.Kind = tkKW then
-      T.Text := LowerCase(T.Text);
+    begin
+      LowerToken(T);
+      if Changed and not Apply then
+        Exit(False);
+    end;
   for N in Res.Tree.Walk do
     if (Res.Dialect <> dlTP7) and (N.Kind in [nkDirectives, nkSection, nkHints, nkPropSpec]) then
     begin
@@ -4602,16 +4621,29 @@ begin
             and ((N.Kind <> nkDirectives) or InNames(TToken(K).Lower, FpcRoutineDirectives)
             or InNames(TToken(K).Lower, ['name', 'alias', 'index']))
             and ((N.Kind <> nkPropSpec) or (K = N.Kids[0])) then
-          TToken(K).Text := TToken(K).Lower;
+          LowerToken(TToken(K));
     end
     else if N.Kind = nkDirectives then
     begin
       for K in N.Kids do
         if (K is TToken) and (TToken(K).Kind = tkIdent) and InNames(TToken(K).Lower, RoutineDirectives) then
-          TToken(K).Text := TToken(K).Lower;
+          LowerToken(TToken(K));
     end
     else if (N.Kind in [nkAbsolute, nkSection]) and (N.Kids <> nil) and (N.Kids[0] is TToken) then
-      TToken(N.Kids[0]).Text := TToken(N.Kids[0]).Lower;
+      LowerToken(TToken(N.Kids[0]));
+  Result := not Changed;
+end;
+
+function SyntaxCaseNormalized(Res: TParseResult): Boolean;
+begin
+  Result := SyntaxCase(Res, False);
+end;
+
+function NormalizeCaseKeep(Res: TParseResult; Provider: TProvider; out Binder: TBinder): TReport;
+var
+  B: TBinder;
+begin
+  SyntaxCase(Res, True);
   B := TBinder.Create(Res, Provider);
   try
     B.Normalize := True;

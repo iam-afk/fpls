@@ -282,6 +282,23 @@ class ObjFpcWithFpc(FpcBase):
         self.assertEqual(c.formatted(u, 'program p;\nvar class_: Integer;\nbegin\n  class_ := 1;\nend.\n'),
                          'program p;\n\nvar\n  class_: Integer;\n\nbegin\n  class_ := 1;\nend.\n')
 
+    def test_formatting_preserves_the_bound_document(self):
+        c = self.start_fpc()
+        src = 'program p;\n{$mode objfpc}\nvar Value:integer;\nbegin value:=1 end.\n'
+        u = c.open(os.path.join(self.ws, 'p.pas'), src)
+        self.assertEqual(self.errors(c, u), [])
+        params = {'textDocument': {'uri': u}}
+        before = c.request('textDocument/documentSymbol', params)['result']
+        formatted = c.formatted(u, src)
+        self.assertIn('Value: Integer;', formatted)
+        self.assertIn('Value := 1;', formatted)
+        self.assertEqual(c.request('textDocument/documentSymbol', params)['result'], before)
+        self.assertEqual(c.formatted(u, src), formatted)
+        upper = src.replace('begin', 'BEGIN').replace('end.', 'END.')
+        c.change(u, upper, 2)
+        self.assertEqual(self.errors(c, u), [])
+        self.assertEqual(c.formatted(u, upper), formatted)
+
     def test_formatting(self):
         c = self.start_fpc()
         src = ('unit u;\n{$mode objfpc}\n{$H+}\n\ninterface\n\ntype\n  TFoo = class\n  private\n    FX: Integer;\n'

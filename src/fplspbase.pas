@@ -323,21 +323,12 @@ var
   P, S, EndLine, I: Integer;
   E: TLspPos;
   Text: string;
-  Same: Boolean;
 begin
   Result := TJSONArray.Create;
+  if Old = New then
+    Exit;
   A := SplitLinesKeepEnds(Old);
   B := SplitLinesKeepEnds(New);
-  Same := Length(A) = Length(B);
-  if Same then
-    for I := 0 to High(A) do
-      if A[I] <> B[I] then
-      begin
-        Same := False;
-        Break;
-      end;
-  if Same then
-    Exit;
   P := 0;
   while (P < Length(A)) and (P < Length(B)) and (A[P] = B[P]) do
     Inc(P);
@@ -361,23 +352,15 @@ var
   Ops: TOpcodes;
   O: TOpcode;
   K, I: Integer;
-  Touches, Same: Boolean;
+  Touches: Boolean;
   E: TLspPos;
   Text: string;
 begin
   Result := TJSONArray.Create;
+  if Old = New then
+    Exit;
   A := SplitLinesKeepEnds(Old);
   B := SplitLinesKeepEnds(New);
-  Same := Length(A) = Length(B);
-  if Same then
-    for I := 0 to High(A) do
-      if A[I] <> B[I] then
-      begin
-        Same := False;
-        Break;
-      end;
-  if Same then
-    Exit;
   Ops := LineOpcodes(A, B, False);
   for O in Ops do
   begin
