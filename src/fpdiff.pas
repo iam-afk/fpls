@@ -343,8 +343,6 @@ function TSequenceMatcher.Opcodes: TOpcodes;
 var
   I, J: Integer;
   M: TMatch;
-  Tag: TOpTag;
-  HasTag: Boolean;
 
 procedure Add(T: TOpTag; I1, I2, J1, J2: Integer);
 begin
@@ -361,17 +359,12 @@ begin
   J := 0;
   for M in MatchingBlocks do
   begin
-    HasTag := True;
     if (I < M.A) and (J < M.B) then
-      Tag := opReplace
+      Add(opReplace, I, M.A, J, M.B)
     else if I < M.A then
-      Tag := opDelete
+      Add(opDelete, I, M.A, J, M.B)
     else if J < M.B then
-      Tag := opInsert
-    else
-      HasTag := False;
-    if HasTag then
-      Add(Tag, I, M.A, J, M.B);
+      Add(opInsert, I, M.A, J, M.B);
     I := M.A + M.Size;
     J := M.B + M.Size;
     if M.Size > 0 then

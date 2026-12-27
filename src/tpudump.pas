@@ -1556,6 +1556,7 @@ begin
     Params[High(Params)] := Param(Key, Im, P);
     Inc(P, 5);
   end;
+  Names := nil;
   if ParamNames(Im, Rec, Im.W(B + 6), N, Names) and (Names <> nil) then
     for I := 0 to Min(High(Params), High(Names)) do
       Params[I].Name := Names[I];

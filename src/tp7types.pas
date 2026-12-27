@@ -1635,7 +1635,6 @@ var
   I: Integer;
   St: TNode;
   R: TR;
-  HasR: Boolean;
   A: TObject;
   Ty, Tg, Res: TTy;
   Specs: TSpecs;
@@ -1686,17 +1685,16 @@ begin
           for A in St.Kids do
             if A is TNode then
               Args := Concat(Args, [A]);
-          HasR := False;
+          R := Default(TR);
           for A in Args do
           begin
             if TNode(A).Kids <> nil then
               R := Expr(TNode(A).Kids[0])
             else
               R := NewR(UnknownTy);
-            HasR := True;
           end;
           Ty := Types.OfTypeSym(State.Sym);
-          State := ValueState(Ty, HasR and (Length(Args) = 1) and R.LValue);
+          State := ValueState(Ty, (Length(Args) = 1) and R.LValue);
           Inc(I);
           Continue;
         end;

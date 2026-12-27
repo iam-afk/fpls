@@ -83,6 +83,7 @@ var
   F, Tpl: string;
 begin
   F := Path(Name);
+  Tpl := '';
   if Lib then
     Tpl := Path('TURBO.TPL');
   Imgs := ReadImages(F);

@@ -523,6 +523,7 @@ begin
     skParam: Result := 'parameter';
     skUnit: Result := 'unit';
     skLabel: Result := 'label';
+    else Result := '';
   end;
 end;
 

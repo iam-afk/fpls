@@ -134,6 +134,7 @@ function IsLink(const Path: string): Boolean;
 var
   St: Stat;
 begin
+  St := Default(Stat);
   Result := (FpLstat(Path, St) = 0) and fpS_ISLNK(St.st_mode);
 end;
 {$ELSE}

@@ -781,6 +781,7 @@ end;
 begin
   Approx := False;
   P := 1;
+  Tok := '';
   Next;
   Result := Expression;
   if Tok <> '' then
@@ -2465,6 +2466,7 @@ var
   Caret, Tk: TToken;
   Sub: TNode;
 begin
+  Result := nil;
   Enter;
   K := nil;
   if Kw(['packed']) or (Fpc and Kw(['bitpacked'])) then
