@@ -10,7 +10,7 @@ SRC      := $(wildcard src/*.pas src/*.lpr src/*.inc)
 TESTSRC  := $(wildcard tests/*.pas tests/*.lpr)
 CLIS     := $(BUILD)/fplex $(BUILD)/fpparse $(BUILD)/fpfmt $(BUILD)/tpudump $(BUILD)/fpsema $(BUILD)/tp7types $(BUILD)/tp7stub
 
-.PHONY: all test leaks lsptest clean
+.PHONY: all bench test leaks lsptest clean
 
 all: $(BUILD)/fpls $(CLIS)
 
@@ -38,6 +38,12 @@ leaks: $(BUILD)/fpleaks
 
 lsptest: $(BUILD)/fpls
 	FPLS_TP7=$(TP7) python3 tests/lsp/run.py $(DATA)
+
+$(BUILD)/fpbench: tools/fpbench.lpr $(SRC) | $(UNITS)
+	$(FPC) $(FPCFLAGS) tools/fpbench.lpr
+
+bench: $(BUILD)/fpbench
+	$(BUILD)/fpbench src/fplsp.pas
 
 clean:
 	rm -rf $(BUILD)
