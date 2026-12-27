@@ -3,7 +3,7 @@ DATA     ?= testdata
 TP7      ?= ../TP
 BUILD    := build
 UNITS    := $(BUILD)/units
-FPCFLAGS ?= -O2 -gl
+FPCFLAGS ?= -O3 -gl
 FPCFLAGS += -B -Mobjfpc -Sh -Sa -Ci -Cr -Co -vewn -Fusrc -FU$(UNITS) -FE$(BUILD)
 
 SRC      := $(wildcard src/*.pas src/*.lpr src/*.inc)
