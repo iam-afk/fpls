@@ -446,6 +446,8 @@ begin
   Result := CheckInvariants(Keep(Parse(Src, [], nil, '', dlFpc)));
 end;
 begin
+  R := FpcDefault('{$ifdef NOPE}try{$endif}{$mode objfpc}program t; begin try finally end end.');
+  AssertEquals('', Diags(R));
   R := FpcDefault('{$ifdef NOPE}{$mode objfpc}{$endif}'#10 + Body);
   AssertTrue(R.Dialect = dlFpc);
   AssertEquals('', Diags(R));
