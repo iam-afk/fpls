@@ -232,6 +232,15 @@ class ObjFpcWithFpc(FpcBase):
                                                                   'function TFoo.Sum(A, B: Integer): Integer; overload'])
         self.assertEqual((r['activeSignature'], r['activeParameter']), (1, 1))
 
+    def test_outline_with_conditional_before_mode_uses_its_own_default(self):
+        c = self.start_fpc()
+        src = ('{$ifdef FPC_OBJFPC}program Outline;{$else}program Bound;{$endif}\n'
+               '{$mode objfpc}\nbegin end.\n')
+        u = c.open(os.path.join(self.ws, 'p.pas'), src)
+        self.assertEqual(self.errors(c, u), [])
+        syms = c.request('textDocument/documentSymbol', {'textDocument': {'uri': u}})['result']
+        self.assertEqual(syms[0]['name'], 'Outline')
+
     def test_document_symbols_and_type_hierarchy(self):
         c, u = self.open_src()
         syms = c.request('textDocument/documentSymbol', {'textDocument': {'uri': u}})['result']

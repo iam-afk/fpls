@@ -123,6 +123,7 @@ type
     function IsStub(const Path: string): Boolean;
     function ProviderFor(Doc: TDoc; IncludeSelf: Boolean = False; Texts: TStrMap = nil): TProvider;
     function BindDoc(Doc: TDoc; Prov: TProvider): TBound;
+    function SyntaxBound(Doc: TDoc; Default: TDialect): TBound;
     function NewBound(const Key, Uri, Text: string; Prov: TProvider; WithIncludes: Boolean = False): TBound;
     function DocKey(Doc: TDoc): string;
     procedure Publish(Doc: TDoc);
@@ -4493,13 +4494,53 @@ begin
 end;
 
 { outline, selection, partial formatting, workspace symbols }
+function TServer.SyntaxBound(Doc: TDoc; Default: TDialect): TBound;
+var
+  T: TToken;
+  Mode: TDialect;
+begin
+  Result := TBound(BoundCache.Get(Doc.Uri));
+  if (Result = nil) or (Result.Text <> Doc.Text) or (Result.Res.Includes <> nil) then
+    Exit(nil);
+  if Result.Prov.DefaultDialect = Default then
+    Exit;
+  { Different defaults are equivalent only after an unconditional mode switch in a common header. }
+  for T in Result.Res.Tokens do
+    case T.Kind of
+      tkWS, tkNL: ;
+      tkKW:
+        if not InList(T.Lower, ['unit', 'program']) then
+          Exit(nil);
+      tkIdent:
+        if (T.Text[1] = '&') or IsReserved(T.Text, Default) then
+          Exit(nil);
+      tkSym:
+        if T.Text <> ';' then
+          Exit(nil);
+      tkDirective:
+        if ModeDirective(T.Text, Mode) and (Mode = Result.Res.Dialect) then
+          Exit
+        else
+          Exit(nil);
+      else Exit(nil);
+    end;
+  Result := nil;
+end;
+
 function TServer.OnDocumentSymbol(P: TJSONObject): TJSONData;
 var
   Doc: TDoc;
   Symbols: TJSONArray;
+  Bound: TBound;
+  Default: TDialect;
 begin
   Doc := DocOf(P);
-  Symbols := DocumentSymbols(Doc.Text, DialectOf(Doc));
+  Default := DialectOf(Doc);
+  Bound := SyntaxBound(Doc, Default);
+  if Bound <> nil then
+    Symbols := ParsedSymbols(Bound.Res, Bound.Lines)
+  else
+    Symbols := DocumentSymbols(Doc.Text, Default);
   if Hierarchical then
     Exit(Symbols);
   Result := FlattenSymbols(Symbols, Doc.Uri);
@@ -4512,20 +4553,32 @@ var
   Res: TParseResult;
   Lines: TStringArray;
   Ps: TJSONData;
+  Bound: TBound;
   Arr: TJSONArray;
   I: Integer;
 begin
   Doc := DocOf(P);
-  Res := Parse(Doc.Text);
+  Bound := SyntaxBound(Doc, dlTP7);
+  if Bound <> nil then
+  begin
+    Res := Bound.Res;
+    Lines := Bound.Lines;
+  end
+  else
+  begin
+    Res := Parse(Doc.Text);
+    FGraveMisc.Add(Res);
+    Lines := SplitLines(Doc.Text);
+  end;
   Arr := TJSONArray.Create;
   try
-    Lines := SplitLines(Doc.Text);
     Ps := P.Find('positions');
     if Ps is TJSONArray then
       for I := 0 to Ps.Count - 1 do
         Arr.Add(SelectionRange(Res, Lines, JInt(Ps.Items[I], 'line'), JInt(Ps.Items[I], 'character')));
-  finally
-    Res.Free;
+  except
+    Arr.Free;
+    raise;
   end;
   Result := Arr;
 end;

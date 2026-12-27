@@ -188,6 +188,8 @@ function RoutineSymbol(R: TNode; const O: TOutline): TJSONArray;
 
 function OutlineItems(const Kids: TKids; const O: TOutline): TJSONArray;
 
+function ParsedSymbols(Res: TParseResult; const Lines: TStringArray): TJSONArray;
+
 function DocumentSymbols(const Text: string; Default: TDialect = dlTP7): TJSONArray;
 
 function FlattenSymbols(Symbols: TJSONArray; const Uri: string; const Container: string = ''): TJSONArray;
@@ -483,7 +485,18 @@ begin
   Result := ToksOfKids(R.Kids, Start, EndAt);
 end;
 
-function Compact(const Toks: TTokens; Limit: Integer): string;
+function SourceSpelling(T: TToken; const Lines: TStringArray): string;
+begin
+  if (Lines <> nil) and (T.Kind = tkIdent) then
+  begin
+    Result := Copy(LineAt(Lines, T.Line - 1), T.Col, Length(T.Text));
+    if SameText(Result, T.Text) then
+      Exit;
+  end;
+  Result := T.Text;
+end;
+
+function CompactTokens(const Lines: TStringArray; const Toks: TTokens; Limit: Integer = 80): string;
 var
   I: Integer;
 begin
@@ -492,12 +505,17 @@ begin
   begin
     if I > 0 then
       Result := Result + ' ';
-    Result := Result + Toks[I].Text;
+    Result := Result + SourceSpelling(Toks[I], Lines);
   end;
   for I := 0 to High(Tight) do
     Result := StringReplace(Result, Tight[I, 0], Tight[I, 1], [rfReplaceAll]);
   if Utf8Length(Result, 1, Length(Result)) > Limit then
     Result := CharCopy(Result, Limit - 1) + Ellipsis;
+end;
+
+function Compact(const Toks: TTokens; Limit: Integer): string;
+begin
+  Result := CompactTokens(nil, Toks, Limit);
 end;
 
 function KindOfObj(X: TObject): TNodeKind;
@@ -1169,7 +1187,7 @@ var
 begin
   N := Name;
   if N = '' then
-    N := NameTok.Text;
+    N := SourceSpelling(NameTok, Lines);
   Result := TJSONObject.Create(['name', N, 'kind', Kind, 'range', RangeJSON(Extent), 'selectionRange',
       RangeJSON(TokenRange(NameTok, Lines))]);
   if Detail <> '' then
@@ -1248,8 +1266,8 @@ begin
       RoutineNames(N, Owner, Decl);
       Names := DeclNamesOf(Decl);
       if Names <> nil then
-        Result.Add(OutlineSym(Names[0], MethodSymKind(N), Compact(SignatureToks(N)), ExtentOf(N.Tokens, O.Lines),
-            O.Lines));
+        Result.Add(OutlineSym(Names[0], MethodSymKind(N), CompactTokens(O.Lines, SignatureToks(N)),
+            ExtentOf(N.Tokens, O.Lines), O.Lines));
     end
     else if N.Kind = nkFieldDecl then
     begin
@@ -1259,7 +1277,7 @@ begin
           Colon := I;
       if (Colon < 0) or (Colon + 1 >= Length(N.Kids)) then
         Continue;
-      Detail := Compact(ToksOf(N.Kids[Colon + 1]));
+      Detail := CompactTokens(O.Lines, ToksOf(N.Kids[Colon + 1]));
       for T in DeclNames(N.Kids, 0, Colon) do
         Result.Add(OutlineSym(T, OkField, Detail, ExtentOf(N.Tokens, O.Lines), O.Lines));
     end
@@ -1279,8 +1297,8 @@ begin
       Kids := N.Kids;
       if (Length(Kids) > 3) and IsKind(Kids[1], nkDeclName) and IsTok(Kids[2], ':') then
         for T in DeclNames(Kids, 1, 2) do
-          Result.Add(OutlineSym(T, OkField, Compact(ToksOf(Kids[3])), ExtentOf(ToksOfKids(Kids, 1, 4), O.Lines),
-              O.Lines));
+          Result.Add(OutlineSym(T, OkField, CompactTokens(O.Lines, ToksOf(Kids[3])),
+              ExtentOf(ToksOfKids(Kids, 1, 4), O.Lines), O.Lines));
       for V in Kids do
         if IsKind(V, nkVariant) and (Length(TNode(V).Kids) > 3) and (TNode(V).Kids[3] is TNode) then
           AddAll(Result, OutlineFields(TNode(TNode(V).Kids[3]), O));
@@ -1330,9 +1348,9 @@ begin
     else if K is TToken then
       Detail := Detail + ' ' + LowerText(TToken(K).Text)
     else if IsKind(K, nkHeritage) then
-      Detail := Detail + Compact(TNode(K).Tokens)
+      Detail := Detail + CompactTokens(O.Lines, TNode(K).Tokens)
     else
-      Detail := Detail + ' ' + Compact(TNode(K).Tokens);
+      Detail := Detail + ' ' + CompactTokens(O.Lines, TNode(K).Tokens);
   Detail := StripSpace(Detail);
   if (Ty.Kind = nkClassType) and IsTok(Ty.Kids[0], 'interface') then
     Kind := OkInterface
@@ -1376,7 +1394,7 @@ begin
     FL := FieldListOf(Ty);
     Her := HeritageOf(Ty);
     if Her <> nil then
-      Detail := 'object' + Compact(Her.Tokens)
+      Detail := 'object' + CompactTokens(O.Lines, Her.Tokens)
     else if Ty.Kind = nkObjectType then
       Detail := 'object'
     else
@@ -1404,7 +1422,8 @@ begin
     Kind := OkArray
   else
     Kind := OkTypeParameter;
-  Result.Add(OutlineSym(Names[0], Kind, Compact(ToksOf(D.Kids[2])), ExtentOf(D.Tokens, O.Lines), O.Lines));
+  Result.Add(OutlineSym(Names[0], Kind, CompactTokens(O.Lines, ToksOf(D.Kids[2])), ExtentOf(D.Tokens, O.Lines),
+      O.Lines));
 end;
 
 function RoutineSymbol(R: TNode; const O: TOutline): TJSONArray;
@@ -1439,13 +1458,14 @@ begin
     Nested.Free;
   end;
   if (Owner <> nil) and (Owner.Kids <> nil) and O.Fpc then
-    Result.Add(OutlineSym(Names[0], MethodSymKind(R), Compact(Sig), ExtentOf(R.Tokens, O.Lines), O.Lines, Kept,
-        Compact(Owner.Tokens) + '.' + Names[0].Text))
-  else if (Owner <> nil) and (Owner.Kids <> nil) then
-    Result.Add(OutlineSym(Names[0], MethodSymKind(R), Compact(Sig), ExtentOf(R.Tokens, O.Lines), O.Lines, Kept,
-        TokText(Owner.Kids[0]) + '.' + Names[0].Text))
+    Result.Add(OutlineSym(Names[0], MethodSymKind(R), CompactTokens(O.Lines, Sig), ExtentOf(R.Tokens, O.Lines), O.Lines,
+        Kept, CompactTokens(O.Lines, Owner.Tokens) + '.' + SourceSpelling(Names[0], O.Lines)))
+  else if (Owner <> nil) and (Owner.Kids <> nil) and (Owner.Kids[0] is TToken) then
+    Result.Add(OutlineSym(Names[0], MethodSymKind(R), CompactTokens(O.Lines, Sig), ExtentOf(R.Tokens, O.Lines), O.Lines,
+        Kept, SourceSpelling(TToken(Owner.Kids[0]), O.Lines) + '.' + SourceSpelling(Names[0], O.Lines)))
   else
-    Result.Add(OutlineSym(Names[0], OkFunction, Compact(Sig), ExtentOf(R.Tokens, O.Lines), O.Lines, Kept));
+    Result.Add(OutlineSym(Names[0], OkFunction, CompactTokens(O.Lines, Sig), ExtentOf(R.Tokens, O.Lines), O.Lines,
+        Kept));
 end;
 
 function OutlineItems(const Kids: TKids; const O: TOutline): TJSONArray;
@@ -1477,7 +1497,7 @@ begin
               and (Body[High(Body)].Text = ';') then
             SetLength(Body, Length(Body) - 1);
           for T in DeclNames(DN.Kids, 0, 1) do
-            Result.Add(OutlineSym(T, OkConstant, Compact(Body), ExtentOf(All, O.Lines), O.Lines));
+            Result.Add(OutlineSym(T, OkConstant, CompactTokens(O.Lines, Body), ExtentOf(All, O.Lines), O.Lines));
         end;
       nkTypeSection:
         for I := 1 to High(S.Kids) do
@@ -1499,7 +1519,7 @@ begin
             end;
           if (Colon < 0) or (Colon + 1 >= Length(DN.Kids)) then
             Continue;
-          Detail := Compact(ToksOf(DN.Kids[Colon + 1]));
+          Detail := CompactTokens(O.Lines, ToksOf(DN.Kids[Colon + 1]));
           for T in DeclNames(DN.Kids, 0, Colon) do
             Result.Add(OutlineSym(T, OkVariable, Detail, ExtentOf(DN.Tokens, O.Lines), O.Lines));
         end;
@@ -1519,7 +1539,17 @@ end;
 function DocumentSymbols(const Text: string; Default: TDialect): TJSONArray;
 var
   Res: TParseResult;
-  Lines: TStringArray;
+begin
+  Res := Parse(Text, DefaultDefines, nil, '', Default);
+  try
+    Result := ParsedSymbols(Res, SplitLines(Text));
+  finally
+    Res.Free;
+  end;
+end;
+
+function ParsedSymbols(Res: TParseResult; const Lines: TStringArray): TJSONArray;
+var
   Root, Header, Block, Part: TNode;
   O: TOutline;
   Whole: TLspRange;
@@ -1536,7 +1566,7 @@ var
 begin
   if NameTok <> nil then
   begin
-    N := NameTok.Text;
+    N := SourceSpelling(NameTok, Lines);
     Sel := TokenRange(NameTok, Lines);
   end
   else
@@ -1552,68 +1582,59 @@ begin
   Result := TJSONArray.Create([D]);
 end;
 begin
-  if Default = dlTP7 then
-    Res := Parse(Text)
-  else
-    Res := Parse(Text, DefaultDefines, nil, '', Default);
-  try
-    Lines := SplitLines(Text);
-    O.Lines := Lines;
-    O.Fpc := Res.Dialect <> dlTP7;
-    Root := nil;
-    if (Res.Tree.Kids <> nil) and (Res.Tree.Kids[0] is TNode) then
-      Root := TNode(Res.Tree.Kids[0]);
-    Sig := Res.DocSig;
-    if (Root = nil) or (Length(Sig) < 2) then
-      Exit(TJSONArray.Create);
-    Whole := MkRange(TokenRange(Sig[0], Lines).S, TokenRange(Sig[High(Sig) - 1], Lines).E);
-    if Root.Kind = nkUnit then
-    begin
-      Names := DeclNames(Root.Kids, 1, 2);
-      Parts := TJSONArray.Create;
-      for K in Root.Kids do
-        if IsKind(K, nkInterface) or IsKind(K, nkImplementation) then
+  O.Lines := Lines;
+  O.Fpc := Res.Dialect <> dlTP7;
+  Root := nil;
+  if (Res.Tree.Kids <> nil) and (Res.Tree.Kids[0] is TNode) then
+    Root := TNode(Res.Tree.Kids[0]);
+  Sig := Res.DocSig;
+  if (Root = nil) or (Length(Sig) < 2) then
+    Exit(TJSONArray.Create);
+  Whole := MkRange(TokenRange(Sig[0], Lines).S, TokenRange(Sig[High(Sig) - 1], Lines).E);
+  if Root.Kind = nkUnit then
+  begin
+    Names := DeclNames(Root.Kids, 1, 2);
+    Parts := TJSONArray.Create;
+    for K in Root.Kids do
+      if IsKind(K, nkInterface) or IsKind(K, nkImplementation) then
+      begin
+        Part := TNode(K);
+        Kids := OutlineItems(Part.Kids, O);
+        if (Part.Kids <> nil) and (Part.Kids[0] is TToken) then
+          Parts.Add(OutlineSym(TToken(Part.Kids[0]), OkNamespace, '', ExtentOf(Part.Tokens, Lines), Lines, Kids,
+              LowerText(TToken(Part.Kids[0]).Text)))
+        else
         begin
-          Part := TNode(K);
-          Kids := OutlineItems(Part.Kids, O);
-          if (Part.Kids <> nil) and (Part.Kids[0] is TToken) then
-            Parts.Add(OutlineSym(TToken(Part.Kids[0]), OkNamespace, '', ExtentOf(Part.Tokens, Lines), Lines, Kids,
-                LowerText(TToken(Part.Kids[0]).Text)))
-          else
-          begin
-            while Kids.Count > 0 do
-              Parts.Add(Kids.Extract(0));
-            Kids.Free;
-          end;
+          while Kids.Count > 0 do
+            Parts.Add(Kids.Extract(0));
+          Kids.Free;
         end;
-      if Names <> nil then
-        Exit(Module(Names[0], Parts, 'unit'));
-      Exit(Module(nil, Parts, 'unit'));
-    end;
-    if Root.Kind = nkProgram then
-    begin
-      Header := nil;
-      Block := nil;
-      for K in Root.Kids do
-        if IsKind(K, nkProgramHeader) and (Header = nil) then
-          Header := TNode(K)
-        else if IsKind(K, nkBlock) and (Block = nil) then
-          Block := TNode(K);
-      Names := nil;
-      if Header <> nil then
-        Names := DeclNames(Header.Kids, 0, Length(Header.Kids));
-      if Block <> nil then
-        Kids := OutlineItems(Block.Kids, O)
-      else
-        Kids := TJSONArray.Create;
-      if Names <> nil then
-        Exit(Module(Names[0], Kids, 'program'));
-      Exit(Module(nil, Kids, 'program'));
-    end;
-    Result := TJSONArray.Create;
-  finally
-    Res.Free;
+      end;
+    if Names <> nil then
+      Exit(Module(Names[0], Parts, 'unit'));
+    Exit(Module(nil, Parts, 'unit'));
   end;
+  if Root.Kind = nkProgram then
+  begin
+    Header := nil;
+    Block := nil;
+    for K in Root.Kids do
+      if IsKind(K, nkProgramHeader) and (Header = nil) then
+        Header := TNode(K)
+      else if IsKind(K, nkBlock) and (Block = nil) then
+        Block := TNode(K);
+    Names := nil;
+    if Header <> nil then
+      Names := DeclNames(Header.Kids, 0, Length(Header.Kids));
+    if Block <> nil then
+      Kids := OutlineItems(Block.Kids, O)
+    else
+      Kids := TJSONArray.Create;
+    if Names <> nil then
+      Exit(Module(Names[0], Kids, 'program'));
+    Exit(Module(nil, Kids, 'program'));
+  end;
+  Result := TJSONArray.Create;
 end;
 
 function FlattenSymbols(Symbols: TJSONArray; const Uri: string; const Container: string): TJSONArray;

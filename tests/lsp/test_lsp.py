@@ -1393,6 +1393,24 @@ class Outline(Base):
         c = self.start(init=False)
         self.assertTrue(c.initialize(self.ws, self.tp7)['result']['capabilities']['documentSymbolProvider'])
 
+    def test_outline_keeps_source_case_and_tracks_edits(self):
+        c = self.start()
+        src = 'program P; type TItem = Integer; var X: tItEm; begin end.'
+        u = c.open(os.path.join(self.ws, 'p.pas'), src)
+        c.wait_for('textDocument/publishDiagnostics')
+        self.assertEqual(self.symbols(c, u)[0]['children'][1]['detail'], 'tItEm')
+        c.change(u, src.replace('X: tItEm', 'Y: TITEM'), 2)
+        item = self.symbols(c, u)[0]['children'][1]
+        self.assertEqual((item['name'], item['detail']), ('Y', 'TITEM'))
+
+    def test_outline_does_not_expand_includes(self):
+        c = self.start()
+        with open(os.path.join(self.ws, 'vars.inc'), 'w') as f:
+            f.write('var Hidden: Integer;')
+        u = c.open(os.path.join(self.ws, 'p.pas'), 'program P; {$I vars.inc} var Visible: Integer; begin end.')
+        c.wait_for('textDocument/publishDiagnostics')
+        self.assertEqual([s['name'] for s in self.symbols(c, u)[0]['children']], ['Visible'])
+
     def test_unit_outline(self):
         c = self.start()
         u = c.open(os.path.join(self.ws, 'u.pas'), self.SRC)
