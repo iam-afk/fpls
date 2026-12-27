@@ -4440,7 +4440,7 @@ begin
     RunUnit(TNode(Root))
   else if IsNodeOf(Root, nkProgram) then
     RunProgram(TNode(Root));
-  if Fpc then
+  if Fpc and (Unresolved <> nil) then
     SettleUnresolved;
 end;
 

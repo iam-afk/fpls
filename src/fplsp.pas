@@ -720,14 +720,12 @@ begin
   Result.Add('message', Msg);
 end;
 
-function DiagnosticsFor(const Text: string; Res: TParseResult): TJSONArray;
+function DiagnosticsFor(const Lines: TStringArray; Res: TParseResult): TJSONArray;
 var
-  Lines: TStringArray;
   D: TDiag;
   N, Len: Integer;
 begin
   Result := TJSONArray.Create;
-  Lines := SplitLines(Text);
   for D in Res.Diags do
     Result.Add(DiagJSON(TokenRange(D.Token, Lines), 1, D.Message));
   if Res.Dialect = dlTP7 then
@@ -1492,7 +1490,7 @@ var
   Seen: TPtrMap;
 begin
   Bound := BindDoc(Doc, Prov);
-  Result := DiagnosticsFor(Doc.Text, Bound.Res);
+  Result := DiagnosticsFor(Bound.Lines, Bound.Res);
   AddAll(Result, InactiveHints(Bound.Res, Bound.Lines));
   if Bound.Res.Diags <> nil then
     Exit;
@@ -1520,11 +1518,13 @@ end;
 function TServer.SyntaxDiagnostics(Doc: TDoc; Prov: TProvider): TJSONArray;
 var
   Res: TParseResult;
+  Lines: TStringArray;
 begin
   Res := Parse(Doc.Text, DefaultDefines, Prov.IncludeResolver(Doc.Path), Doc.Path, Prov.DefaultDialect);
   try
-    Result := DiagnosticsFor(Doc.Text, Res);
-    AddAll(Result, InactiveHints(Res, SplitLines(Doc.Text)));
+    Lines := SplitLines(Doc.Text);
+    Result := DiagnosticsFor(Lines, Res);
+    AddAll(Result, InactiveHints(Res, Lines));
   finally
     Res.Free;
   end;
@@ -1544,7 +1544,7 @@ begin
   if IsFpc(Doc) then
     Exit(FpcDiagnostics(Doc, Prov));
   Bound := BindDoc(Doc, Prov);
-  Result := DiagnosticsFor(Doc.Text, Bound.Res);
+  Result := DiagnosticsFor(Bound.Lines, Bound.Res);
   AddAll(Result, InactiveHints(Bound.Res, Bound.Lines));
   try
     More := SemanticDiagnostics(Doc, Bound, Prov);
@@ -5112,7 +5112,7 @@ begin
     end;
   end;
   Result := TJSONObject.Create(['data',
-      SemanticData(Bound.Res, Bound.Binder, SplitLines(Doc.Text), First, HasLast, Last)]);
+      SemanticData(Bound.Res, Bound.Binder, Bound.Lines, First, HasLast, Last)]);
 end;
 
 initialization
