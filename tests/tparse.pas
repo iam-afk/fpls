@@ -425,9 +425,14 @@ var
 begin
   S := Stmt('Writeln(''x = '', x:8:2, y:3); p^.next^[3].f := q(1)[2]; Crt.Delay(10);');
   AssertEquals(3 + 1 + 1, Length(S.Nodes(nkArg)));
+  AssertEquals('x : 8 : 2', S.Nodes(nkArg)[1].Text);
+  AssertEquals('y : 3', S.Nodes(nkArg)[2].Text);
   D := TNode(S.Nodes(nkAssign)[0].Kids[0]);
   AssertEquals('Name Deref Field Deref Index Field', NodeKinds(D));
   AssertEquals(2, Length(S.Nodes(nkProcCall)));
+  S := Stmt('a(.i.) := b;');
+  AssertEquals('Name Index', NodeKinds(S.First(nkDesignator)));
+  AssertEquals('Name', NodeKinds(TNode(S.First(nkAssign).Kids[2])));
 end;
 
 procedure TStatementsTest.TestSegmentedMemoryAccess;

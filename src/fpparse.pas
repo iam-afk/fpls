@@ -3503,10 +3503,13 @@ end;
 
 function TParser.DesignatorFrom(First: TNode): TNode;
 var
-  K, Sub, G: TKids;
+  K, Sub: TKids;
+  Arg: TNode;
   P: SizeInt;
   A, B: TToken;
 begin
+  if not Sym(['.', '[', '(.', '^', '(']) then
+    Exit(NewNode(nkDesignator, [First]));
   K := nil;
   AddKid(K, First);
   while True do
@@ -3570,14 +3573,13 @@ begin
       while not Eof and not Sym([')']) do
       begin
         P := I;
-        G := nil;
-        AddKid(G, Expr);
+        Arg := NewNode(nkArg, [Expr]);
         while Sym([':']) do
         begin
-          AddKid(G, Take);
-          AddKid(G, Expr);
+          AddKid(Arg.Kids, Take);
+          AddKid(Arg.Kids, Expr);
         end;
-        AddKid(Sub, NewNode(nkArg, G));
+        AddKid(Sub, Arg);
         if Sym([',']) then
           AddKid(Sub, Take)
         else if not Sym([')']) then
