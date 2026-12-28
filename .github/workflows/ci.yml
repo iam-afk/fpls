@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -32,6 +35,13 @@ jobs:
       - run: make test
       - run: make lsptest
       - run: make leaks
+      - name: Upload Linux nightly binary
+        if: github.event_name == 'push' && github.ref == 'refs/tags/nightly'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-linux
+          path: build/fpls
+          if-no-files-found: error
 
   windows:
     runs-on: windows-2025
@@ -58,3 +68,51 @@ jobs:
           fpc -B -Mobjfpc -Sh -Sa -Ci -Cr -Co -Fusrc -FUbuild/units -FEbuild src/fpls.lpr
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build\fpls.exe --version
+      - name: Upload Windows nightly binary
+        if: github.event_name == 'push' && github.ref == 'refs/tags/nightly'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-windows
+          path: build/fpls.exe
+          if-no-files-found: error
+
+  nightly:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/nightly' && !github.event.deleted
+    needs: [test, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: nightly-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nightly-linux
+          path: dist/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: nightly-windows
+          path: dist/windows
+      - name: Publish nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_OBJECT: ${{ github.event.after }}
+        run: |
+          current=$(gh api "repos/$GH_REPO/git/ref/tags/nightly" --jq .object.sha)
+          if [ "$current" != "$TAG_OBJECT" ] && [ "$current" != "$GITHUB_SHA" ]; then
+            echo 'The nightly tag has moved; skipping this run.'
+            exit 0
+          fi
+
+          chmod +x dist/linux/fpls
+          tar -czf dist/fpls-linux-x86_64.tar.gz -C dist/linux fpls
+          mv dist/windows/fpls.exe dist/fpls-windows-i386.exe
+          notes="Built from commit $GITHUB_SHA."
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly dist/fpls-linux-x86_64.tar.gz dist/fpls-windows-i386.exe --clobber
+            gh release edit nightly --title 'Nightly' --notes "$notes" --prerelease --draft=false
+          else
+            gh release create nightly dist/fpls-linux-x86_64.tar.gz dist/fpls-windows-i386.exe \
+              --verify-tag --title 'Nightly' --notes "$notes" --prerelease
+          fi
