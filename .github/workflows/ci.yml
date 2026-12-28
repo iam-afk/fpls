@@ -113,12 +113,16 @@ jobs:
 
           chmod +x dist/linux/fpls
           tar -czf dist/fpls-linux-x86_64.tar.gz -C dist/linux fpls
-          mv dist/windows/fpls.exe dist/fpls-windows-i386.exe
+          mv dist/windows/fpls.exe dist/fpls-windows-x86_64.exe
           notes="Built from commit $GITHUB_SHA."
           if gh release view nightly >/dev/null 2>&1; then
-            gh release upload nightly dist/fpls-linux-x86_64.tar.gz dist/fpls-windows-i386.exe --clobber
+            gh release upload nightly dist/fpls-linux-x86_64.tar.gz dist/fpls-windows-x86_64.exe --clobber
+            legacy_asset=$(gh release view nightly --json assets --jq '.assets[].name | select(. == "fpls-windows-i386.exe")')
+            if [ -n "$legacy_asset" ]; then
+              gh release delete-asset nightly "$legacy_asset" --yes
+            fi
             gh release edit nightly --title 'Nightly' --notes "$notes" --prerelease --draft=false
           else
-            gh release create nightly dist/fpls-linux-x86_64.tar.gz dist/fpls-windows-i386.exe \
+            gh release create nightly dist/fpls-linux-x86_64.tar.gz dist/fpls-windows-x86_64.exe \
               --verify-tag --title 'Nightly' --notes "$notes" --prerelease
           fi
