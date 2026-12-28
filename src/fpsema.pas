@@ -140,6 +140,7 @@ type
   private
     FArena: TObjectList;
     FCache: TStrMap;
+    FIncludeFinders: TStrMap;
     FCacheHas: TStringList;
     FLoading: TStringList;
     FStd: TLoader;
@@ -990,6 +991,7 @@ begin
     Fpc.Free;
   FArena.Free;
   FCache.Free;
+  FIncludeFinders.Free;
   FCacheHas.Free;
   FLoading.Free;
   for I := 0 to Overlay.Count - 1 do
@@ -1226,9 +1228,16 @@ var
 begin
   if IsFpcLib then
     Exit(@Fpc.Include);
-  F := TIncludeFinder(Keep(TIncludeFinder.Create));
-  F.Prov := Self;
-  F.BasePath := BasePath;
+  if FIncludeFinders = nil then
+    FIncludeFinders := TStrMap.Create;
+  F := TIncludeFinder(FIncludeFinders.Get(BasePath));
+  if F = nil then
+  begin
+    F := TIncludeFinder(Keep(TIncludeFinder.Create));
+    F.Prov := Self;
+    F.BasePath := BasePath;
+    FIncludeFinders.Put(BasePath, F);
+  end;
   Result := @F.Resolve;
 end;
 

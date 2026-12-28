@@ -21,13 +21,14 @@ type
     procedure TestChangesAreSeenAndGenerationMoves;
     procedure TestHiddenFoldersAndLimits;
     procedure TestIncludeByNameInAnotherFolder;
+    procedure TestIncludeResolverReuse;
     procedure TestProviderLoadsAUnitFromASubfolder;
   end;
 
 implementation
 
 uses
-  SysUtils, fpindex, fpsema, fpos, tutil;
+  SysUtils, fpindex, fpsema, fpparse, fpos, tutil;
 
 function UnitText(const Name: string): string;
 begin
@@ -155,6 +156,35 @@ begin
     AssertEquals('', Ix.FindFile('other/defs.inc'));
   finally
     Ix.Free;
+  end;
+end;
+
+procedure TTreeTest.TestIncludeResolverReuse;
+var
+  Prov: TProvider;
+  A, B, Again: TIncludeResolver;
+  FileA, Path, Text: string;
+begin
+  FileA := Put('a/defs.inc', 'first');
+  Put('b/defs.inc', 'second');
+  Prov := TProvider.Create([]);
+  try
+    A := Prov.IncludeResolver(JoinPath(D, 'a/main.pas'));
+    B := Prov.IncludeResolver(JoinPath(D, 'b/main.pas'));
+    Again := Prov.IncludeResolver(JoinPath(D, 'a/main.pas'));
+    AssertTrue(TMethod(A).Data = TMethod(Again).Data);
+    AssertTrue(B('defs.inc', '', Path, Text));
+    AssertEquals('second', Text);
+    AssertTrue(A('defs.inc', '', Path, Text));
+    AssertEquals('first', Text);
+    Prov.SetOverlay(FileA, 'edited');
+    AssertTrue(Again('defs.inc', '', Path, Text));
+    AssertEquals('edited', Text);
+    Prov.ClearOverlay(FileA);
+    AssertTrue(A('defs.inc', '', Path, Text));
+    AssertEquals('first', Text);
+  finally
+    Prov.Free;
   end;
 end;
 
