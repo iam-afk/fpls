@@ -34,9 +34,9 @@ type
     procedure Init(AKind: TTokenKind; const AText: string; APos: SizeInt; ALine: Integer; ACol: SizeInt);
   public
     Kind: TTokenKind;
+    Line: Integer;
     Text: string;
     Pos: SizeInt;
-    Line: Integer;
     Col: SizeInt;
     Active: Boolean;
     Leading: TTokens;
