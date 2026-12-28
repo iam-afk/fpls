@@ -409,6 +409,8 @@ var
   I: SizeInt;
   B, C: Byte;
 begin
+  if (Length(S) <= High(Integer)) and (Pos(#$D0, S) = 0) then
+    Exit(LowerCase(S));
   Result := S;
   UniqueString(Result);
   I := 1;

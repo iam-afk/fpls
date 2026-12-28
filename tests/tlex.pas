@@ -18,6 +18,7 @@ type
     procedure TestNumbers;
     procedure TestStrings;
     procedure TestSymbols;
+    procedure TestLowerText;
     procedure TestSingleCharTokensAreIndependent;
     procedure TestKeywordsCaseInsensitiveAndDirectivesAreIdents;
     procedure TestAsmLabels;
@@ -170,6 +171,20 @@ begin
   AssertEquals('IDENT(a) SYM(:=) IDENT(b)', Kinds('a:=b'));
   AssertEquals('SYM(() IDENT(a) SYM())', Kinds('(a)'));
   AssertEquals('ERROR((*))', Kinds('(*)'));
+end;
+
+procedure TLexerTest.TestLowerText;
+var
+  S, Lower: string;
+begin
+  AssertEquals('', LowerText(''));
+  AssertEquals('az_42'#0'xy', LowerText('Az_42'#0'XY'));
+  AssertEquals('abc_ёжя', LowerText('ABC_ЁЖЯ'));
+  AssertEquals('яname', LowerText('яName'));
+  S := 'lower';
+  Lower := LowerText(S);
+  Lower[1] := 'L';
+  AssertEquals('lower', S);
 end;
 
 procedure TLexerTest.TestSingleCharTokensAreIndependent;
