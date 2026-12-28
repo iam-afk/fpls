@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -37,7 +37,7 @@ jobs:
       - run: make leaks
       - name: Upload Linux nightly binary
         if: github.event_name == 'push' && github.ref == 'refs/tags/nightly'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-linux
           path: build/fpls
@@ -76,7 +76,7 @@ jobs:
           .\build\fpls.exe --version
       - name: Upload Windows nightly binary
         if: github.event_name == 'push' && github.ref == 'refs/tags/nightly'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-windows
           path: build/fpls.exe
@@ -101,7 +101,7 @@ jobs:
           build/fpls --version
       - name: Upload macOS nightly binary
         if: github.event_name == 'push' && github.ref == 'refs/tags/nightly'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-macos
           path: build/fpls
@@ -109,22 +109,22 @@ jobs:
 
   nightly:
     if: github.event_name == 'push' && github.ref == 'refs/tags/nightly' && !github.event.deleted
-    needs: [test, windows, macos]
+    needs: [linux, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency:
       group: nightly-release
     steps:
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: nightly-linux
           path: dist/linux
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: nightly-windows
           path: dist/windows
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: nightly-macos
           path: dist/macos
