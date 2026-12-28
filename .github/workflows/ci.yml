@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: "3.13"
       - name: Free Pascal
         run: |
           sudo apt-get update
@@ -32,3 +32,29 @@ jobs:
       - run: make test
       - run: make lsptest
       - run: make leaks
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: src
+      - name: Install Free Pascal 3.2.2
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'fpc-setup.exe'
+          $fpcDir = Join-Path $env:RUNNER_TEMP 'fpc'
+          Invoke-WebRequest 'https://downloads.freepascal.org/fpc/dist/3.2.2/i386-win32/fpc-3.2.2.i386-win32.exe' -OutFile $installer
+          $setup = Start-Process $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$fpcDir`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Free Pascal setup exited with $($setup.ExitCode)" }
+          Join-Path $fpcDir 'bin\i386-win32' | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build and smoke-test the server
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/units | Out-Null
+          fpc -iV
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          fpc -B -Mobjfpc -Sh -Sa -Ci -Cr -Co -Fusrc -FUbuild/units -FEbuild src/fpls.lpr
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build\fpls.exe --version
