@@ -69,7 +69,11 @@ begin
   if Result.Exists then
   begin
     Result.Size := St.st_size;
+{$IFDEF DARWIN}
+    Result.MTimeNs := Int64(St.st_mtime) * 1000000000 + St.st_mtimensec;
+{$ELSE}
     Result.MTimeNs := Int64(St.st_mtime) * 1000000000 + St.st_mtime_nsec;
+{$ENDIF}
   end
   else
   begin

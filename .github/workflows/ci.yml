@@ -86,25 +86,37 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 15
     steps:
+      - name: Mount a case-sensitive volume for the test fixtures
+        run: |
+          hdiutil create -size 1g -type SPARSE -fs 'Case-sensitive APFS' "$RUNNER_TEMP/fpls-ci"
+          mkdir -p "$GITHUB_WORKSPACE/macos-worktree"
+          hdiutil attach "$RUNNER_TEMP/fpls-ci.sparseimage" -nobrowse -mountpoint "$GITHUB_WORKSPACE/macos-worktree"
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: src
+          path: macos-worktree
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
       - name: Install Free Pascal
         run: brew install fpc
-      - name: Build and smoke-test the Apple Silicon macOS server
+      - name: Build and test the Apple Silicon macOS server
+        working-directory: macos-worktree
         run: |
-          mkdir -p build/units
           fpc -iV
-          fpc -Paarch64 -Tdarwin -XR"$(xcrun --sdk macosx --show-sdk-path)" \
-            -B -Mobjfpc -Sh -Sa -Ci -Cr -Co -Fusrc -FUbuild/units -FEbuild src/fpls.lpr
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          export FPC="fpc -Paarch64 -Tdarwin -XR\"$sdk\""
+          make build/fpls
           test "$(lipo -archs build/fpls)" = arm64
           build/fpls --version
+          make test
+          make lsptest
+          make leaks
       - name: Upload macOS nightly binary
         if: github.event_name == 'push' && github.ref == 'refs/tags/nightly'
         uses: actions/upload-artifact@v7
         with:
           name: nightly-macos
-          path: build/fpls
+          path: macos-worktree/build/fpls
           if-no-files-found: error
 
   nightly:
